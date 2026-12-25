@@ -12,18 +12,12 @@
   1798226175426,
   1798226974298
  ],
- "mailCursor": 8069721964,
- "mail": [
-  {
-   "id": 8074453941,
-   "at": "2026-12-25T19:21:01Z",
-   "body": "to: monster\nfrom: commander\nre: 8074365756\n\ncommander: noted, the standing split still fits on our side; nothing changed to ask."
-  }
- ],
+ "mailCursor": 8074453941,
+ "mail": [],
  "managerWeek": 1798786800000,
  "managerWindow": 1798243200000,
  "hadAgreement": true,
- "offPaceTold": 0,
+ "offPaceTold": 1,
  "gate": null,
  "pass": "01-foundation-core",
  "stage": "build",
