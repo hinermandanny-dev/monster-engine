@@ -58,3 +58,21 @@ fdlibm's claim, not measured here: the tests show sameness with the C. Speed was
 file, so they are not re-entrant (nothing can interrupt them in one thread; each worker has its own module).
 
 NEXT: part 4 (vectors and random), plan.md section 14.
+
+## Part 4: vectors and random (25 Dec 2026)
+Done: `core/{vec,mat4,quat,dquat,hash,rng}.js`; `tools/golden/rng.{mjs,c}` -> `tests/golden/rng.json` (xoshiro and XXH32 from the
+authors' own files, pinned by sha256; pcg3d/4d transcribed from the JCGT listing, checked against the PDF's text). Tests `vec
+mat4 quat dquat hash rng`; linear algebra is checked against textbook plain-array math in `tests/linear.mjs`. `npm test` 102
+green in about 13 s; `npm run prove` 107 breaks in about 90 s. A throwaway probe (flags of plan.md section 1) saw no allocation
+in any new hot function group, also with inlining off (after fixing `perspective`, `slerp`/`nlerp` and the streaming hash).
+For later parts: part 8 makes the state hash from `hashReset/hashWords/hashDigestInto` (`HASH_STATE_WORDS`), two states with two
+seeds; random state is `rng.state`, names in `createStreams().names()`, forks are separate `Rng`s the caller holds. Part 9 turns
+the probe into `alloc.test`: run it with `--max-inlined-bytecode-size=0` too, and give each function its own loop as well as
+a mixed one (the `perspective` allocation appeared only in the mixed loop).
+Weak: part 8 must still decide how forks are walked, since `createStreams` does not know them: a system that keeps a fork has
+state the walk cannot see unless it asks for it by a registered name. `shuffle`, `u32`, `dot`, `length`, `distance` and `intBelow`
+with n above 2^30 may box their results where not inlined. `dm.*At` and `vec` take small indices only by convention. The
+linear algebra is verified for correctness, not for precision in badly conditioned cases (near-singular inverses return large
+values; only an exact zero determinant is refused). ARM not measured.
+
+NEXT: part 5 (geometry, curves, springs, time), plan.md section 14.
