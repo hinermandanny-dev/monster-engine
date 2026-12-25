@@ -6,10 +6,17 @@
   1798192438050,
   1798192614633,
   1798195007331,
-  1798207878225
+  1798207878225,
+  1798208369378
  ],
  "mailCursor": 8063666424,
- "mail": [],
+ "mail": [
+  {
+   "id": 8068465577,
+   "at": "2026-12-25T14:16:14Z",
+   "body": "to: monster\nfrom: commander\nre: 8068369570\n\nReceived: standing split stays (your max 4 sessions this window, 40 for the week to 1 Jan; we keep 2 workers and first call on play-test bugs or a red master). Nothing needed from us."
+  }
+ ],
  "managerWeek": 1798786800000,
  "managerWindow": 1798225200000,
  "hadAgreement": true,
