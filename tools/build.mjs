@@ -25,15 +25,24 @@ function buildId(root, dev) {
   for (const f of files) { const text = lf(readFileSync(join(root, f), 'utf8')); hash.update(`${f}\n${text.length}\n${text}`); }
   return hash.digest('hex').slice(0, 12);
 }
-async function bundle(root, entry, define) {
-  const r = await esbuild.build({ absWorkingDir: root, entryPoints: [entry], bundle: true, write: false, format: 'iife', platform: 'browser',
+async function bundle(root, entry, define, format = 'iife') {
+  const r = await esbuild.build({ absWorkingDir: root, entryPoints: [entry], bundle: true, write: false, format, platform: 'browser',
     target: 'es2022', charset: 'utf8', minify: false, legalComments: 'none', tsconfigRaw: '{}', define, logLevel: 'silent' });
   return r.outputFiles[0].text;
+}
+
+// The determinism check, run here: the source being built, bundled on its own and imported.
+async function proofHash(root, define) {
+  const text = await bundle(root, 'src/sim/proving/check.js', define, 'esm');
+  const check = await import(`data:text/javascript;base64,${Buffer.from(text).toString('base64')}`);
+  return check.createCheck()(check.CHECK_TICKS);
 }
 
 export async function build({ root, out = join(root, 'dist', 'index.html'), dev = false }) {
   const id = buildId(root, dev);
   const define = { __BUILD_ID__: JSON.stringify(id), __DEV__: String(dev) };
+  const proof = await proofHash(root, define);
+  define.__PROOF_HASH__ = JSON.stringify(proof);
   const template = lf(readFileSync(join(root, 'src/app/page.html'), 'utf8'));
   if (template.split(SLOT).length !== 2) throw new Error(`page.html needs "${SLOT}" exactly once`);
   // Scripts run in this order.
@@ -47,7 +56,7 @@ export async function build({ root, out = join(root, 'dist', 'index.html'), dev 
   assertSize(bytes.length);
   mkdirSync(dirname(out), { recursive: true });
   writeFileSync(out, bytes);
-  return { id, bytes: bytes.length, out };
+  return { id, proof, bytes: bytes.length, out };
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

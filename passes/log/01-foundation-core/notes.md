@@ -192,3 +192,20 @@ NEXT: part 9, rest: the build stamps the proving hash and the page repeats it (p
 the build bundles it as ESM and imports it from a `data:` URL, runs 600 ticks, defines `__PROOF_HASH__`; `app/main.js` runs
 the same in slices of about 20 ticks on timers (no stall of the loop), panel row "determinism" match or MISMATCH, `log.error`
 on mismatch. Tests: in `app.test`, match in both browsers, and a page with an altered stamp shows the mismatch. Then part 10.
+
+## Part 9, second session: the page checks itself (25 Dec 2026)
+Done: `sim/proving/check.js`; the build bundles it, runs 600 ticks in Node and stamps the hash (`__PROOF_HASH__`, also
+`build().proof`); the page repeats it after starting, 20 ticks to a timer, panel row "determinism" match or MISMATCH with both
+hashes, `log.error` on a mismatch. Tests in `app` (match and mismatch, Chrome and Firefox) and `build` (the stamp is Node's
+hash of 600 ticks). `npm test` 205 green in about 60 s; full `npm run prove` 247 breaks in 30 files, about 5 minutes. The built
+page was looked at in a Chrome screenshot. Part 9 is done.
+Weak:
+- The mismatch path is shown with an altered stamp; no engine that really computes differently has been seen by the page.
+- 600 ticks see less than ten minutes do: a difference that needs a rare input can pass the page's check.
+- The check's time on a slow machine is not measured. A hidden tab throttles the timers, so it may stay "checking" for long.
+  `createCheck` spawns the whole scenario in its first slice, the longest one.
+- The verdict is not a line of its own in a fault report; only a mismatch shows there, through the log lines.
+- The build now runs the simulation, so a fault in `sim/proving` or what it imports fails the build.
+- The input allocation noted above is still unexplained.
+
+NEXT: part 10 (jobs), plan.md section 14. The build's `bundle` takes a format now; the worker bundle stays `iife`.

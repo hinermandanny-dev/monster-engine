@@ -9,6 +9,7 @@ import { Sim } from '../sim/sim.js';
 import { Recorder } from '../sim/replay.js';
 import { hashState } from '../sim/state.js';
 import { createLoop } from '../platform/loop.js';
+import { createCheck } from '../sim/proving/check.js';
 
 const fault = window.ME_FAULT;
 
@@ -45,6 +46,24 @@ function runSim(sim, panel) {
   return { clock, start: () => loop.start(), stop: () => loop.stop(), get running() { return loop.running; } };
 }
 
+const CHECK_SLICE = 20;   // ticks of the determinism check between two chances for the page to do something else
+
+// Runs the determinism check on timers, a slice at a time, and says whether this machine got the build machine's result.
+function selfCheck(panel, log) {
+  let advance = null;
+  const slice = () => {
+    advance ??= createCheck();
+    const hash = advance(CHECK_SLICE);
+    if (hash === null) { setTimeout(slice); return; }
+    advance = null;
+    if (hash === __PROOF_HASH__) { panel.set('determinism', 'match'); return; }
+    panel.set('determinism', `MISMATCH: ${hash} here, ${__PROOF_HASH__} at the build`);
+    log.error('determinism', 'mismatch', `this machine computes ${hash}, the build computed ${__PROOF_HASH__}`);
+  };
+  panel.set('determinism', 'checking');
+  setTimeout(slice);
+}
+
 function boot() {
   const status = document.getElementById('status');
   if (!isLittleEndian()) {
@@ -79,6 +98,7 @@ function boot() {
   status.textContent = `Monster Engine, build ${__BUILD_ID__}`;
   window.ME = { build: __BUILD_ID__, log, panel, sim, loop, clock: loop.clock, hash: () => hashState(sim), replay: () => recorder.replay(), fault: () => fault.state(), report: () => fault.report() };
   loop.start();
+  selfCheck(panel, log);
 }
 
 boot();

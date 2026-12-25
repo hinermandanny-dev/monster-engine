@@ -1,11 +1,21 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { BROWSERS, settle } from '../tools/browser/launch.mjs';
-import { builtPage, browser } from './pages.mjs';
+import { builtPage, browser, variant, withScript } from './pages.mjs';
 import { Schema } from '../src/sim/ecs/schema.js';
 import { World } from '../src/sim/ecs/world.js';
 import { Sim } from '../src/sim/sim.js';
 import { playReplay } from '../src/sim/replay.js';
+
+// The page's verdict on its determinism check, once it has one.
+async function verdict(page) {
+  for (let i = 0; i < 100; i++) {
+    const said = await page.eval('ME.panel.get("determinism")');
+    if (said !== 'checking') return said;
+    await settle(page, 200);
+  }
+  return 'still checking after 20 s';
+}
 
 const key = (page, code) => page.eval(`dispatchEvent(new KeyboardEvent("keydown", { code: "${code}" }))`);
 
@@ -32,6 +42,24 @@ for (const kind of BROWSERS) {
     assert.equal(await page.eval('ME.clock.scale'), 0.5);
     assert.equal(await page.eval('ME.fault()'), null);
     assert.deepEqual(page.console, []);
+  });
+
+  test(`the page repeats the build's determinism check after starting, and it matches in ${kind}`, async (t) => {
+    const built = await builtPage(t), page = await browser(kind);
+    // What the panel says straight after the program's own script: a check that held up the start would be over already.
+    await page.goto(variant(t, withScript(built.html, 'window.atStart = ME.panel.get("determinism");')));
+    assert.equal(await page.eval('atStart'), 'checking');
+    assert.equal(await verdict(page), 'match');
+    assert.deepEqual(page.console, []);
+  });
+
+  test(`a page whose result differs from the build's says so in ${kind}`, async (t) => {
+    const built = await builtPage(t), page = await browser(kind);
+    const stamp = `"${built.proof}"`, other = '0123456789abcdef';
+    assert.ok(built.html.includes(stamp), 'no stamp to alter');
+    await page.goto(variant(t, built.html.replaceAll(stamp, `"${other}"`)));
+    assert.equal(await verdict(page), `MISMATCH: ${built.proof} here, ${other} at the build`);
+    assert.ok(page.console.some((m) => m.text.includes('determinism/mismatch')), JSON.stringify(page.console));
   });
 
   test(`a fault report carries the state hash and the replay in ${kind}`, async (t) => {

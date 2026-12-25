@@ -5,5 +5,6 @@
   {"file":"src/core/endian.js","find":"[0] === 1;","replace":"[0] !== 2;","why":"big-endian passes","test":"a big-endian machine is refused in words"},
   {"file":"tools/build.mjs","find":"hash.update(`${f}\\n${text.length}\\n${text}`);","replace":"hash.update(`${f}\\n`);","why":"the id ignores file contents","test":"the build id follows the input bytes and the mode, not the line endings"},
   {"file":"tools/build.mjs","find":"assertInlinable(s.text, s.name); ","replace":"","why":"a comment opener reaches the page","test":"text that would break out of the inline script fails the build"},
-  {"file":"tools/build.mjs","find":"if (bytes > MAX_BYTES)","replace":"if (bytes > 2 * MAX_BYTES)","why":"the size limit is not applied","test":"a page over the size limit is refused"}
+  {"file":"tools/build.mjs","find":"if (bytes > MAX_BYTES)","replace":"if (bytes > 2 * MAX_BYTES)","why":"the size limit is not applied","test":"a page over the size limit is refused"},
+  {"file": "src/sim/proving/check.js", "find": "export const CHECK_TICKS = 600;", "replace": "export const CHECK_TICKS = 6;", "why": "the check covers a tenth of a second", "test": "the page carries the hash of the first 600 ticks of the proving scenario"}
 ]

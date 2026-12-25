@@ -12,7 +12,7 @@ const real = fileURLToPath(new URL('..', import.meta.url));
 export async function builtPage(t) {
   const root = tree(t);
   const r = await build({ root: real, out: join(root, 'index.html') });
-  return { id: r.id, html: readFileSync(r.out, 'utf8'), url: pathToFileURL(r.out).href };
+  return { id: r.id, proof: r.proof, html: readFileSync(r.out, 'utf8'), url: pathToFileURL(r.out).href };
 }
 // Writes a variant of a page and returns its address.
 export function variant(t, html) {

@@ -6,6 +6,8 @@ import { fileURLToPath } from 'node:url';
 import vm from 'node:vm';
 import { build, assertSize, MAX_BYTES } from '../tools/build.mjs';
 import { tree } from './fixture.mjs';
+import { proving, drive } from '../src/sim/proving/scenario.js';
+import { hashState } from '../src/sim/state.js';
 
 const real = fileURLToPath(new URL('..', import.meta.url));
 // A copy of the source somewhere else, so a path that leaks into the page shows as a difference.
@@ -19,7 +21,7 @@ function run(html, globals = {}) {
   const context = vm.createContext({
     document: { getElementById: (id) => byId[id] ?? null, createElement: element, body: element(), addEventListener() {} },
     requestAnimationFrame: () => 1, cancelAnimationFrame() {},
-    navigator: { userAgent: 'none' }, location: { search: '' }, performance: { now: () => 0 }, URLSearchParams, addEventListener() {}, ...globals,
+    navigator: { userAgent: 'none' }, location: { search: '' }, performance: { now: () => 0 }, setTimeout: () => 0, URLSearchParams, addEventListener() {}, ...globals,
   });
   context.window = context;
   for (const s of scriptsOf(html)) vm.runInContext(s, context);
@@ -48,6 +50,14 @@ test('the built script runs and shows its build id', async (t) => {
   const r = await page(copy(t));
   assert.match(r.id, /^[0-9a-f]{12}$/);
   assert.equal(run(r.html), `Monster Engine, build ${r.id}`);
+});
+
+test('the page carries the hash of the first 600 ticks of the proving scenario', async (t) => {
+  const r = await page(copy(t));
+  const { sim } = proving();
+  drive(sim, 600);
+  assert.equal(r.proof, hashState(sim));
+  assert.ok(r.html.includes(`"${r.proof}"`), 'the hash is not in the page');
 });
 
 test('a big-endian machine is refused in words', async (t) => {
