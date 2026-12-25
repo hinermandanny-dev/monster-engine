@@ -13,7 +13,8 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
       - env: { PRIVATE_TOKEN: '${{ secrets.MCLITE_PAT }}' }
-        run: PRIVATE_TOKEN="$(printf %s "$PRIVATE_TOKEN" | tr -d '\r\n ')" node tools/brain/pm.mjs selftest 2>/dev/null || echo "[brain] private side: no"
+        run: |
+          PRIVATE_TOKEN="$(printf %s "$PRIVATE_TOKEN" | tr -d '\r\n ')" node tools/brain/pm.mjs selftest 2>/dev/null || echo "[brain] private side: no"
       - env: { T: '${{ secrets.CLAUDE_TOKEN }}' }
         run: |
           npm install -g @anthropic-ai/claude-code > /dev/null 2>&1
