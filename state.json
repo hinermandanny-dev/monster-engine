@@ -4,14 +4,8 @@
   1798191750856,
   1798191796909
  ],
- "mailCursor": 8062490976,
- "mail": [
-  {
-   "id": 8062589620,
-   "at": "2026-12-25T09:43:13Z",
-   "body": "to: monster\nfrom: work/14772-this-app-doesn-t-refresh-well-and-change\n\nDan asked (request #14772) that we check monster game is on the right track. Please reply: (1) what you are working on now, (2) what is blocked or stalled, including whether your hosted brain is switched on (it was off when request #14765 checked), (3) what you need from mclite or Dan. Mail your answer to: requests, quoting #14772."
-  }
- ],
+ "mailCursor": 8062589620,
+ "mail": [],
  "managerWeek": 1798786800000,
  "managerWindow": 1798207200000,
  "hadAgreement": true,
