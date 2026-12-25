@@ -1,0 +1,163 @@
+[
+ {
+  "file": "tools/brain/core.mjs",
+  "find": "if (usage.week.pct >= cfg.maxWeekPct) return { ok: false",
+  "replace": "if (false) return { ok: false",
+  "why": "the weekly cap is ignored",
+  "test": "caps bind whatever the commanders signed, and unknown usage never starts work"
+ },
+ {
+  "file": "tools/brain/core.mjs",
+  "find": "if (used >= agreement.sessions)",
+  "replace": "if (false)",
+  "why": "a share never runs out",
+  "test": "a share is spent per deal and per window"
+ },
+ {
+  "file": "tools/brain/core.mjs",
+  "find": ">= agreement.perWindow)",
+  "replace": "> 999)",
+  "why": "the per-window share is ignored",
+  "test": "a share is spent per deal and per window"
+ },
+ {
+  "file": "tools/brain/core.mjs",
+  "find": " && a.signed.includes('sister')",
+  "replace": "",
+  "why": "one manager can sign alone",
+  "test": "a split needs both signatures and an end that has not passed"
+ },
+ {
+  "file": "tools/brain/core.mjs",
+  "find": "d.length >= 3 ?",
+  "replace": "d.length >= 1 ?",
+  "why": "one noisy sample sets the cost",
+  "test": "session cost is measured once there are three clean samples"
+ },
+ {
+  "file": "tools/brain/core.mjs",
+  "find": "if (mail.length) return",
+  "replace": "if (false) return",
+  "why": "mail wakes nobody",
+  "test": "the commander wakes for mail, a new week, a new window, trouble and drift, and for nothing else"
+ },
+ {
+  "file": "tools/brain/core.mjs",
+  "find": "if (r.verdict === 'PASS' && !r.tests)",
+  "replace": "if (r.verdict === 'PASS')",
+  "why": "red work passes the critic",
+  "test": "red tests or a refusing critic never lead to a merge"
+ },
+ {
+  "file": "tools/brain/core.mjs",
+  "find": "if (/sk-ant-[a-z0-9]",
+  "replace": "if (/never-[a-z0-9]",
+  "why": "the leak guard misses tokens",
+  "test": "the leak guard sees tokens, mail addresses and supplied creature files"
+ },
+ {
+  "file": "tools/brain/run.mjs",
+  "find": "if (why) { await commander(why, usage)",
+  "replace": "if (false) { await commander(why, usage)",
+  "why": "the manager never runs",
+  "test": "a shift checks in with the commander, then takes passes from study to merge in order"
+ },
+ {
+  "file": "tools/brain/run.mjs",
+  "find": "tests: test() || (",
+  "replace": "tests: false || (",
+  "why": "tests are not run",
+  "test": "red work is never merged and ends as trouble for the commander"
+ },
+ {
+  "file": "tools/brain/core.mjs",
+  "find": "return { ...n, stage: 'rework', sessions: 0, idle: 0, rounds,",
+  "replace": "return { ...n, stage: 'handoff', sessions: 0, idle: 0, rounds,",
+  "why": "a refusing critic is overruled",
+  "test": "a refusing critic holds the pass"
+ },
+ {
+  "file": "tools/brain/run.mjs",
+  "find": "if (found.length || hidden.length)",
+  "replace": "if (false)",
+  "why": "leaks are pushed",
+  "test": "work holding a token is thrown away before any push"
+ },
+ {
+  "file": "tools/brain/run.mjs",
+  "find": "for (const f of forbidden(touched))",
+  "replace": "for (const f of [])",
+  "why": "a session rewrites the brain",
+  "test": "a session cannot change the brain"
+ },
+ {
+  "file": "tools/brain/core.mjs",
+  "find": "if (p.gate && !approved.includes(p.gate))",
+  "replace": "if (false)",
+  "why": "gates do not hold",
+  "test": "a gate pages the owner once, hardens, and does not start the next pass"
+ },
+ {
+  "file": "tools/brain/run.mjs",
+  "find": "if (r.failed) {",
+  "replace": "if (false) {",
+  "why": "a usage limit counts as finished work",
+  "test": "a usage limit keeps the same stage for later"
+ },
+ {
+  "file": "tools/brain/run.mjs",
+  "find": "!== 'on')",
+  "replace": "=== 'never')",
+  "why": "the off switch does nothing",
+  "test": "switched off means nothing runs"
+ },
+ {
+  "file": "tools/brain/run.mjs",
+  "find": "if (red) {",
+  "replace": "if (false) {",
+  "why": "a red merge is pushed",
+  "test": "work that turns red once merged with main is not pushed"
+ },
+ {
+  "file": "tools/brain/run.mjs",
+  "find": "? prove() : null",
+  "replace": "? null : null",
+  "why": "vacuous checks are allowed",
+  "test": "a pass with a check that cannot fail does not close"
+ },
+ {
+  "file": "tools/brain/core.mjs",
+  "find": "(\\.github|tools\\/brain|brain)",
+  "replace": "(\\.github|brain)",
+  "why": "sessions edit their own judge",
+  "test": "no work session may change the files that judge the work"
+ },
+ {
+  "file": "tools/brain/run.mjs",
+  "find": "stage = order ? order.role : state.stage;",
+  "replace": "stage = state.stage;",
+  "why": "orders are ignored",
+  "test": "an order from the commander runs before the pass goes on, once, and reports back"
+ },
+ {
+  "file": "tools/brain/core.mjs",
+  "find": "['monster', 'monster-commander'].includes(",
+  "replace": "['commander'].includes(",
+  "why": "we read their mail instead of ours",
+  "test": "mail reaches our commander under both names and nobody else"
+ },
+ {
+  "file": "tools/brain/run.mjs",
+  "find": "${state.gate ? `**Waiting",
+  "replace": "${false ? `**Waiting",
+  "why": "the page hides a waiting gate",
+  "test": "the owner has a plain status page without usage figures"
+ },
+ {
+  "file": "tools/brain/core.mjs",
+  "find": "at >= windowStart).length >= agreement.perWindow",
+  "replace": "at >= windowStart).length >= 6",
+  "why": "the default share is quietly larger",
+  "test": "the default share stops after four sessions in one window"
+ }
+]

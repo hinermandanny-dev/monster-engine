@@ -1,0 +1,193 @@
+// The brain against real git repositories and a scripted stand-in for the Claude command.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, cpSync } from 'node:fs';
+import { join, dirname } from 'node:path';
+import { tmpdir } from 'node:os';
+import { fileURLToPath } from 'node:url';
+import * as core from '../core.mjs';
+import { shift } from '../run.mjs';
+
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), '../../..');
+const cfg = JSON.parse(readFileSync(join(ROOT, 'tools/brain/config.json'), 'utf8'));
+const H = 3600e3, NOW = Date.parse('2026-12-28T06:00:00Z');
+const raw = (week = 10, win = 10, at = NOW) => ({ at: new Date(at).toISOString(), accounts: { default: { ok: false }, pro: { ok: true, readAt: new Date(at).toISOString(), week: { pct: week, resets_at: new Date(NOW + 72 * H).toISOString() }, window: { pct: win, resets_at: new Date(NOW + 3 * H).toISOString() } } } });
+const use = (w, x) => core.readUsage(raw(w, x), NOW, cfg);
+const half = core.activeAgreement(null, use(), NOW, cfg);
+const may = (o) => core.mayStart({ usage: use(), ledger: [], agreement: half, now: NOW, cfg, ...o });
+
+test('caps bind whatever the commanders signed, and unknown usage never starts work', () => {
+  const rich = { sessions: 200, perWindow: 12, from: NOW - H, until: NOW + H };
+  assert.equal(may({ agreement: rich }).ok, true);
+  assert.equal(may({ agreement: rich, usage: use(80, 1) }).why, 'week-cap');
+  assert.equal(may({ agreement: rich, usage: use(1, 75) }).why, 'window-cap');
+  assert.equal(may({ usage: null }).why, 'usage-unknown');
+  assert.equal(core.readUsage(raw(1, 1, NOW - H), NOW, cfg), null);
+});
+test('a share is spent per deal and per window', () => {
+  const at = (n, t) => Array.from({ length: n }, () => ({ at: t, stage: 'build' }));
+  assert.equal(may({ ledger: at(4, NOW - H) }).why, 'window-share-used');
+  assert.equal(may({ ledger: at(4, NOW - 5 * H) }).ok, true);
+  assert.equal(may({ ledger: at(40, NOW - 30 * H) }).why, 'share-used');
+  assert.equal(may({ ledger: at(40, NOW - 30 * H).map((x) => ({ ...x, stage: 'commander' })) }).ok, true);
+});
+test('a split needs both signatures and an end that has not passed', () => {
+  const a = { at: NOW - H, until: new Date(NOW + H).toISOString(), signed: ['monster', 'sister'], monster: { sessions: 9, perWindow: 3 } };
+  const g = (x) => core.activeAgreement(x, use(), NOW, cfg);
+  assert.equal(g(a).sessions, 9);
+  assert.equal(g({ ...a, signed: ['monster'] }).agreed, false);
+  assert.equal(g({ ...a, until: new Date(NOW - 1).toISOString() }).agreed, false);
+  assert.equal(g({ ...a, monster: { sessions: 1e9, perWindow: 3 } }).agreed, false);
+});
+test('session cost is measured once there are three clean samples', () => {
+  const x = (b, a) => ({ stage: 'build', windowId: 1, windowIdAfter: 1, windowBefore: b, windowAfter: a });
+  assert.equal(core.sessionCost([x(1, 5), x(1, 5)], cfg), cfg.sessionGuessPct);
+  assert.equal(core.sessionCost([x(1, 4), x(4, 9), x(9, 30), { ...x(90, 3), windowIdAfter: 2 }], cfg), 5);
+});
+test('the commander wakes for mail, a new week, a new window, trouble and drift, and for nothing else', () => {
+  const u = core.readUsage(raw(45, 10), NOW, cfg), calm = { managerRuns: [NOW - 2 * H], managerWeek: u.week.resetsAt, managerWindow: u.window.resetsAt };
+  const due = (o = {}, s = {}) => core.managerDue({ mail: [], usage: u, state: { ...calm, ...s }, agreement: half, now: NOW, cfg, ...o });
+  assert.equal(due(), null);
+  assert.match(due({ mail: [{}] }), /^mail/);
+  assert.match(due({}, { managerWeek: 1 }), /week/);
+  assert.match(due({}, { managerWindow: 1 }), /5-hour window/);
+  assert.match(due({}, { trouble: 'x' }), /^trouble/);
+  assert.equal(due({}, { trouble: 'x', troubleTold: 'x' }), null);
+  assert.match(due({ usage: core.readUsage(raw(5, 10), NOW, cfg) }), /behind/);
+  assert.equal(due({ mail: [{}], usage: core.readUsage(raw(80, 10), NOW, cfg) }), null);
+  assert.equal(due({ mail: [{}] }, { managerRuns: Array(cfg.managerMaxPerDay).fill(NOW - H) }), null);
+});
+test('red tests or a refusing critic never lead to a merge', () => {
+  const at = (stage, o = {}) => ({ pass: 'p', stage, sessions: 0, rounds: 0, idle: 0, ...o });
+  assert.equal(core.advance(at('critique'), { verdict: 'PASS', tests: 'red' }, cfg).stage, 'rework');
+  assert.equal(core.advance(at('critique'), { tests: null }, cfg).stage, 'rework');
+  assert.equal(core.advance(at('handoff'), { handoff: true, tests: 'red' }, cfg).merge, undefined);
+  let s = at('critique');
+  for (let i = 0; i < 30; i++) { s = core.advance(s, { verdict: 'FAIL', changed: true }, cfg); assert.ok(!s.merge && s.stage !== 'handoff'); if (s.stage === 'rework') s = core.advance(s, { claimed: true, changed: true }, cfg); }
+  assert.ok(s.trouble);
+  assert.equal(core.advance(at('build'), { claimed: true, tests: 'red', changed: true }, cfg).stage, 'build');
+});
+test('the leak guard sees tokens, mail addresses and supplied creature files', () => {
+  assert.deepEqual(core.leaks('fine'), []);
+  assert.ok(core.leaks('x supersecretvalue y', ['supersecretvalue']).length);
+  assert.ok(core.leaks(Buffer.from('supersecretvaluesupersecretvaluesupersecret').toString('base64'), ['supersecretvaluesupersecretvaluesupersecret']).length);
+  assert.ok(core.leaks('sk-ant-' + 'oat01').length);
+  assert.ok(core.leaks('someone' + '@gmail.com').length);
+  assert.deepEqual(core.forbidden(['src/a.js', 'assets/creatures/README.md', 'assets/creatures/a.glb', 'tools/brain/core.mjs', '.github/workflows/x.yml']), ['assets/creatures/a.glb', 'tools/brain/core.mjs', '.github/workflows/x.yml']);
+});
+
+// ---- whole shifts ----
+const FAKE = `
+import { readFileSync, writeFileSync, mkdirSync, appendFileSync, existsSync } from 'node:fs';
+import { execSync } from 'node:child_process';
+const p = readFileSync(0, 'utf8'), dir = process.env.FAKE_DIR, mode = existsSync(dir + '/mode') ? readFileSync(dir + '/mode', 'utf8') : '';
+const stage = (/^Stage: (\\w+)/m.exec(p) || [, 'commander'])[1], f = (/Pass folder: (\\S+?)\\. /.exec(p) || [])[1];
+appendFileSync(dir + '/calls', stage + ' ' + (process.env.PRIVATE_TOKEN ? 'private' : '-') + ' ' + (process.env.GIT_TOKEN || process.env.CLAUDE_TOKEN ? 'leaky' : '-') + '\\n');
+let result = 'ok';
+if (f) mkdirSync(f, { recursive: true });
+if (stage === 'study') writeFileSync(f + '/plan.md', 'plan');
+if (stage === 'build' || stage === 'rework') {
+  mkdirSync('src', { recursive: true }); appendFileSync('src/a.js', '// ' + stage + '\\n'); writeFileSync(f + '/status', 'complete');
+  if (mode === 'red') writeFileSync('src/red', '1');
+  if (mode === 'leak') { writeFileSync('src/b.js', process.env.CLAUDE_CODE_OAUTH_TOKEN); execSync('git add -A && git commit -qm x'); }
+  if (mode === 'tamper') { writeFileSync('brain/switch', 'evil'); writeFileSync('tools/brain/core.mjs', 'evil'); }
+}
+if (stage === 'critique') result = mode === 'refuse' ? 'bad\\nVERDICT: FAIL' : 'good\\nVERDICT: PASS';
+if (stage === 'handoff') writeFileSync(f + '/handoff.md', 'handoff');
+if (mode === 'limit') { console.log(JSON.stringify({ is_error: true, result: 'usage limit reached' })); process.exit(1); }
+console.log(JSON.stringify({ result, total_cost_usd: 0.5 }));`;
+
+function world({ gate = '', agreement = null } = {}) {
+  const dir = mkdtempSync(join(tmpdir(), 'brain-')), g = (cwd, ...a) => { const r = spawnSync('git', a, { cwd, encoding: 'utf8' }); assert.equal(r.status, 0, r.stderr); return r.stdout.trim(); };
+  const origin = join(dir, 'origin.git'), root = join(dir, 'root'), stateDir = join(dir, 'state');
+  g(dir, 'init', '-q', '--bare', '-b', 'main', origin); g(dir, 'clone', '-q', origin, root);
+  for (const d of [root]) { g(d, 'config', 'user.name', 't'); g(d, 'config', 'user.email', 't@t.local'); }
+  g(root, 'checkout', '-q', '-B', 'main');
+  cpSync(join(ROOT, 'tools/brain'), join(root, 'tools/brain'), { recursive: true, filter: (p) => !/brain.tests/.test(p) });
+  for (const d of ['passes/approved', 'brain']) mkdirSync(join(root, d), { recursive: true });
+  writeFileSync(join(root, 'passes/approved/README.md'), 'x'); writeFileSync(join(root, 'brain/switch'), 'on\n');
+  writeFileSync(join(root, 'passes/01-one.md'), `# One\n${gate}\n`); writeFileSync(join(root, 'passes/02-two.md'), '# Two\n');
+  g(root, 'add', '-A'); g(root, 'commit', '-qm', 'start'); g(root, 'push', '-q', 'origin', 'main');
+  g(dir, 'init', '-q', '-b', 'brain-state', stateDir); g(stateDir, 'remote', 'add', 'origin', origin); g(stateDir, 'config', 'user.name', 't'); g(stateDir, 'config', 'user.email', 't@t.local');
+  const bin = join(dir, 'claude'); writeFileSync(join(dir, 'fake.mjs'), FAKE); writeFileSync(bin, `#!/bin/sh\nexec "${process.execPath}" "${join(dir, 'fake.mjs')}"\n`, { mode: 0o755 });
+  const w = { dir, root, stateDir, origin, g, said: [], ledger: [], logs: [], mail: [], clock: NOW, agreement, ticks: 3,
+    mode: (m) => writeFileSync(join(dir, 'mode'), m), calls: () => (existsSync(join(dir, 'calls')) ? readFileSync(join(dir, 'calls'), 'utf8').trim().split('\n') : []),
+    state: () => JSON.parse(readFileSync(join(stateDir, 'state.json'), 'utf8')), main: (f) => spawnSync('git', ['show', `main:${f}`], { cwd: origin, encoding: 'utf8' }) };
+  w.run = () => { let ticks = 0; return shift({ root, stateDir, now: () => (w.clock += 1000), log: (l) => w.logs.push(l),
+    sleep: async () => { if (++ticks >= w.ticks) w.clock += 24 * H; },
+    env: { ...process.env, CLAUDE_BIN: bin, FAKE_DIR: dir, BRAIN_PROVE: 'test ! -f "$FAKE_DIR/vacuous"', BRAIN_TEST: 'test ! -f src/red && { test ! -f "$FAKE_DIR/redmain" || test "$(git branch --show-current)" != main; }', CLAUDE_TOKEN: 'claude-token-value-123', PRIVATE_TOKEN: 'private-token-value-1', GIT_TOKEN: '', PRIVATE_REPO: 'x/y' },
+    priv: { usage: async () => raw(40, 5, w.clock), ledger: async () => w.ledger, saveLedger: async (l) => { w.ledger = l; }, agreement: async () => w.agreement, mail: async () => w.mail, say: async (to, t) => { w.said.push([to, t]); } } }); };
+  return w;
+}
+const rich = { at: NOW - H, until: new Date(NOW + 60 * H).toISOString(), signed: ['monster', 'sister'], monster: { sessions: 200, perWindow: 12 } };
+
+test('a shift checks in with the commander, then takes passes from study to merge in order', async () => {
+  const w = world({ agreement: rich }); await w.run();
+  const s = w.calls().map((c) => c.split(' ')[0]);
+  assert.deepEqual(s.slice(0, 5), ['commander', 'study', 'build', 'critique', 'handoff']);
+  assert.deepEqual(w.state().done, ['01-one', '02-two']);
+  assert.equal(w.main('passes/log/01-one/handoff.md').status, 0);
+  assert.ok(w.calls().every((c) => c.startsWith('commander') ? c.includes('private') : c.endsWith('- -')), 'only the commander holds the private token');
+  assert.ok(!w.logs.join('\n').match(/%|token|usage \d/));
+});
+test('the default share stops after four sessions in one window', async () => {
+  const w = world(); await w.run();
+  assert.equal(w.ledger.filter((x) => x.stage !== 'commander').length, 4);
+});
+test('red work is never merged and ends as trouble for the commander', async () => {
+  const w = world({ agreement: rich }); w.mode('red'); await w.run();
+  assert.notEqual(w.main('src/a.js').status, 0); assert.deepEqual(w.state().done, []);
+});
+test('a refusing critic holds the pass', async () => {
+  const w = world({ agreement: rich }); w.mode('refuse'); await w.run();
+  assert.notEqual(w.main('src/a.js').status, 0); assert.ok(w.calls().some((c) => c.startsWith('rework')));
+});
+test('work holding a token is thrown away before any push', async () => {
+  const w = world({ agreement: rich }); w.mode('leak'); await w.run();
+  assert.match(w.state().trouble, /thrown away/);
+  assert.equal(spawnSync('git', ['grep', '-q', 'claude-token-value-123', ...w.g(w.origin, 'rev-list', '--all').split('\n')], { cwd: w.origin }).status, 1);
+});
+test('a session cannot change the brain', async () => {
+  const w = world({ agreement: rich }); w.mode('tamper'); await w.run();
+  assert.deepEqual(w.state().done, ['01-one', '02-two']);
+  assert.equal(w.main('brain/switch').stdout, 'on\n'); assert.notEqual(w.main('tools/brain/core.mjs').stdout, 'evil');
+});
+test('a gate pages the owner once, hardens, and does not start the next pass', async () => {
+  const w = world({ agreement: rich, gate: 'Gate: SLICE' }); await w.run();
+  assert.equal(w.said.filter(([to]) => to === 'dan').length, 1);
+  assert.ok(w.calls().some((c) => c.startsWith('harden'))); assert.deepEqual(w.state().done, ['01-one']);
+});
+test('a usage limit keeps the same stage for later', async () => {
+  const w = world({ agreement: rich }); w.mode('limit'); await w.run();
+  assert.equal(w.state().stage, 'study');
+});
+test('switched off means nothing runs', async () => {
+  const w = world(); writeFileSync(join(w.root, 'brain/switch'), 'off\n'); w.g(w.root, 'commit', '-qam', 'off'); w.g(w.root, 'push', '-q', 'origin', 'main');
+  assert.equal(await w.run(), 'off'); assert.deepEqual(w.calls(), []);
+});
+test('work that turns red once merged with main is not pushed', async () => {
+  const w = world({ agreement: rich }); writeFileSync(join(w.dir, 'redmain'), ''); await w.run();
+  assert.deepEqual(w.state().done, []); assert.notEqual(w.main('src/a.js').status, 0);
+});
+test('a pass with a check that cannot fail does not close', async () => {
+  const w = world({ agreement: rich }); writeFileSync(join(w.dir, 'vacuous'), ''); await w.run();
+  assert.deepEqual(w.state().done, []); assert.ok(!w.calls().some((c) => c.startsWith('handoff')));
+});
+test('no work session may change the files that judge the work', () => {
+  assert.deepEqual(core.forbidden(['tools/brain/tests/brain.test.mjs', 'tools/brain/prove.mjs', 'tests/math.test.mjs']), ['tools/brain/tests/brain.test.mjs', 'tools/brain/prove.mjs']);
+});
+test('an order from the commander runs before the pass goes on, once, and reports back', async () => {
+  const w = world({ agreement: rich }); writeFileSync(join(w.stateDir, 'order.json'), JSON.stringify({ role: 'fixer', brief: 'look at the clock' })); await w.run();
+  const c = w.calls().map((x) => x.split(' ')[0]);
+  assert.equal(c.indexOf('fixer'), 1); assert.equal(c.filter((x) => x === 'fixer').length, 1);
+  assert.equal(w.state().orders[0].brief, 'look at the clock'); assert.deepEqual(w.state().done, ['01-one', '02-two']);
+});
+test('mail reaches our commander under both names and nobody else', () => {
+  assert.equal(core.ours('to: monster\nfrom: commander\n\nhi'), true); assert.equal(core.ours('to: monster-commander\n\nhi'), true); assert.equal(core.ours('to: commander\nfrom: monster\n\nhi'), false);
+});
+test('the owner has a plain status page without usage figures', async () => {
+  const w = world({ agreement: rich, gate: 'Gate: SLICE' }); await w.run();
+  const t = spawnSync('git', ['show', 'brain-state:STATUS.md'], { cwd: w.origin, encoding: 'utf8' }).stdout;
+  assert.match(t, /Waiting for your sign-off: SLICE/); assert.match(t, /\[x\] 01-one/); assert.ok(!/%|session/.test(t));
+});

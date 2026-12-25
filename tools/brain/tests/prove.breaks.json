@@ -1,0 +1,32 @@
+[
+ {
+  "file": "tools/brain/prove.mjs",
+  "find": "if (!red.length) faults.push",
+  "replace": "if (false) faults.push",
+  "why": "a break nobody notices is accepted"
+ },
+ {
+  "file": "tools/brain/prove.mjs",
+  "find": "if (!caught.has(n)) faults.push",
+  "replace": "if (false) faults.push",
+  "why": "an unproven test is accepted"
+ },
+ {
+  "file": "tools/brain/prove.mjs",
+  "find": "faults.push(`${t}: has no breaks file`);",
+  "replace": "",
+  "why": "a test file without breaks is accepted"
+ },
+ {
+  "file": "tools/brain/prove.mjs",
+  "find": "const p = join(root, x.file)",
+  "replace": "const p = join(source, x.file)",
+  "why": "the real code is broken instead of a copy"
+ },
+ {
+  "file": "tools/brain/prove.mjs",
+  "find": "for (const s of skips(base)) faults",
+  "replace": "for (const s of []) faults",
+  "why": "skipped tests pass as proven"
+ }
+]

@@ -1,0 +1,186 @@
+// One shift of the brain. It reads the shared usage, wakes the commander when something real changed, runs work sessions
+// one after another while the caps and the agreed share allow it, and leaves. State lives on the brain-state branch.
+//   node tools/brain/run.mjs          (inside .github/workflows/brain.yml)
+// The log of this program is public: it prints stage names and exit codes only.
+import { spawnSync } from 'node:child_process';
+import { readFileSync, writeFileSync, existsSync, mkdirSync, readdirSync, rmSync } from 'node:fs';
+import { join, dirname } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { open, discover } from './private.mjs';
+import { readUsage, activeAgreement, mayStart, managerDue, advance, nextPass, leaks, forbidden } from './core.mjs';
+
+const HERE = dirname(fileURLToPath(import.meta.url));
+const read = (f) => (existsSync(f) ? readFileSync(f, 'utf8') : '');
+
+export async function shift({ root, stateDir, env = process.env, priv, now = () => Date.now(), sleep = (ms) => new Promise((r) => setTimeout(r, ms)), log = console.log }) {
+  const cfg = JSON.parse(read(join(HERE, 'config.json')));
+  const secrets = [env.CLAUDE_TOKEN, env.PRIVATE_TOKEN, env.GIT_TOKEN].map((s) => (s || '').trim());
+  const statePath = join(stateDir, 'state.json'), started = now();
+  let state = existsSync(statePath) ? JSON.parse(read(statePath)) : { done: [], managerRuns: [], mailCursor: 0 };
+  let ledger = null;
+
+  const run = (cmd, args, o = {}) => spawnSync(cmd, args, { encoding: 'utf8', maxBuffer: 256 * 1024 * 1024, ...o });
+  const git = (dir, ...a) => { const r = run('git', a, { cwd: dir }); if (r.status !== 0) throw new Error(`git ${a[0]} failed`); return r.stdout.trim(); };
+  const auth = secrets[2] ? ['-c', `http.extraHeader=Authorization: Basic ${Buffer.from(`x-access-token:${secrets[2]}`).toString('base64')}`] : [];
+  const push = (dir, ref, force) => { const r = run('git', [...auth, 'push', '-q', ...(force ? ['-f'] : []), 'origin', ref], { cwd: dir }); if (r.status !== 0) throw new Error(`push of ${ref} failed`); };
+  const fetchMain = () => { run('git', [...auth, 'fetch', '-q', 'origin', 'main'], { cwd: root }); };
+  /** A plain page for the owner. Public, so it says what the work is doing and nothing about usage. */
+  const page = () => {
+    const step = { study: 'being designed', build: 'being built', critique: 'being judged by a critic', rework: 'being repaired after criticism', handoff: 'being closed', harden: 'built; testers are attacking everything under it' };
+    const all = existsSync(join(root, 'passes')) ? passes() : [];
+    return `# How it is going\n\nUpdated ${new Date(now()).toISOString().slice(0, 16).replace('T', ' ')} UTC.\n\n${state.gate ? `**Waiting for your sign-off: ${state.gate}.**\n\n` : ''}Now: ${state.pass ? `\`${state.pass}\` is ${step[state.stage] || state.stage}.` : 'between passes.'}${state.trouble ? ` The commander is dealing with a problem: ${state.trouble}.` : ''}\n\n${all.map((p) => `- [${state.done.includes(p.id) ? 'x' : ' '}] ${p.id}${p.gate ? ' (your sign-off)' : ''}`).join('\n')}\n`;
+  };
+  const save = () => {
+    writeFileSync(join(stateDir, 'STATUS.md'), page());
+    writeFileSync(statePath, JSON.stringify(state, null, 1));
+    git(stateDir, 'add', '-A');
+    if (git(stateDir, 'status', '--porcelain')) { git(stateDir, 'commit', '-q', '-m', 'state'); push(stateDir, 'HEAD:brain-state'); }
+  };
+  // tests run without any login in their environment, because they run code a session wrote
+  const clean = () => { const e = { ...env }; for (const k of ['CLAUDE_TOKEN', 'PRIVATE_TOKEN', 'GIT_TOKEN', 'PRIVATE_REPO']) delete e[k]; return e; };
+  const test = () => { const t = run(env.BRAIN_TEST || 'npm test', [], { cwd: root, shell: true, env: clean(), timeout: 40 * 60e3 }); return t.status === 0 ? null : `${t.stdout}\n${t.stderr}`.trim().slice(-3000) || 'npm test failed'; };
+
+  // before work can close, every check has to prove that it can fail
+  const prove = () => { const t = run(env.BRAIN_PROVE || 'node tools/brain/prove.mjs', [], { cwd: root, shell: true, env: clean(), timeout: 60 * 60e3 }); return t.status === 0 ? null : `node tools/brain/prove.mjs is red\n${t.stdout}`.slice(0, 3000); };
+
+  const claude = (stage, prompt, extra) => {
+    const e = { ...clean(), ...(extra || {}), CLAUDE_CODE_OAUTH_TOKEN: secrets[0], BASH_DEFAULT_TIMEOUT_MS: '600000', BASH_MAX_TIMEOUT_MS: '1500000' };
+    const tools = stage === 'commander' ? ['--allowedTools', 'Read,Bash(node tools/brain/pm.mjs:*)', '--disallowedTools', 'Agent,Task,Edit,Write,WebFetch,WebSearch']
+      : ['--permission-mode', 'bypassPermissions', '--disallowedTools', 'Agent,Task'];
+    const r = run(env.CLAUDE_BIN || 'claude', ['-p', '--model', cfg.model, '--effort', cfg.effort[stage], '--max-turns', String(cfg.maxTurns[stage]), '--output-format', 'json', ...tools],
+      { cwd: root, env: e, input: prompt, timeout: cfg.sessionLimitMin * 60e3 });
+    let j = null; try { j = JSON.parse(r.stdout); } catch { /* judged by the exit code */ }
+    const text = `${j?.result ?? r.stdout ?? ''}`, all = `${text}\n${r.stderr || ''}`;
+    const limit = (r.status !== 0 || j?.is_error) && /limit (reached|exceeded)|hit your .*limit|usage limit/i.test(all);
+    const login = (r.status !== 0 || j?.is_error) && /401|authenticat|invalid.*token|please run \/login/i.test(all);
+    return { failed: (r.status !== 0 || j?.is_error === true) && j?.subtype !== 'error_max_turns', limit, login, text, usd: j?.total_cost_usd ?? null };
+  };
+  const usageNow = async () => readUsage(await priv.usage().catch(() => null), now(), cfg);
+  const book = async (stage, before, at, r) => {
+    const after = await usageNow();
+    ledger.push({ at, min: Math.round((now() - at) / 60e3), pass: state.pass || null, stage, usd: r.usd, windowId: before.window.resetsAt, windowIdAfter: after?.window.resetsAt, windowBefore: before.window.pct, windowAfter: after?.window.pct, weekBefore: before.week.pct, weekAfter: after?.week.pct });
+    await priv.saveLedger(ledger);
+  };
+  const passes = () => existsSync(join(root, 'passes')) && readdirSync(join(root, 'passes')).filter((f) => /^\d\d-.*\.md$/.test(f)).sort()
+    .map((f) => ({ id: f.slice(0, -3), gate: (/^Gate: (.+)$/m.exec(read(join(root, 'passes', f))) || [])[1]?.trim() }));
+
+  async function commander(why, usage) {
+    log('[brain] commander starts');
+    const at = now();
+    state.managerRuns = [...(state.managerRuns || []).filter((t) => at - t < 86400e3), at]; save();
+    const r = claude('commander', `${read(join(HERE, 'stages', 'commander.md'))}\n\nWhy you were woken: ${why}\n`, { PRIVATE_TOKEN: secrets[1], PRIVATE_REPO: env.PRIVATE_REPO, BRAIN_STATE: stateDir });
+    await book('commander', usage, at, r);
+    if (r.login) await loginLost();
+    if (!r.failed) {
+      state.mailCursor = Math.max(state.mailCursor || 0, ...(state.mail || []).map((m) => m.id)); state.mail = [];
+      state.managerWeek = usage.week.resetsAt; state.managerWindow = usage.window.resetsAt; if (state.trouble) state.troubleTold = state.trouble;
+      state.hadAgreement = activeAgreement(await priv.agreement(), usage, now(), cfg).agreed;
+      const p = usage.week.pct - (1 - (usage.week.resetsAt - now()) / (7 * 86400e3)) * cfg.maxWeekPct;
+      state.offPaceTold = Math.abs(p) >= cfg.offPacePct ? Math.sign(p) : 0;
+    }
+    save(); log(`[brain] commander ends ${r.failed ? 'failed' : 'ok'}`);
+  }
+  async function loginLost() {
+    if (state.loginTold) return;
+    state.loginTold = true; save();
+    await priv.say('dan', 'Monster game: the Claude login in the repo secrets was refused, so nothing can run. Make a new one and replace the secret CLAUDE_TOKEN (TURN-ON.cmd).');
+  }
+
+  /** One work session on the current pass. Returns false when the shift should stop. */
+  async function work(usage) {
+    const list = passes(), next = nextPass(list, state.done, readdirSync(join(root, 'passes', 'approved')).filter((f) => f !== 'README.md'));
+    if (next.finished) { state.gate = null; state.trouble = 'every pass is done'; save(); return false; }
+    if (next.gate) {
+      if (state.gate !== next.gate) { Object.assign(state, { gate: next.gate, pass: `gate-${next.gate}`, stage: 'harden', hardened: 0, idle: 0, failure: null }); await priv.say('dan', `Monster game: the ${next.gate} gate is built and waits for your eyes. Meanwhile I keep testing everything under it.`); }
+      if (state.hardened >= cfg.maxHardenSessions || state.idle >= 2) { save(); return false; }
+    } else if (state.pass !== next.pass) Object.assign(state, { gate: null, pass: next.pass, stage: 'study', sessions: 0, rounds: 0, idle: 0, hardened: 0, failure: null, trouble: null, troubleTold: null });
+
+    const orderFile = join(stateDir, 'order.json'), order = existsSync(orderFile) ? JSON.parse(read(orderFile)) : null;   // the commander sent a fixer or a tester first
+    const id = state.pass, branch = `pass/${id}`, folder = `passes/log/${id}`, stage = order ? order.role : state.stage;
+    git(root, 'checkout', '-q', '-f', 'main'); git(root, 'reset', '-q', '--hard', 'origin/main'); git(root, 'clean', '-fdq', '-e', 'node_modules');
+    const there = run('git', [...auth, 'fetch', '-q', 'origin', `${branch}:refs/remotes/origin/${branch}`], { cwd: root }).status === 0;
+    git(root, 'checkout', '-q', '-B', branch, there ? `origin/${branch}` : 'origin/main');
+    if (there && run('git', ['merge', '-q', '--no-edit', 'origin/main'], { cwd: root }).status !== 0) { run('git', ['merge', '--abort'], { cwd: root }); state.trouble = `${id}: main moved and does not merge into the pass`; save(); return false; }
+    if (existsSync(join(root, 'package-lock.json'))) run('npm', ['ci', '--no-audit', '--no-fund'], { cwd: root, env: clean(), timeout: 15 * 60e3 });
+    mkdirSync(join(root, folder), { recursive: true });
+    const base = git(root, 'rev-parse', 'HEAD'), file = (n) => join(root, folder, n);
+    const at0 = list.findIndex((p) => p.id === id), prev = at0 > 0 ? `passes/log/${list[at0 - 1].id}/handoff.md` : 'none, this is the first pass';
+    const note = read(join(stateDir, 'manager-note.md'));
+    const prompt = `${read(join(HERE, 'stages', `${stage}.md`))}\n\nStage: ${stage}. Pass folder: ${folder}. Previous handoff: ${prev}.\n${state.failure ? `\nFIRST: npm test is red.\n${state.failure}\n` : ''}${note ? `\nFrom the commander:\n${note}\n` : ''}\n${order ? `Your brief from the commander:\n${order.brief}\n\n` : ''}${state.gate ? `The gate waiting for the owner: ${state.gate}` : read(join(root, 'passes', `${id}.md`))}`;
+    log(`[brain] ${id} ${stage} starts`);
+    const at = now(), r = claude(stage, prompt);
+    await book(stage, usage, at, r);
+    if (r.login) { await loginLost(); return false; }
+    state.loginTold = false;
+
+    // Commit what is there. Files a session may not touch go back to what they were.
+    git(root, 'add', '-A');
+    const touched = git(root, 'diff', '--cached', '--name-only', base).split('\n').filter(Boolean);
+    for (const f of forbidden(touched)) { if (run('git', ['cat-file', '-e', `${base}:${f}`], { cwd: root }).status === 0) git(root, 'checkout', '-q', base, '--', f); else git(root, 'rm', '-q', '-f', '--cached', f); }
+    if (git(root, 'diff', '--cached', '--name-only')) git(root, 'commit', '-q', '-m', `${id}: ${stage}`);
+    const found = leaks(git(root, 'log', '-p', '--no-color', '--format=%B', `${base}..HEAD`), secrets);
+    // the check covers forbidden files inside the session's own commits as well, since those would be pushed with their history
+    const hidden = forbidden(git(root, 'log', '--name-only', '--format=', `${base}..HEAD`).split('\n').filter(Boolean)).filter((f) => f.startsWith('assets/'));
+    if (found.length || hidden.length) { git(root, 'reset', '-q', '--hard', base); state.trouble = `${id}: a session's work held ${[...found, ...(hidden.length ? ['creature files'] : [])].join(', ')}; it was thrown away before any push`; save(); log(`[brain] ${id} ${stage} blocked by the leak guard`); return false; }
+    if (r.failed) {
+      if (git(root, 'rev-parse', 'HEAD') !== base) push(root, `${branch}:${branch}`);
+      state.errors = r.limit ? 0 : (state.errors || 0) + 1;
+      if (state.errors >= 3) { state.errors = 0; state.trouble = `${id}: three sessions in a row ended with errors`; save(); return false; }
+      save(); log(`[brain] ${id} ${stage} ended ${r.limit ? 'at a usage limit' : 'with an error'}`); return !r.limit;
+    }
+    state.errors = 0;
+    git(root, 'clean', '-fdq', '-e', 'node_modules');
+    const facts = { tests: test() || (stage === 'critique' || stage === 'handoff' ? prove() : null), changed: git(root, 'rev-parse', 'HEAD') !== base, claimed: /^complete/i.test(read(file('status')).trim()), plan: existsSync(file('plan.md')), handoff: existsSync(file('handoff.md')), verdict: (/VERDICT: (PASS|FAIL)\s*$/.exec(r.text.trim()) || [])[1] };
+    git(root, 'checkout', '-q', '--', '.'); git(root, 'clean', '-fdq', '-e', 'node_modules');
+    if (note) rmSync(join(stateDir, 'manager-note.md'));
+    if (order) { rmSync(orderFile); state.orders = [...(state.orders || []).slice(-5), { role: order.role, brief: order.brief.slice(0, 200), testsRed: !!facts.tests, changed: facts.changed, said: r.text.trim().slice(-600) }]; }
+    if (stage === 'critique' && facts.verdict !== 'PASS' && existsSync(file('status'))) { git(root, 'rm', '-q', '-f', `${folder}/status`); git(root, 'commit', '-q', '-m', `${id}: reopened`); }
+    state = order ? { ...state, failure: facts.tests } : advance(state, facts, cfg);
+    push(root, `${branch}:${branch}`);
+    if (state.merge) {
+      delete state.merge; fetchMain();
+      git(root, 'checkout', '-q', '-B', 'main', 'origin/main'); git(root, 'merge', '-q', '--no-ff', branch, '-m', `Pass ${id}`);
+      const red = test(); git(root, 'checkout', '-q', '--', '.'); git(root, 'clean', '-fdq', '-e', 'node_modules');
+      if (red) { git(root, 'reset', '-q', '--hard', 'origin/main'); Object.assign(state, { stage: 'rework', failure: red, sessions: 0, idle: 0 }); }
+      else { push(root, 'main:main'); state.done = [...state.done, id]; state.pass = null; log(`[brain] ${id} merged`); }
+    } else if (!order && stage === 'harden' && !facts.tests && facts.changed) {
+      fetchMain(); git(root, 'checkout', '-q', '-B', 'main', 'origin/main'); git(root, 'merge', '-q', '--no-ff', branch, '-m', `Hardening before ${state.gate}`); push(root, 'main:main');
+    }
+    save(); log(`[brain] ${id} ${stage} ends, next ${state.pass ? state.stage : 'pass'}`);
+    return true;
+  }
+
+  let worked = false;
+  while (true) {
+    fetchMain();
+    if (git(root, 'show', 'origin/main:brain/switch') !== 'on') { log('[brain] switched off'); return 'off'; }
+    const t = now(), limit = (worked ? cfg.shiftMin : cfg.idleShiftMin) * 60e3;
+    if (t - started >= limit) return 'again';
+    ledger ??= await priv.ledger();
+    const usage = await usageNow(), agreement = activeAgreement(await priv.agreement(), usage, t, cfg);
+    try { state.mail = await priv.mail(state.mailCursor, t); } catch { state.mail ||= []; }
+    if (!state.mailCursor && !state.mail.length) state.mailCursor = 1;
+    const why = managerDue({ mail: state.mail, usage, state, agreement, now: t, cfg });
+    if (why) { await commander(why, usage); worked = true; continue; }
+    const may = mayStart({ usage, ledger, agreement, now: t, cfg });
+    const stuck = state.trouble && state.troubleTold === state.trouble && !existsSync(join(stateDir, 'manager-note.md')) && !existsSync(join(stateDir, 'order.json'));
+    if (may.ok && !stuck) { if (state.trouble && !stuck && state.troubleTold === state.trouble) { state.trouble = null; state.troubleTold = null; } if (await work(usage)) { worked = true; continue; } worked = true; }
+    else log(`[brain] waiting: ${stuck ? 'needs a decision' : may.why}`);
+    save();
+    if (worked && t - started >= cfg.idleShiftMin * 60e3) return 'again';
+    await sleep(cfg.tickMin * 60e3);
+  }
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const token = (process.env.PRIVATE_TOKEN || '').trim(), repo = await discover(token).catch(() => null);
+  if (!repo) { console.log('[brain] the private side cannot be found'); process.exit(0); }
+  process.env.PRIVATE_REPO = repo;
+  const priv = open({ token, repo });
+  shift({ root: process.cwd(), stateDir: process.env.STATE_DIR, priv })
+    .then((r) => { writeFileSync(process.env.GITHUB_OUTPUT || '/dev/null', `result=${r}\n`, { flag: 'a' }); console.log(`[brain] shift over: ${r}`); })
+    .catch(async (e) => {   // the public log gets the kind of failure only; the detail goes to the private side
+      console.log('[brain] shift failed'); writeFileSync(process.env.GITHUB_OUTPUT || '/dev/null', 'result=failed\n', { flag: 'a' });
+      await priv.say('log', `monster brain shift failed: ${String(e.message).slice(0, 200)}`).catch(() => {});
+    });
+}

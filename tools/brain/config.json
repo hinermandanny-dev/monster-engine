@@ -1,0 +1,22 @@
+{
+  "why": "All Sonnet by the owner's order. Effort is fixed per stage. Caps are hard: no manager can raise them.",
+  "model": "sonnet",
+  "effort": { "study": "high", "build": "medium", "critique": "high", "rework": "medium", "handoff": "medium", "harden": "medium", "fixer": "medium", "tester": "medium", "commander": "medium" },
+  "maxTurns": { "study": 120, "build": 200, "critique": 100, "rework": 200, "handoff": 60, "harden": 150, "fixer": 150, "tester": 150, "commander": 30 },
+  "maxBuildSessions": 24,
+  "maxReviewRounds": 5,
+  "maxHardenSessions": 4,
+  "maxWeekPct": 80,
+  "maxWindowPct": 80,
+  "sessionGuessPct": 8,
+  "defaultSessionsPerWeek": 40,
+  "defaultSessionsPerWindow": 4,
+  "staleUsageMin": 30,
+  "sessionLimitMin": 100,
+  "shiftMin": 220,
+  "idleShiftMin": 50,
+  "tickMin": 5,
+  "managerMaxPerDay": 12,
+  "managerGapMin": 60,
+  "offPacePct": 12
+}

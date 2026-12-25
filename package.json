@@ -1,0 +1,14 @@
+{
+  "name": "monster-engine",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test \"tests/**/*.test.mjs\"",
+    "prove": "node tools/brain/prove.mjs",
+    "test:brain": "node --test \"tools/brain/tests/*.test.mjs\"",
+    "prove:brain": "node tools/brain/prove.mjs --brain"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

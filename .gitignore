@@ -1,0 +1,5 @@
+node_modules/
+dist/
+assets/creatures/*
+!assets/creatures/README.md
+.DS_Store
