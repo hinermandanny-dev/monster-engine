@@ -1,0 +1,19 @@
+[
+  {"file":"src/core/dmath.js","find":"S1 = -1.66666666666666324348e-01","replace":"S1 = -1.66666666666667324348e-01","why":"a sine coefficient is off in its fifteenth digit"},
+  {"file":"src/core/dmath.js","find":"C1 = 4.16666666666666019037e-02","replace":"C1 = 4.16666666666667019037e-02","why":"a cosine coefficient is off in its fifteenth digit"},
+  {"file":"src/core/dmath.js","find":"3.33333333333334091986e-01","replace":"3.33333333333335091986e-01","why":"a tangent coefficient is off"},
+  {"file":"src/core/dmath.js","find":"if (ix <= 0x413921fb) {   // up to","replace":"if (ix <= 0x7fefffff) {   // up to","why":"large arguments skip the full reduction"},
+  {"file":"src/core/dmath.js","find":"if (ix >= 0x3fef3333) result","replace":"if (ix >= 0x3fef4444) result","why":"asin changes method at the wrong place"},
+  {"file":"src/core/dmath.js","find":"if (ix <= 0x3c600000) { R[OUT] = PIO2_HI + PIO2_LO;","replace":"if (ix <= 0x3fc00000) { R[OUT] = PIO2_HI + PIO2_LO;","why":"acos gives up on small arguments too early"},
+  {"file":"src/core/dmath.js","find":"x = (x - 1.5) / (1 + 1.5 * x); }","replace":"x = (x - 1.5) / (1.5 * x + 1.0000000000000002); }","why":"atan reduction is one bit off"},
+  {"file":"src/core/dmath.js","find":"m === 1 ? -0 : m === 2","replace":"m === 1 ? 0 : m === 2","why":"the sign of a zero is lost in atan2"},
+  {"file":"src/core/dmath.js","find":"P2 = -2.77777777770155933842e-03","replace":"P2 = -2.77777777770156933842e-03","why":"an exp and pow coefficient is off"},
+  {"file":"src/core/dmath.js","find":"const t2 = z * (LG1 + w * (LG3 + w * (LG5 + w * LG7)));","replace":"const t2 = z * (LG1 + w * (LG3 + w * (LG5 + w * 1.4798e-01)));","why":"a log coefficient is cut short"},
+  {"file":"src/core/dmath.js","find":"IVLN2LO = 1.67517131648865118353e-10","replace":"IVLN2LO = 1.675e-10","why":"the tail of 1/ln2 is off"},
+  {"file":"src/core/dmath.js","find":"if (((ix - 0x3ff00000) | lx) === 0) R[OUT] = NaN;\n      else","replace":"if (((ix - 0x3ff00000) | lx) === 0) R[OUT] = 1;\n      else","why":"pow(1, Infinity) gives 1 as C99 does, not NaN"},
+  {"file":"src/core/dmath.js","find":"if (((ix - 0x3ff00000) | lx) === 0) R[OUT] = NaN;\n      else","replace":"if (((ix - 0x3ff00000) | lx) === 0) R[OUT] = 1;\n      else","why":"pow(1, Infinity) gives 1, unlike Math.pow","test":"the special cases are those of Math"},
+  {"file":"src/core/dmath.js","find":"I[1] += 1;   // rounded up, 20 bits","replace":"I[1] += 3;","why":"the cube root estimate is rounded up too far"},
+  {"file":"src/core/dmath.js","find":"k += 600;\n    F[0] = a;","replace":"k += 599;\n    F[0] = a;","why":"huge hypot arguments are scaled back wrongly"},
+  {"file":"src/core/dmath.js","find":"export function hypot(x, y) { R[X] = x; R[Y] = y; hypotCore(); return R[OUT]; }","replace":"export function hypot(x, y) { return Math.hypot(x, y); }","why":"one function is routed back to Math"},
+  {"file":"src/core/dmath.js","find":"export function expAt(out, o, src, s) { R[X] = src[s];","replace":"export function expAt(out, o, src, s) { R[X] = src[o];","why":"an At form reads at the output offset","test":"the At forms read their own slots and write only their own"}
+]

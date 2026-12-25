@@ -110,6 +110,9 @@ cases follow ECMAScript where it differs from C (`pow(±1, ±Infinity)` and `pow
 - Oracle: `tools/golden/dmath.c` compiles the **netlib C** (`gcc -O0 -ffp-contract=off -fno-builtin`) and writes, per function, a
   hash of results over a fixed input set (specials, subnormals, huge, near multiples of pi/2, random bit patterns) to
   `tests/golden/dmath.json`. The port is checked against the reference, not against itself. No gcc is needed to run tests.
+  As built: `node tools/golden/dmath.mjs` downloads the sources (pinned by sha256, not kept in the repository), compiles and
+  runs them; `tests/golden/dmath-inputs.js` makes the inputs for the generator, Node and the browser page. A break in a
+  coefficient's *last printed* digit does not change the double, so the breaks change the fifteenth digit or so.
 - Alternatives: own minimax polynomials (own error analysis, less trusted); rounding `Math.*` results to fewer digits (still
   diverges at rounding boundaries); fixed point (poor range, unusable for large worlds).
 

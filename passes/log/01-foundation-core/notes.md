@@ -42,3 +42,19 @@ Weak:
 - The harness record of Firefox requests does not list `file:` loads, so there the check only sees network requests.
 
 NEXT: part 3 (dmath), plan.md section 14.
+
+## Part 3: dmath (25 Dec 2026)
+Done: `core/dmath.js` (13 functions, scalar and `At` forms), `tools/golden/{dmath.mjs,dmath.c,math_private.h}`,
+`tests/golden/{dmath.json,dmath-inputs.js,dmath-page.js}`, `dmath.test` and `dmath-browser.test` (Chrome and Firefox give the
+C's bits). About 195,000 to 256,000 inputs per function, hashed in blocks of 8192. `npm test` 70 green in about 13 s; prove 73
+breaks in about 85 s. A V8 coverage run over the inputs left unexecuted only guards these callers cannot reach (`scale` of zero,
+non-finite or far out of range; `jv < 0`; `1/|x|` in `kernelTan`); they are kept so the port reads like its source.
+For later parts: a throwaway probe (--expose-gc, flags of plan.md section 1) saw no allocation in any `At` form, including
+huge arguments; part 9 must still make that a test. `atan2At`, `powAt`, `hypotAt` take (out, o, first, fo, second, so).
+Node's `Math.sin/cos/exp/log` are fdlibm ports themselves, so a break that routes one of those to Math is invisible in Node:
+use `hypot` or `pow` for such breaks (part 9's `Math.sin` break must be shown in Chrome or changed).
+Weak: the golden file can only be regenerated with network, gcc and the two hosts still serving those bytes. Accuracy is
+fdlibm's claim, not measured here: the tests show sameness with the C. Speed was not measured. The functions share one register
+file, so they are not re-entrant (nothing can interrupt them in one thread; each worker has its own module).
+
+NEXT: part 4 (vectors and random), plan.md section 14.
