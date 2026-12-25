@@ -170,3 +170,25 @@ Weak:
   restore-and-compare of that system's scenario would (part 9's scenario should do one).
 
 NEXT: part 9 (determinism and allocation proof), plan.md section 14.
+
+## Part 9, first session: the proofs (25 Dec 2026)
+Done: `sim/proving/scenario.js` (`proving drive script`, about 1,000 wanderers), `tests/determinism.test.mjs` (ten hashes
+equal in Node, Chrome and Firefox; restore half way; the scenario stays busy), `tests/alloc.test.mjs` (a million updates at
+exactly baseline in Node, Node with inlining off, and Chrome; core kernels with and without inlining). `npm test` 200 green;
+`prove -- alloc` and `prove -- determinism` clean. No earlier source changed, so the full prove was not rerun. See plan.md
+section 9 "as built".
+Weak:
+- Queuing input allocates in practice: about 100 bytes a command inside a running scenario, though `Input` alone, run hot,
+  is nearly clean. Tried and did not help: reading x, y, z from an array, warming `push` with 100,000 calls, writing
+  `take()` out field by field. Cause not found. Pass 24 (held sticks: a command every frame) must measure it.
+- The retry rule would let through an allocation that happens less than once in about 100,000 entity updates.
+- The kernel check allows 2,000 bytes over 20,000 calls, and does not cover every export of core (no decompose, general
+  inverse, lookAt, curves' arc length or Catmull-Rom, most of bounds).
+- `Sim.step` is measured with verify off, no recorder, and an outbox that is drained every tick.
+- ARM is still not measured.
+The next session is short on nothing but this: do not start part 10 before it.
+
+NEXT: part 9, rest: the build stamps the proving hash and the page repeats it (plan.md section 3): `sim/proving/check.js`,
+the build bundles it as ESM and imports it from a `data:` URL, runs 600 ticks, defines `__PROOF_HASH__`; `app/main.js` runs
+the same in slices of about 20 ticks on timers (no stall of the loop), panel row "determinism" match or MISMATCH, `log.error`
+on mismatch. Tests: in `app.test`, match in both browsers, and a page with an altered stamp shows the mismatch. Then part 10.

@@ -245,6 +245,13 @@ stream is now kept by name (asking again continues it), which is how the walk se
 quaternions, dmath, positional hashes, events, scripted input commands, and steady spawn/destroy/add/remove churn across at least
 four archetypes. Ten minutes is 36,000 ticks; a hash every 3,600.
 
+As built (part 9, first session): `sim/proving/scenario.js`, `alloc.test`, `determinism.test`. Two changes to the check as
+worded in section 14, both forced by measurement. V8 itself now and then puts something on the heap once, in one slice (an
+empty loop shows it too), so the ten slices may be taken up to three times and one set must be exactly baseline throughout;
+background compilation is off while counting. Input is queued between slices, outside the count: a rarely run `input.push`
+stays in a slow compiler tier and costs about 100 bytes a command there. The build stamp and the page's self-check are not
+built yet.
+
 ## 10. Jobs
 ```
 jobs.run(kind, payload, {priority = 0, transfer = [], signal}) -> {promise, cancel(), setPriority(n)}

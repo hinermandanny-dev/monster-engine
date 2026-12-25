@@ -1,0 +1,5 @@
+[
+  { "file": "src/sim/proving/scenario.js", "find": "sinAt(T, 1, T, 0);", "replace": "T[1] = Math.sin(T[0]);", "why": "a system uses the platform's sine, which differs between engines" },
+  { "file": "src/sim/proving/scenario.js", "find": "const BORN_PER_TICK = 3;", "replace": "const BORN_PER_TICK = 0;", "why": "the scenario stops churning", "test": "the proving scenario keeps every part of the simulation busy" },
+  { "file": "src/sim/proving/scenario.js", "find": "data.velocity[2] += input.z[i] * input.a[i];", "replace": "data.velocity[2] += input.z[i] * input.a[i] + (K.calls = (K.calls ?? 0) + 1) * 0.01;", "why": "a system keeps state that the walk cannot see", "test": "the proving scenario restored half way goes on to the same state" }
+]
