@@ -102,7 +102,8 @@ export function rotate(out, o, q, qo, v, vo) {
 // Normalised linear blend along the shorter way round. Cheap; the speed is not quite constant.
 export function nlerp(out, o, a, ao, b, bo, t, to) {
   const u = t[to], v = 1 - u;
-  const s = dot(a, ao, b, bo) < 0 ? -u : u;
+  // The dot product is written out here and in slerp: a returned double is boxed where the call is not inlined.
+  const s = a[ao] * b[bo] + a[ao + 1] * b[bo + 1] + a[ao + 2] * b[bo + 2] + a[ao + 3] * b[bo + 3] < 0 ? -u : u;
   out[o] = a[ao] * v + b[bo] * s;
   out[o + 1] = a[ao + 1] * v + b[bo + 1] * s;
   out[o + 2] = a[ao + 2] * v + b[bo + 2] * s;
@@ -112,7 +113,7 @@ export function nlerp(out, o, a, ao, b, bo, t, to) {
 
 // Constant speed along the shorter way round.
 export function slerp(out, o, a, ao, b, bo, t, to) {
-  let c = dot(a, ao, b, bo), sign = 1;
+  let c = a[ao] * b[bo] + a[ao + 1] * b[bo + 1] + a[ao + 2] * b[bo + 2] + a[ao + 3] * b[bo + 3], sign = 1;
   if (c < 0) { c = -c; sign = -1; }
   // Nearly the same rotation: the sine below would be all rounding error.
   if (c > 1 - 1e-6) { nlerp(out, o, a, ao, b, bo, t, to); return; }

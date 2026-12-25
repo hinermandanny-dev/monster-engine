@@ -13,10 +13,6 @@ function round(acc, word) {
   const a = (acc + Math.imul(word, P2)) | 0;
   return Math.imul((a << 13) | (a >>> 19), P1);
 }
-function merge4(s) {
-  const a = s[V1], b = s[V2], c = s[V3], d = s[V4];
-  return (((a << 1) | (a >>> 31)) + ((b << 7) | (b >>> 25)) + ((c << 12) | (c >>> 20)) + ((d << 18) | (d >>> 14))) | 0;
-}
 function mixWord(h, word) {
   const a = (h + Math.imul(word, P3)) | 0;
   return Math.imul((a << 17) | (a >>> 15), P4);
@@ -47,10 +43,11 @@ export function hashWords(state, words, from, count) {
   for (let i = from, end = from + count; i < end; i++) {
     state[BUF + held] = words[i];
     if (++held === 4) {
-      state[V1] = round(state[V1], state[BUF]);
-      state[V2] = round(state[V2], state[BUF + 1]);
-      state[V3] = round(state[V3], state[BUF + 2]);
-      state[V4] = round(state[V4], state[BUF + 3]);
+      // round() written out: words above 2^30 passed to a function that is not inlined would be boxed.
+      for (let k = 0; k < 4; k++) {
+        const a = (state[V1 + k] + Math.imul(state[BUF + k], P2)) | 0;
+        state[V1 + k] = Math.imul((a << 13) | (a >>> 19), P1);
+      }
       state[LONG] = 1;
       held = 0;
     }
@@ -60,10 +57,21 @@ export function hashWords(state, words, from, count) {
 
 export function hashDigestInto(out, o, state) {
   // Before the first full stripe V3 still holds the seed.
-  let h = state[LONG] ? merge4(state) : (state[V3] + P5) | 0;
+  let h = (state[V3] + P5) | 0;
+  if (state[LONG]) {
+    const a = state[V1], b = state[V2], c = state[V3], d = state[V4];
+    h = (((a << 1) | (a >>> 31)) + ((b << 7) | (b >>> 25)) + ((c << 12) | (c >>> 20)) + ((d << 18) | (d >>> 14))) | 0;
+  }
   h = (h + state[BYTES]) | 0;
-  for (let i = 0, held = state[HELD]; i < held; i++) h = mixWord(h, state[BUF + i]);
-  out[o] = avalanche(h);
+  for (let i = 0, held = state[HELD]; i < held; i++) {
+    const a = (h + Math.imul(state[BUF + i], P3)) | 0;
+    h = Math.imul((a << 17) | (a >>> 15), P4);
+  }
+  h ^= h >>> 15;
+  h = Math.imul(h, P2);
+  h ^= h >>> 13;
+  h = Math.imul(h, P3);
+  out[o] = h ^ (h >>> 16);
 }
 
 const byteWord = (b, i) => b[i] | (b[i + 1] << 8) | (b[i + 2] << 16) | (b[i + 3] << 24);

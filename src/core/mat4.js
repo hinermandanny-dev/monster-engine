@@ -155,17 +155,18 @@ export function lookAt(out, o, eye, eo, target, to, up, uo) {
 
 // Projections are reversed Z: depth 1 at the near plane, falling to the far end, which keeps a float depth buffer precise
 // over a large world. p[po..] = vertical field of view, width over height, near distance. No far plane.
-function perspectiveInto(out, o, p, po, z, w) {
+// The flag is a small integer: a depth value passed as an argument would be boxed where this is not inlined.
+function perspectiveInto(out, o, p, po, gl) {
   S[0] = p[po] * 0.5;
   tanAt(S, 1, S, 0);
   const f = 1 / S[1], aspect = p[po + 1];
   for (let i = 0; i < 16; i++) out[o + i] = 0;
-  out[o] = f / aspect; out[o + 5] = f; out[o + 10] = z; out[o + 11] = -1; out[o + 14] = w;
+  out[o] = f / aspect; out[o + 5] = f; out[o + 10] = gl; out[o + 11] = -1; out[o + 14] = (1 + gl) * p[po + 2];
 }
 // Depth runs 1 -> 0 (WebGPU, or WebGL2 with clip control).
-export function perspective(out, o, p, po) { perspectiveInto(out, o, p, po, 0, p[po + 2]); }
+export function perspective(out, o, p, po) { perspectiveInto(out, o, p, po, 0); }
 // The same with depth running 1 -> -1, for a GL that cannot change its clip range.
-export function perspectiveGL(out, o, p, po) { perspectiveInto(out, o, p, po, 1, 2 * p[po + 2]); }
+export function perspectiveGL(out, o, p, po) { perspectiveInto(out, o, p, po, 1); }
 
 // b[bo..] = left, right, bottom, top, near, far (distances along -Z). Depth 1 at near, 0 at far.
 export function ortho(out, o, b, bo) {

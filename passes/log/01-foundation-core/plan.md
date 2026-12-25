@@ -122,6 +122,11 @@ axis-angle, from Euler with a named order, from matrix (largest-diagonal branch)
 integrate angular velocity, shortest arc. Dual quaternion: from rotation and translation `dual = 0.5 * (t,0) * real`; normalise by
 `|real|` and remove the dual's component along real; blend with sign flip against the first bone; to matrix.
 
+As built (part 4): `vec.js` exports `vec2 vec3 vec4`, written out size by size. Scalars come from arrays in anything longer than a
+line or two (`(t, to)`); `perspective` takes `[fovY, aspect, near]`, `ortho` `[left, right, bottom, top, near, far]`. The `-1..1`
+projection is reversed too (1 near, -1 far), so one depth compare serves both. `invert*` and `decompose` return false, leaving
+the output alone, for a matrix that flattens space.
+
 **Geometry**: AABB (empty = +inf/-inf), sphere; transform AABB by Arvo's method; union, contains, overlap; ray against AABB, sphere,
 triangle, plane. Frustum: six planes from view-projection rows (`w±x`, `w±y`, near `w-z`, far `z` for reversed 0..1); a plane with
 a zero normal (infinite far) is dropped; `aabb` test by the positive vertex returning outside/crossing/inside, with a plane mask so
@@ -152,7 +157,10 @@ ratio, angle and quaternion springs, `damp(a, b, halflife, dt)`. `exp` is `dmath
 - `xoshiro128**`, state `Uint32Array(4)`, one **stream per system**, seeded by `XXH32(name, seed ^ k)` for k = 0..3 (all zero
   replaced). Adding draws to one system never shifts another. API: `u32()`, `intBelow(n)` (rejection, unbiased), `unitInto(out,o)`
   (53 bits), `fill(out, from, count)`, `rangeInto`, `gaussianInto` (Box-Muller with dmath), `shuffle`, `fork(name)`.
-- Positional: `hash2/3/4(seed, ...)` -> uint32 (pcg3d/pcg4d), the same integer math shaders can do later, for scatter.
+- Positional: `hash2At/3At/4At(out, o, seed, coordinates...)`, 2, 3 or 4 coordinates (pcg3d/pcg4d), the same integer math shaders
+  can do later, for scatter. Written into a `Uint32Array`: a returned uint32 above 2^30 allocates.
+- As built: `fill` and `rangeInto` give unit doubles (`rangeInto(out, o, bounds, b)`); `gaussianInto` keeps no spare value, which
+  would be hidden state; a fork depends on names and seed only, never on what the parent has drawn.
 - `XXH32` streaming over words, verified against vectors produced by the reference C.
 - Alternatives: PCG32 (needs 64-bit multiply: slow in JS), `sfc32` (fine, but no jump function and weaker published analysis).
 
