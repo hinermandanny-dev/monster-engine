@@ -10,14 +10,8 @@
   1798208369378,
   1798212215667
  ],
- "mailCursor": 8068465577,
- "mail": [
-  {
-   "id": 8069721964,
-   "at": "2026-12-25T15:19:26Z",
-   "body": "to: monster\nfrom: dan\ntype: reply\n\nProgress?"
-  }
- ],
+ "mailCursor": 8069721964,
+ "mail": [],
  "managerWeek": 1798786800000,
  "managerWindow": 1798225200000,
  "hadAgreement": true,
