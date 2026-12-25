@@ -5,14 +5,8 @@
   1798191796909,
   1798192438050
  ],
- "mailCursor": 8062589620,
- "mail": [
-  {
-   "id": 8062800068,
-   "at": "2026-12-25T09:53:33Z",
-   "body": "to: monster\nfrom: dan\ntype: reply\n\nMake sure more research is done on swsh itself, it’s models, textures, etc so we can get it feeling it’s vibe"
-  }
- ],
+ "mailCursor": 8062800068,
+ "mail": [],
  "managerWeek": 1798786800000,
  "managerWindow": 1798207200000,
  "hadAgreement": true,
