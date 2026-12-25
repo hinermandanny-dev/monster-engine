@@ -13,8 +13,10 @@ hyperrealistic. The owner keeps his reference images privately; this is what the
 **Surfaces**
 - Materials are real (wood, brick, tile, bark) but simplified: broad brush-like variation, little fine noise, mostly rough, highlights kept
   for water, glass, metal and eyes. A raw photo scan is wrong; it is repainted by our bake first.
+- Anything the camera can come within 3 m of holds at least 512 texels per metre, by its own map or a detail layer (passes 10, 11).
 - Short lawn is a rich textured ground with tufts and flowers. Tall grass is a separate thing: dense, bright, moving, with lit tips and a
-  clear edge, because it means something to the player.
+  clear edge, because it means something to the player. It stands 0.5 to 1 m high and still reads apart from lawn at 50 m
+  (passes 11, 16).
 - Paths fade into grass with a soft ragged edge. No straight seams.
 - Trees are rounded overlapping masses with a readable silhouette and leaf detail at the edges. Each differs in hue.
 - Calm water: dark body, long stretched reflections of the banks, fine ripples, a bright sky only at low angles.
@@ -22,9 +24,15 @@ hyperrealistic. The owner keeps his reference images privately; this is what the
 **People and creatures**
 - Clean forms, matte skin and fur, soft two-step shading that still follows the scene's light, a thin rim, clear eyes. They stand out from
   the world by simplicity and value, not by a glow or a thick outline. Contact shadows always.
+- Any outline is at most 1.5 pixels at 1080p (passes 06, 22).
+- People are lifelike, not doll-like: adults 6.5 to 7.5 heads tall, the young player 5.5 to 6.5 (pass 22).
+- Every creature reads as its own silhouette in solid black at 64 pixels high (our test creatures; owner files are reported, not
+  altered) (pass 20).
 
 **Camera**
-- Exploring: behind and a little above, wide enough to see where to go, with a composed view at every arrival.
+- Exploring: behind and a little above, wide enough to see where to go, with a composed view at every arrival. Starting values,
+  to be tuned in pass 24: 5 to 7 m behind, looking 15 to 30 degrees down, 40 to 50 degrees vertical field of view.
+- No person or creature appears or vanishes on screen within 80 m; farther ones fade over at least 0.3 s (passes 16, 22, 23).
 - See section "Battles".
 
 ## Battles (chosen by the owner)
@@ -33,9 +41,12 @@ A battle is a place, not a menu. It happens where the encounter happened, or in 
   camera never sits still: slow drifts and orbits while the player thinks, cuts on commands, close-ups for strong moves and faints.
 - Arenas are huge: banked crowds that react, floodlights that bloom, big screens, turf with painted lines, sky above.
 - Creatures breathe, look at each other, step in, wind up, hit, recoil and recover. The hit lands on a frame, with a pause and a shake.
+  Every damaging move shows its cause (wind-up of at least 0.2 s), its travel or contact, and the target's reaction; a contact move
+  visibly touches (passes 21, 26).
 - Interface: two slim angled plates with name, level and health at opposite corners, and a short stack of large rounded commands at the lower right.
   Crisp type, quick springy motion, and the scene always visible. The drawings, icons and layout details are our own.
-- Pace: a normal turn is under eight seconds, and any animation can be sped up or skipped.
+- Pace: a normal turn is under eight seconds, and any animation can be sped up or skipped. Battle text runs over the action and never
+  waits for a press; the commands are usable within 0.3 s of the turn's end (pass 26).
 
 ## The fixed shots
 Slice: 1 wide over the lake, noon · 2 the same at golden hour · 3 night with lamps · 4 overcast rain · 5 grass at ground level ·
