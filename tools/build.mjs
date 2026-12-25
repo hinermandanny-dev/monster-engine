@@ -37,7 +37,10 @@ export async function build({ root, out = join(root, 'dist', 'index.html'), dev 
   const template = lf(readFileSync(join(root, 'src/app/page.html'), 'utf8'));
   if (template.split(SLOT).length !== 2) throw new Error(`page.html needs "${SLOT}" exactly once`);
   // Scripts run in this order.
-  const scripts = [{ name: 'main', text: await bundle(root, 'src/app/main.js', define) }];
+  const scripts = [
+    { name: 'fault', text: await bundle(root, 'src/platform/fault.js', define) },
+    { name: 'main', text: await bundle(root, 'src/app/main.js', define) },
+  ];
   const tags = scripts.map((s) => { assertInlinable(s.text, s.name); return `<script>\n${s.text}</script>`; }).join('\n');
   const html = template.replace(SLOT, () => tags);
   const bytes = Buffer.from(html, 'utf8');

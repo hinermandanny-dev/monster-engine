@@ -1,0 +1,8 @@
+[
+  {"file":"src/core/log.js","find":"ring[written % capacity] = entry;","replace":"ring[written] = entry;","why":"the ring grows without bound","test":"the ring keeps the newest entries in order and says how many it lost"},
+  {"file":"src/core/log.js","find":"e.count++; e.tick","replace":"continue; e.tick","why":"repeats are not collapsed","test":"a repeated message raises a count instead of filling the ring, even when two take turns"},
+  {"file":"src/core/log.js","find":"e.channel === channel && ","replace":"","why":"messages from two channels are merged","test":"entries that differ in level, channel, code or message stay apart"},
+  {"file":"src/core/log.js","find":"rank >= floor","replace":"rank >= 0","why":"everything is printed","test":"only entries at the sink level or above are printed, once each"},
+  {"file":"src/core/log.js","find":"counts[id]++;","replace":"counts[0]++;","why":"every counter is the first one","test":"counters count by name and are limited"},
+  {"file":"src/core/log.js","find":"try { return String(JSON.stringify(data)); } catch { return '[cannot be shown]'; }","replace":"return String(JSON.stringify(data));","why":"a cyclic value throws from logging","test":"data that cannot be turned into text does not break a log line"}
+]

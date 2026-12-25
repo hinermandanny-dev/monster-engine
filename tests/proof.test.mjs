@@ -30,6 +30,13 @@ test('a find that does not match exactly once is named', (t) => {
   assert.match(withBreak(t, { file: 'b.js' }).join(), /matches b\.js 0 times/);
 });
 
+test('a test made once per browser is found by either name', (t) => {
+  const files = (name) => ({ 'tests/x.test.mjs': 'test(`opens in ${kind} quietly`)', 'tests/x.breaks.json': JSON.stringify([{ ...good, test: name }]) });
+  assert.deepEqual(faults(t, files('opens in chrome quietly')), []);
+  assert.deepEqual(faults(t, files('opens in firefox quietly')), []);
+  assert.match(faults(t, files('closes in chrome quietly')).join(), /there is no test/);
+});
+
 test('a break without a reason, a change or a real test is named', (t) => {
   assert.match(withBreak(t, { why: '' }).join(), /says no why/);
   assert.match(withBreak(t, { replace: 'one' }).join(), /replaces nothing/);

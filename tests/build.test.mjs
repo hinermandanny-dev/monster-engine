@@ -12,12 +12,17 @@ const real = fileURLToPath(new URL('..', import.meta.url));
 const copy = (t) => { const root = tree(t); cpSync(join(real, 'src'), join(root, 'src'), { recursive: true }); return root; };
 const page = async (root, options) => { const r = await build({ root, ...options }); return { ...r, html: readFileSync(r.out, 'utf8') }; };
 const scriptsOf = (html) => [...html.matchAll(/<script>\n([\s\S]*?)<\/script>/g)].map((m) => m[1]);
-// Runs the page's scripts against the one element they use.
+// Runs the page's scripts against a stand-in DOM that only remembers what was put into it; browser behaviour is file.test's job.
 function run(html, globals = {}) {
-  const status = { textContent: '' };
-  const context = vm.createContext({ document: { getElementById: (id) => (id === 'status' ? status : null) }, ...globals });
+  const element = () => ({ textContent: '', style: {}, hidden: false, appendChild: (c) => c, setAttribute() {}, addEventListener() {} });
+  const byId = { status: element(), panel: element() };
+  const context = vm.createContext({
+    document: { getElementById: (id) => byId[id] ?? null, createElement: element, body: element() },
+    navigator: { userAgent: 'none' }, location: { search: '' }, performance: { now: () => 0 }, URLSearchParams, addEventListener() {}, ...globals,
+  });
+  context.window = context;
   for (const s of scriptsOf(html)) vm.runInContext(s, context);
-  return status.textContent;
+  return byId.status.textContent;
 }
 
 test('two builds from two directories at two times are byte-equal', async (t) => {

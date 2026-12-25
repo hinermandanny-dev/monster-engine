@@ -3,5 +3,6 @@
   {"file":"tools/proofcheck.mjs","find":"b.replace === b.find","replace":"b.replace !== undefined","why":"sound breaks are refused","test":"a sound breaks file is accepted"},
   {"file":"tools/proofcheck.mjs","find":"faults.push(`${t}: has no breaks file`); continue;","replace":"continue;","why":"a test without breaks passes","test":"a missing, orphaned, empty or unreadable breaks file is named"},
   {"file":"tools/proofcheck.mjs","find":"if (count !== 1)","replace":"if (count === 0)","why":"an ambiguous find passes","test":"a find that does not match exactly once is named"},
-  {"file":"tools/proofcheck.mjs","find":"if (b.test && !source.includes(b.test))","replace":"if (b.test === null)","why":"a vanished test name passes","test":"a break without a reason, a change or a real test is named"}
+  {"file":"tools/proofcheck.mjs","find":"if (b.test && !source.includes(b.test) && ","replace":"if (b.test === null && ","why":"a vanished test name passes","test":"a break without a reason, a change or a real test is named"},
+  {"file":"tools/proofcheck.mjs","find":"b.test.replace(/\\bin (chrome|firefox)\\b/, 'in ${kind}')","replace":"b.test","why":"per-browser test names are not recognised","test":"a test made once per browser is found by either name"}
 ]

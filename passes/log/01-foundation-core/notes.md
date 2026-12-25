@@ -22,3 +22,23 @@ The CSP is checked as text here; part 2's browser test must show the browser enf
 and one Node version.
 
 NEXT: part 2 (harness, log, faults), plan.md section 14.
+
+## Part 2: harness, log, faults (25 Dec 2026)
+Done: `tools/browser/{chrome,firefox,launch,common}.mjs`, `core/log.js`, `platform/fault.js` (its own script, first on the page),
+`app/diagnostics.js` (rows, ` key), `window.ME`. Tests `file`, `fault` (both in Chrome and Firefox) and `log`; `tests/pages.mjs`
+builds pages for them. `npm test` 53 green in about 12 s; `npm run prove` 54 breaks in about 70 s. Fault screen and start page
+were looked at in Chrome screenshots. `proofcheck` now accepts a break naming "... in chrome" for a test written "... in ${kind}".
+The request check ignores `data:` and `blob:` (bytes already in the page), not only `file:` as section 14 words it.
+For later parts: a page driver has `goto eval console errors requests close`; pass 2 adds screenshots. `ME_FAULT.setContext(fn)`
+gives the report its lines: parts 7-8 add tick, state hash and replay there. Part 7's loop must stop on a fault (there is no
+`onFault` hook yet, because there is nothing to stop). Part 9 adds engine flags through `launch(kind, {flags})`.
+Weak:
+- Chrome runs with `--no-sandbox` in tests.
+- Only tried on this machine. Whether the brain's GitHub runner finds Firefox and it starts there is not verified.
+- The fault screen was not looked at in Firefox (its text is tested, its look is not). Its buttons are tested with the download
+  and clipboard calls replaced: a real saved file and a real clipboard were never checked.
+- `fault.test`'s page variants rely on the program being the second `<script>`; part 10 must keep that in mind.
+- The log's repeat collapse looks back 16 entries; 17 different messages taking turns would still fill the ring.
+- The harness record of Firefox requests does not list `file:` loads, so there the check only sees network requests.
+
+NEXT: part 3 (dmath), plan.md section 14.

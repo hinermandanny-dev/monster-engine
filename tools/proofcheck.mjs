@@ -22,7 +22,8 @@ export function proofFaults(root, dir = 'tests') {
       const label = `${name} break ${i} (${b.why ?? 'no reason'})`;
       if (!b.why) faults.push(`${label}: says no why`);
       if (typeof b.replace !== 'string' || b.replace === b.find) faults.push(`${label}: replaces nothing`);
-      if (b.test && !source.includes(b.test)) faults.push(`${label}: there is no test "${b.test}"`);
+      // A test made once per browser is written with ${kind} in its name.
+      if (b.test && !source.includes(b.test) && !source.includes(b.test.replace(/\bin (chrome|firefox)\b/, 'in ${kind}'))) faults.push(`${label}: there is no test "${b.test}"`);
       const path = join(root, String(b.file));
       const count = b.find && existsSync(path) ? readFileSync(path, 'utf8').split(b.find).length - 1 : 0;
       if (count !== 1) faults.push(`${label}: find matches ${b.file} ${count} times, not once`);

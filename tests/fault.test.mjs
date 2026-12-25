@@ -1,0 +1,80 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { BROWSERS, settle } from '../tools/browser/launch.mjs';
+import { builtPage, variant, withScript, browser } from './pages.mjs';
+
+const SCREEN = `(() => { const q = (s) => document.querySelector(s);
+  return q('#fault') && { title: q('#fault h1').textContent, message: q('#fault h1 + p').textContent, report: q('#fault textarea').value,
+    later: q('#fault p:last-child').textContent, images: document.querySelectorAll('img').length }; })()`;
+
+async function open(t, kind, change) {
+  const built = await builtPage(t), page = await browser(kind);
+  await page.goto(variant(t, change(built.html)));
+  await settle(page);
+  return { built, page, screen: await page.eval(SCREEN) };
+}
+const script = (code) => (html) => withScript(html, code);
+// Replaces the text of the second script, the program itself.
+const mainBecomes = (make) => (html) => {
+  let n = 0;
+  return html.replace(/<script>\n([\s\S]*?)<\/script>/g, (tag, body) => (++n === 2 ? `<script>\n${make(body)}</script>` : tag));
+};
+
+for (const kind of BROWSERS) {
+  test(`a thrown error is shown with its text in ${kind}`, async (t) => {
+    const { built, screen } = await open(t, kind, script('setTimeout(() => { throw new Error("boom-thrown <img src=x>") });'));
+    assert.equal(screen.title, 'Something in the program failed.');
+    assert.match(screen.message, /boom-thrown <img src=x>/);
+    assert.equal(screen.images, 0, 'the message was read as markup');
+    assert.ok(screen.report.includes(`build: ${built.id}`), screen.report);
+    assert.match(screen.report, kind === 'chrome' ? /browser: .*Chrome/ : /browser: .*Firefox/);
+    assert.match(screen.report, /last log lines:\n#0 .* info boot\/start/);
+  });
+
+  test(`a rejected promise is shown in ${kind}`, async (t) => {
+    const { screen } = await open(t, kind, script('Promise.reject(new Error("boom-rejected"));'));
+    assert.equal(screen.title, 'Something the program was waiting for failed.');
+    assert.match(screen.message, /boom-rejected/);
+  });
+
+  test(`the browser enforces the content policy and the screen says so in ${kind}`, async (t) => {
+    const { screen } = await open(t, kind, script('new Image().src = "http://127.0.0.1:4545/x.png";'));
+    assert.equal(screen.title, 'The page tried to load something it is not allowed to load.');
+    assert.match(screen.message, /img-src refused http:\/\/127\.0\.0\.1:4545/);
+  });
+
+  test(`a main script that cannot be parsed still shows a screen in ${kind}`, async (t) => {
+    const { screen } = await open(t, kind, mainBecomes((body) => `const = ;\n${body}`));
+    assert.equal(screen.title, 'The program did not start.');
+    assert.match(screen.message, /SyntaxError/);
+  });
+
+  test(`a main script that stops without an error shows a screen in ${kind}`, async (t) => {
+    const { screen } = await open(t, kind, mainBecomes(() => 'window.stopped = true;\n'));
+    assert.equal(screen.title, 'The program did not start.');
+    assert.match(screen.message, /stopped before it finished/);
+  });
+
+  test(`the first fault stays and later ones are counted in ${kind}`, async (t) => {
+    const { screen } = await open(t, kind, script('ME_FAULT.fatal(new Error("first")); ME_FAULT.fatal("second"); ME_FAULT.fatal("third");'));
+    assert.equal(screen.title, 'The program cannot continue.');
+    assert.match(screen.message, /first/);
+    assert.equal(screen.later, 'Further faults after this one: 2');
+  });
+
+  test(`the report can be saved and copied in ${kind}`, async (t) => {
+    const { page } = await open(t, kind, script('ME_FAULT.fatal(new Error("to-save"));'));
+    const got = await page.eval(`(async () => {
+      let blob, name, copied;
+      URL.createObjectURL = (b) => { blob = b; return 'blob:x'; };
+      HTMLAnchorElement.prototype.click = function () { name = this.download; };
+      document.execCommand = (c) => { const a = document.querySelector('#fault textarea'); copied = c + ' ' + a.value.slice(a.selectionStart, a.selectionEnd); return true; };
+      for (const b of document.querySelectorAll('#fault button')) b.click();
+      return { name, saved: await blob.text(), copied, shown: document.querySelector('#fault textarea').value };
+    })()`);
+    assert.match(got.name, /^monster-engine-fault-[0-9a-f]{12}\.txt$/);
+    assert.match(got.shown, /to-save/);
+    assert.equal(got.saved, got.shown);
+    assert.equal(got.copied, `copy ${got.shown}`);
+  });
+}
