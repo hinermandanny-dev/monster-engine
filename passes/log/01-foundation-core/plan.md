@@ -187,6 +187,11 @@ a column that someone holds.
 **Queries**: `world.query({all, any, none})`, created at setup, keeps its chunk list up to date on structural change. Iteration is
 two plain loops; no iterator objects, no callbacks.
 
+As built (part 6): emptied chunks are not moved to a pool. They stay at the end of their archetype's chunk list with count 0 and
+are filled again first, so a query's chunk list only ever grows and keeps the order (signature, chunk number); a pool would make
+that order, or the list's memory, depend on history. `world.ordered` is the archetypes by signature, for the walk of section 9.
+`world.set` (outside a tick) writes the last tick's value too. Commands also snap an added component, not only spawn and teleport.
+
 **Safe change while iterating**: inside a tick, only `ctx.commands` (`spawn(prefab) -> eid` reserved at once, `set`, `add`,
 `remove`, `destroy`, `teleport`), stored in preallocated typed arrays and applied after each system, in issue order. Destroying
 twice is harmless; acting on a dead handle is counted and, in dev, a fault. Direct structural calls inside a tick throw.

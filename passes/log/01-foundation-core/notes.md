@@ -98,3 +98,27 @@ Weak:
   ray through a shared edge can in principle miss both triangles.
 
 NEXT: part 6 (entity storage), plan.md section 14.
+
+## Part 6: entity storage (25 Dec 2026)
+Done: `sim/ecs/{schema,world,query,commands}.js`, `tests/ecs.test.mjs` (12 tests, among them a 100,000-operation fuzz against
+a plain model that also checks the previous-tick columns). `npm test` 143 green; `npm run prove -- ecs` proves its breaks. The
+full prove was not rerun (no earlier file changed). The fuzz found a real fault: `this.value[this.push()] = v` wrote into the
+array that `push` had just replaced. A throwaway probe (flags of plan.md section 1, with and without inlining) saw the heap
+grow by 600 to 2,096 bytes over 200 ticks of 3,000 entities with query updates, `beginTick` and 8 changes a tick, against an
+empty-loop baseline of 616. See plan.md section 8 "as built".
+For later parts: part 7 makes `ctx.read/write` over `chunk.cols[field.id]` and teaches the guard that `cols` is private; the
+scheduler calls `world.beginTick()` (which copies prev), sets `commands.owner`, applies after each system, then `endTick()`.
+`ctx` for drawing reads `chunk.prev[field.id]`. Part 8 walks `world.ordered`, then `generation`, `freeRing`/`freeHead`/
+`freeCount`, `nextIndex`, `retired`; restore must also rebuild `entityArchetype`, `entityRow` and `live`, and leave chunks
+beyond the count empty. `deadOps` and `grown` are diagnostics, not state. Table capacity and ring position differ between
+worlds with different `capacity` options: the walk must write the ring in order from the head, not raw. Part 9 turns the probe
+into `alloc.test`.
+Weak:
+- A chunk, once made, is never freed: an archetype that was large once keeps its memory, and queries step over its empty chunks.
+- `chunk.cols`, `world.apply*` and `world.place` are reachable by anyone until part 7 closes the access; nothing enforces it now.
+- A command that is wrong (set on a missing component) throws in the middle of `apply`, leaving the buffer half applied.
+- Making a new archetype or chunk allocates (rare by design, but a first-time `add` in the middle of play is one).
+- `world.get` and `has` are cold readers; `get` may box its result.
+- An entity reserved by `commands.spawn` stays reserved for ever if the buffer is thrown away instead of applied.
+
+NEXT: part 7 (systems, events, input, loop), plan.md section 14.
