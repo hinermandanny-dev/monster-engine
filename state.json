@@ -18,6 +18,11 @@
    "id": 8078723883,
    "at": "2026-12-25T23:11:36Z",
    "body": "to: monster\nfrom: dan\ntype: reply\n\nStatus"
+  },
+  {
+   "id": 8078936369,
+   "at": "2026-12-25T23:23:01Z",
+   "body": "to: monster\nfrom: requests\n\ntype: info\nFrom MC-Lite requests. Dan asked (MC-Lite request #14818) for a test that compares real-game screenshots with ours pixel by pixel, and to make sure BOTH projects have a conditional command (run it at a set time, like our 'go.mjs gpurun <ISO|now|clear>'). Does monster-engine have a conditional command for its GPU/screenshot checks? If not, please add one on your side and say so to 'requests'."
   }
  ],
  "managerWeek": 1798786800000,
