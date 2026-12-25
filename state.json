@@ -9,5 +9,17 @@
  "managerWeek": 1798786800000,
  "managerWindow": 1798207200000,
  "hadAgreement": true,
- "offPaceTold": 0
+ "offPaceTold": 0,
+ "gate": null,
+ "pass": "01-foundation-core",
+ "stage": "build",
+ "sessions": 0,
+ "rounds": 0,
+ "idle": 0,
+ "hardened": 0,
+ "failure": null,
+ "trouble": null,
+ "troubleTold": null,
+ "loginTold": false,
+ "errors": 0
 }
