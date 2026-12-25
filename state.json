@@ -22,5 +22,14 @@
  "trouble": null,
  "troubleTold": null,
  "loginTold": false,
- "errors": 0
+ "errors": 0,
+ "orders": [
+  {
+   "role": "fixer",
+   "brief": "Owner's request: research the look of Pokémon Sword and Shield more deeply, so our game gets its feel. The gap to fix: docs/ART-BAR.md and docs/RESEARCH.md do not yet record how that look is built. Re",
+   "testsRed": false,
+   "changed": true,
+   "said": " about how the reference look is built, and `docs/ART-BAR.md` had few measurable targets for it.\n\n**What I changed:** RESEARCH now has sourced findings, weaknesses to avoid and my own reading, each tied to a pass; ART-BAR gained measurable lines on texel density, tall grass, outlines, proportions and silhouettes, the exploring camera, pop-in, move staging and battle text.\n\n**Still owed:** the owner's references or a hands-on look must check my reading and numbers, and pass 26 must settle that ART-BAR's battle interface layout is close to that game's, although pass 26 requires no shared layout."
+  }
+ ]
 }
