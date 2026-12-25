@@ -1,0 +1,24 @@
+# Can the brain reach everything it needs? Prints yes or no, nothing else. Run by hand.
+name: selftest
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  selftest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - env: { PRIVATE_TOKEN: '${{ secrets.MCLITE_PAT }}' }
+        run: PRIVATE_TOKEN="$(printf %s "$PRIVATE_TOKEN" | tr -d '\r\n ')" node tools/brain/pm.mjs selftest 2>/dev/null || echo "[brain] private side: no"
+      - env: { T: '${{ secrets.CLAUDE_TOKEN }}' }
+        run: |
+          npm install -g @anthropic-ai/claude-code > /dev/null 2>&1
+          CLAUDE_CODE_OAUTH_TOKEN="$(printf %s "$T" | tr -d '\r\n ')" timeout 120 claude -p --model sonnet --effort low --max-turns 1 --output-format json "Answer with the word ready." > "$RUNNER_TEMP/c.json" 2>&1
+          grep -q '"is_error":false' "$RUNNER_TEMP/c.json" && echo "[brain] the Claude login works: yes" || echo "[brain] the Claude login works: no"
+          node -e 'try{const j=JSON.parse(require("fs").readFileSync(process.argv[1]));console.log("[brain] model family:",Object.keys(j.modelUsage||{}).join(",").replace(/[^a-z0-9.,-]/g,""))}catch{console.log("[brain] no readable answer")}' "$RUNNER_TEMP/c.json"
+      - run: which google-chrome; google-chrome --version; nproc; free -g | sed -n 2p
+      - run: npm test 2>&1 | grep -E '^# (pass|fail)'
