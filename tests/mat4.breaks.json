@@ -1,0 +1,9 @@
+[
+  {"file":"src/core/mat4.js","find":"a[ao + 8 + r] * b2 + a[ao + 12 + r] * b3;","replace":"a[ao + 8 + r] * b2 + a[ao + 12 + r] * b2;","why":"the product uses the wrong element"},
+  {"file":"src/core/mat4.js","find":"out[o + 6] = (yz + wx) * sy;","replace":"out[o + 6] = (yz - wx) * sy;","why":"compose builds a wrong rotation"},
+  {"file":"src/core/mat4.js","find":"out[o + 12] = -(i00 * x + i01 * y + i02 * z);","replace":"out[o + 12] = -(i00 * x + i10 * y + i20 * z);","why":"the affine inverse moves back without turning properly"},
+  {"file":"src/core/mat4.js","find":"out[o + 14] = (a31 * b01 - a30 * b03 - a32 * b00) * k;","replace":"out[o + 14] = (a31 * b01 - a30 * b03 + a32 * b00) * k;","why":"one cofactor sign is wrong"},
+  {"file":"src/core/mat4.js","find":"< 0) sx = -sx;","replace":"< -1e30) sx = -sx;","why":"a mirrored matrix is decomposed as a rotation"},
+  {"file":"src/core/mat4.js","find":"const yx = zy * xz - zz * xy, yy = zz * xx - zx * xz, yz = zx * xy - zy * xx;","replace":"const yx = zz * xy - zy * xz, yy = zx * xz - zz * xx, yz = zy * xx - zx * xy;","why":"the camera is mirrored: up points down"},
+  {"file":"src/core/mat4.js","find":"perspectiveInto(out, o, p, po, 0, p[po + 2]); }","replace":"perspectiveInto(out, o, p, po, -1, -p[po + 2]); }","why":"depth is not reversed"}
+]

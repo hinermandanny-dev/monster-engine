@@ -1,0 +1,9 @@
+[
+  {"file":"src/core/quat.js","find":"out[o + 1] = aw * by - ax * bz + ay * bw + az * bx;","replace":"out[o + 1] = aw * by - az * bx + ay * bw + ax * bz;","why":"operands swapped in one component of the product"},
+  {"file":"src/core/quat.js","find":"YZX: [1, 2, 0]","replace":"YZX: [1, 0, 2]","why":"one Euler order turns in another order"},
+  {"file":"src/core/quat.js","find":"out[o] = (m02 + m20) / s; out[o + 1] = (m12 + m21) / s;","replace":"out[o] = (m02 - m20) / s; out[o + 1] = (m12 + m21) / s;","why":"the z-largest branch of fromMat4 is wrong"},
+  {"file":"src/core/quat.js","find":"out[o + 2] = -z * k; out[o + 3] = w * k;","replace":"out[o + 2] = -z * k; out[o + 3] = -w * k;","why":"invert flips the scalar part"},
+  {"file":"src/core/quat.js","find":"if (c < 0) { c = -c; sign = -1; }","replace":"if (c < 0) { c = -c; }","why":"the antipodal flip is dropped from slerp"},
+  {"file":"src/core/quat.js","find":"mul(out, o, E, 0, q, qo);","replace":"mul(out, o, q, qo, E, 0);","why":"the angular velocity is taken in body axes"},
+  {"file":"src/core/quat.js","find":"if (d < -1 + 1e-9) {","replace":"if (d < -2) {","why":"opposite directions are not handled"}
+]
