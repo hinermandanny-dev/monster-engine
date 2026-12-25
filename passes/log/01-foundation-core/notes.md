@@ -76,3 +76,25 @@ linear algebra is verified for correctness, not for precision in badly condition
 values; only an exact zero determinant is refused). ARM not measured.
 
 NEXT: part 5 (geometry, curves, springs, time), plan.md section 14.
+
+## Part 5: geometry, curves, springs, time (25 Dec 2026)
+Done: `core/{bounds,frustum,curves,springs,time}.js` with tests and breaks. `npm test` 131 green in about 14 s; `npm run prove`
+154 breaks in 20 files. A throwaway probe (flags of plan.md section 1, with and without inlining) saw no allocation per call in
+the new hot functions (`monotoneTangents` was run once at setup only). plan.md: the clock takes a trimmed mean, not the median,
+and section 5 has an "as built" paragraph for this part.
+For later parts: the loop (part 7) calls `clock.advance(dt, 0)` with `dt[0]` in seconds, then reads `clock.alphaInto`; it must
+call `setCoarse(true)` where `performance.now` moves in whole milliseconds (nothing detects that yet), and `reset()` after a
+hidden tab. The clock is not simulation state: part 8 decides whether the tick lives in the world (it should). Part 9's
+`alloc.test` should cover these functions too.
+Weak:
+- Frustum tests are conservative near corners: a volume just outside two planes can be reported crossing.
+- `quatSpringStep` is exact only when the velocity lies along the offset from the goal; sideways velocity is first order in dt.
+- The arc-length lookup is linear between table entries; with 64 entries the test allows 0.2% of the length. Near a cusp the
+  quadrature is less accurate than elsewhere, and no test makes a cusp.
+- Clock: a change of screen rate takes up to 31 frames to be recognised. Snapping was tried only on simulated frame times
+  (uniform jitter, 1 ms rounding), never on a real display, and not on a variable-refresh one. At 360 Hz with a 1 ms clock
+  recognition is marginal and untested.
+- Geometry was not tried with very large coordinates or nearly degenerate triangles; `rayTriangle` has no edge tolerance, so a
+  ray through a shared edge can in principle miss both triangles.
+
+NEXT: part 6 (entity storage), plan.md section 14.

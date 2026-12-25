@@ -1,0 +1,11 @@
+[
+  {"file":"src/core/frustum.js","find":"setPlane(f, o, 3, 1, -1, 1);   // top","replace":"// top","why":"the top plane is dropped"},
+  {"file":"src/core/frustum.js","find":"setPlane(f, o, 4, 2, -1, 1);","replace":"setPlane(f, o, 4, 2, 1, 1);","why":"the near plane is taken for depth -1..1"},
+  {"file":"src/core/frustum.js","find":"setPlane(f, o, 5, 2, 1, gl);","replace":"setPlane(f, o, 5, 2, 1, 0);","why":"the GL far plane is taken for 0..1"},
+  {"file":"src/core/frustum.js","find":"x * box[bo + (x >= 0 ? 3 : 0)]","replace":"x * box[bo + (x >= 0 ? 0 : 3)]","why":"the wrong corner decides outside"},
+  {"file":"src/core/frustum.js","find":"if (near >= 0) left &= ~(1 << i);","replace":"","why":"a box inside is still reported crossing"},
+  {"file":"src/core/frustum.js","find":"if (d < -radius) return OUTSIDE;","replace":"if (d < 0) return OUTSIDE;","why":"a sphere is culled by its centre"},
+  {"file":"src/core/frustum.js","find":"const k = 1 / len;","replace":"const k = 1;","why":"planes are not unit length"},
+  {"file":"src/core/frustum.js","find":"if (len <= 1e-12) {","replace":"if (len < 0) {","why":"the plane at infinity is kept"},
+  {"file":"src/core/frustum.js","find":"let left = mask & f[o + 24];\n  for (let i = 0; i < 6; i++) {\n    if (!(left & (1 << i))) continue;\n    const at = o + i * 4, x","replace":"let left = f[o + 24];\n  for (let i = 0; i < 6; i++) {\n    if (!(left & (1 << i))) continue;\n    const at = o + i * 4, x","why":"the mask is ignored"}
+]

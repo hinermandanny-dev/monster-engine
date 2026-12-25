@@ -135,6 +135,13 @@ a tree can skip planes already passed; `sphere` test.
 **Curves**: cubic Bezier and Hermite (value, derivative), centripetal Catmull-Rom (Barry-Goldman, coincident points handled),
 arc-length table with monotone lookup, monotone cubic keys (Fritsch-Carlson), standard eases.
 
+As built (part 5): `bounds.js` exports `aabb sphere plane` and `ray*`; a frustum is 25 numbers (six planes and a live mask) and
+`testAabb/testSphere` return -1 or the mask of planes crossed. Catmull-Rom is written out as a Hermite segment (the same curve as
+the Barry-Goldman pyramid, which the test computes), so it needs no evaluator or derivative of its own; `p1 = p2` stays put and a
+doubled end point mirrors its neighbour. Arc length is for Bezier segments (Hermite ones convert). Eases are chosen by number;
+`out` and `inOut` are derived from `in`. A spring step is a 2x2 matrix that depends only on the spring and dt: computed once,
+applied to many values.
+
 **Springs** (exact, so frame rate cannot matter): damping `d = 4 ln2 / halflife`, `y = d/2`, `j0 = x-g`, `j1 = v + j0*y`,
 `e = exp(-y dt)`, `x = e(j0 + j1 dt) + g`, `v = e(v - j1 y dt)`. Also under- and over-damped forms from frequency and damping
 ratio, angle and quaternion springs, `damp(a, b, halflife, dt)`. `exp` is `dmath.exp`.
@@ -143,7 +150,8 @@ ratio, angle and quaternion springs, `damp(a, b, halflife, dt)`. `exp` is `dmath
 `core/time.js`, state in a `Float64Array`: accumulator (in ticks), scale, paused, pending single steps, dropped ticks, tick.
 - `advance(dtSeconds) -> steps`: `dt = clamp(dt, 0, 0.25)`; `acc += dt*60*scale`; `n = floor(acc + 1e-6)`; `acc = max(0, acc-n)`;
   `cap = min(40, ceil(5*max(1,scale)))`; above the cap, drop and count the excess. `alpha = acc`.
-- **Display snapping**: period = median of the last 31 raw deltas, snapped to 1/Hz (30 50 60 72 75 90 100 120 144 165 180 240 360)
+- **Display snapping**: period = mean of those of the last 31 raw deltas that lie near their median (a median of 1 ms clock readings
+  is 16 or 17 ms, neither within 1% of 60 Hz; their mean is), snapped to 1/Hz (30 50 60 72 75 90 100 120 144 165 180 240 360)
   within 1%; a delta within 0.5 ms (1.5 ms if the clock is coarse) of `k*period`, k = 1..4, is replaced by it. The sum of
   (raw - snapped) is kept and repaid beyond half a tick, so game time cannot drift. Without this a 60 Hz screen alternates 0 and
   2 steps.

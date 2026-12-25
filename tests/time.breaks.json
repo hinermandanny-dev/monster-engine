@@ -1,0 +1,11 @@
+[
+  {"file":"src/core/time.js","find":"<= (s[COARSE] === 1 ? 0.0015 : 0.0005)) s[DELTA] = k * period;","replace":"<= -1) s[DELTA] = k * period;","why":"frame times are not snapped","test":"a jittery 60 Hz screen gets exactly one step a frame"},
+  {"file":"src/core/time.js","find":"165, 180, 240, 360]","replace":"165, 180, 240]","why":"a screen rate is missing"},
+  {"file":"src/core/time.js","find":"const mean = sum / used;","replace":"const mean = median;","why":"the period is taken from one rounded reading"},
+  {"file":"src/core/time.js","find":"if (s[OWED] > limit) { s[DELTA] += s[OWED] - limit; s[OWED] = limit; }\n    else if (s[OWED] < -limit) { s[DELTA] += s[OWED] + limit; s[OWED] = -limit; }","replace":"","why":"what snapping took away is never repaid"},
+  {"file":"src/core/time.js","find":"if (n > cap) { s[DROPPED] += n - cap; n = cap; }","replace":"","why":"there is no step cap"},
+  {"file":"src/core/time.js","find":"if (s[PENDING] < 1) return 0;","replace":"return 0;","why":"single step does nothing while paused"},
+  {"file":"src/core/time.js","find":"if (!paused) this.state[PENDING] = 0;","replace":"","why":"an unused single step is kept"},
+  {"file":"src/core/time.js","find":"s[ACC] += s[DELTA] * HZ * s[SCALE];","replace":"s[ACC] += s[DELTA] * HZ;","why":"the time scale is ignored"},
+  {"file":"src/core/time.js","find":"s[ACC] = 0; s[OWED] = 0; s[PERIOD] = 0; s[COUNT] = 0; s[HEAD] = 0;","replace":"s[ACC] = 0; s[TICKS] = 0;","why":"reset wipes the wrong things"}
+]
