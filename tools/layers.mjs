@@ -79,6 +79,8 @@ export function checkLayers(root) {
       }
       const name = memberName(n, p);
       if (name !== null) {
+        // Columns are reached through a system's context, and changes through commands: both check the declarations.
+        if (!file.startsWith('src/sim/ecs/') && /^(cols$|apply(Set|Add|Remove|Destroy)$)/.test(name)) at('private', `${name} belongs to sim/ecs: use the context and its commands`);
         if (strict && /^(toLocale|localeCompare$)/.test(name)) at('locale', `${name} depends on the machine's language`);
         if (layer !== 'rhi' && /^(getContext$|GPU|WebGL)/.test(name)) at('gpu', `${name}: only rhi touches a GPU API`);
       }

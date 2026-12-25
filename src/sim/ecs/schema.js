@@ -6,7 +6,7 @@ export const MAX_FIELDS = 1024;
 
 // The type codes, in the order of TYPES. `eid` is an entity handle, stored as u32.
 export const F64 = 0, F32 = 1, I32 = 2, U32 = 3, I16 = 4, U16 = 5, I8 = 6, U8 = 7, EID = 8;
-const TYPES = ['f64', 'f32', 'i32', 'u32', 'i16', 'u16', 'i8', 'u8', 'eid'];
+export const TYPES = ['f64', 'f32', 'i32', 'u32', 'i16', 'u16', 'i8', 'u8', 'eid'];
 const SIZES = [8, 4, 4, 4, 2, 2, 1, 1, 4];
 export const VIEWS = [Float64Array, Float32Array, Int32Array, Uint32Array, Int16Array, Uint16Array, Int8Array, Uint8Array, Uint32Array];
 

@@ -55,6 +55,16 @@ for (const kind of BROWSERS) {
     assert.match(screen.message, /stopped before it finished/);
   });
 
+  test(`a fault stops the running program in ${kind}`, async (t) => {
+    const { page } = await open(t, kind, script('setTimeout(() => ME_FAULT.fatal("halt"), 100);'));
+    const before = await page.eval('ME.sim.tick');
+    await settle(page);
+    assert.equal(await page.eval('ME.loop.running'), false);
+    assert.equal(await page.eval('ME.sim.tick'), before);
+    assert.match(await page.eval('ME.report()'), new RegExp(`\\ntick: ${before}\\n`));
+    assert.equal(await page.eval('new Promise((done) => ME_FAULT.onFault(() => done("late listener called")))'), 'late listener called');
+  });
+
   test(`the first fault stays and later ones are counted in ${kind}`, async (t) => {
     const { screen } = await open(t, kind, script('ME_FAULT.fatal(new Error("first")); ME_FAULT.fatal("second"); ME_FAULT.fatal("third");'));
     assert.equal(screen.title, 'The program cannot continue.');

@@ -1,0 +1,12 @@
+[
+  {"file": "src/sim/sim.js", "find": "      commands.access = null;\n      commands.apply();\n", "replace": "      commands.access = null;\n      if (s === systems.length - 1) commands.apply();\n", "why": "commands wait for the end of the tick", "test": "a tick runs the systems in order, applies commands after each and advances the tick"},
+  {"file": "src/sim/ecs/world.js", "find": "    this.inTick = true;\n    this.storePrevious();", "replace": "    this.inTick = true;", "why": "the last tick's values are not kept", "test": "drawing is between the last two ticks, and spawn and teleport do not slide"},
+  {"file": "src/sim/ecs/commands.js", "find": "if (kind === SPAWN || kind === TELEPORT) world.snap(eid[i]);", "replace": "if (kind === SPAWN) world.snap(eid[i]);", "why": "a teleported entity slides", "test": "drawing is between the last two ticks, and spawn and teleport do not slide"},
+  {"file": "src/sim/ecs/interpolate.js", "find": "nlerp(out, o, Q, 0, Q, 4, alpha, a);", "replace": "for (let k = 0; k < 4; k++) out[o + k] = Q[k] + (Q[4 + k] - Q[k]) * alpha[a];", "why": "the long way round, not normalised", "test": "a rotation is drawn the shorter way round"},
+  {"file": "src/sim/ecs/context.js", "find": "if ((this.writable[id >>> 5] & (1 << (id & 31))) === 0) this.refuse", "replace": "if (false) this.refuse", "why": "the write check is skipped", "test": "a system can only reach what it declared"},
+  {"file": "src/sim/sim.js", "find": "if (this.verify) this.verifier.after(context);", "replace": "", "why": "undeclared writes go unseen", "test": "verify mode names a change that was not declared"},
+  {"file": "src/sim/sim.js", "find": "if (this.verify) this.verifier.numbers(context);", "replace": "", "why": "NaN spreads through the state", "test": "verify mode faults on NaN in anything written"},
+  {"file": "src/sim/sim.js", "find": "if (verify) world.strict = true;", "replace": "", "why": "a dead handle is only counted in development", "test": "a dead handle is a fault in verify mode and counted without it"},
+  {"file": "src/sim/sim.js", "find": "if (this.broken) throw", "replace": "if (false) throw", "why": "half a tick is carried on from", "test": "a tick that failed cannot be run over"},
+  {"file": "src/sim/sim.js", "find": "this.random.stream(s.name)", "replace": "this.random.stream('shared')", "why": "all systems share one stream", "test": "each system has its own random stream, the same for the same seed"}
+]

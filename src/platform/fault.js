@@ -9,6 +9,7 @@ const TITLES = {
   fatal: 'The program cannot continue.',
 };
 let first = null, later = 0, booted = false, context = () => ({}), countLine = null;
+const listeners = [];
 
 function describe(value) {
   try {
@@ -65,6 +66,10 @@ function raise(kind, message, stack = '') {
     return;
   }
   first = { kind, message, stack };
+  // Stop first, so that what the report says about the program no longer moves.
+  for (const fn of listeners) {
+    try { fn(); } catch { /* the screen matters more than a listener */ }
+  }
   show();
 }
 
@@ -85,6 +90,8 @@ window.ME_FAULT = {
   fatal(value) { const d = describe(value); raise('fatal', d.message, d.stack); },
   // fn returns the lines a report should carry about the running program: { name: string or array of strings }.
   setContext(fn) { context = fn; },
+  // fn is called once, at the first fault: what runs every frame stops here.
+  onFault(fn) { if (first) fn(); else listeners.push(fn); },
   state: () => (first ? { ...first, later } : null),
   report,
 };

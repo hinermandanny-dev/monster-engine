@@ -1,0 +1,46 @@
+// What the simulation is told from outside (plan.md section 8): small typed records. The platform queues them whenever they
+// happen; a tick begins by taking all that are queued, and they are what its systems see. Nothing else reaches the sim,
+// which is why a recording of these records replays a run.
+const FIELDS = [['type', Uint16Array], ['a', Int32Array], ['b', Int32Array], ['x', Float64Array], ['y', Float64Array], ['z', Float64Array]];
+
+function records(capacity) {
+  const r = { count: 0 };
+  for (const [name, Kind] of FIELDS) r[name] = new Kind(capacity);
+  return r;
+}
+
+export class Input {
+  constructor({ capacity = 64 } = {}) {
+    this.pending = records(Math.max(1, capacity));
+    this.current = records(Math.max(1, capacity));   // the running tick's: count, type, a, b, x, y, z
+    this.grown = 0;
+  }
+
+  push(type, a = 0, b = 0, x = 0, y = 0, z = 0) {
+    if (!(Number.isInteger(type) && type >= 0 && type <= 0xffff)) throw new Error(`input type ${type}: need a whole number from 0 to 65535`);
+    if ((a | 0) !== a || (b | 0) !== b) throw new Error(`input ${type}: a and b must be 32-bit whole numbers`);
+    let p = this.pending;
+    const n = p.count;
+    if (n === p.type.length) {
+      const wider = records(2 * n);
+      for (const [name] of FIELDS) wider[name].set(p[name]);
+      wider.count = n;
+      p = this.pending = wider;
+      this.grown += 1;
+    }
+    p.type[n] = type; p.a[n] = a; p.b[n] = b; p.x[n] = x; p.y[n] = y; p.z[n] = z;
+    p.count = n + 1;
+  }
+
+  // The start of a tick. `into` is the object systems hold on to; its arrays change places with the queue's.
+  take() {
+    const p = this.pending, c = this.current;
+    for (let f = 0; f < FIELDS.length; f++) {
+      const name = FIELDS[f][0], keep = c[name];
+      c[name] = p[name];
+      p[name] = keep;
+    }
+    c.count = p.count;
+    p.count = 0;
+  }
+}

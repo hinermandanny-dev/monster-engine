@@ -17,7 +17,8 @@ function run(html, globals = {}) {
   const element = () => ({ textContent: '', style: {}, hidden: false, appendChild: (c) => c, setAttribute() {}, addEventListener() {} });
   const byId = { status: element(), panel: element() };
   const context = vm.createContext({
-    document: { getElementById: (id) => byId[id] ?? null, createElement: element, body: element() },
+    document: { getElementById: (id) => byId[id] ?? null, createElement: element, body: element(), addEventListener() {} },
+    requestAnimationFrame: () => 1, cancelAnimationFrame() {},
     navigator: { userAgent: 'none' }, location: { search: '' }, performance: { now: () => 0 }, URLSearchParams, addEventListener() {}, ...globals,
   });
   context.window = context;

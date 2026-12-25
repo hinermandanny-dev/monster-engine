@@ -1,0 +1,8 @@
+[
+  {"file": "src/sim/sim.js", "find": "for (let c = 0; c < channels.length; c++) channels[c].count = 0;", "replace": "for (let c = 0; c < channels.length; c++) if (this.state[0] % 2 === 0) channels[c].count = 0;", "why": "events outlive their tick", "test": "events are read in the order they were emitted and live for one tick"},
+  {"file": "src/sim/events.js", "find": "this.tick[n] = tick[0];", "replace": "this.tick[n] = 0;", "why": "presentation cannot tell when it happened", "test": "the outbox keeps every tick until it is drained, with tick and emission number"},
+  {"file": "src/sim/events.js", "find": "if (n === this.capacity) { this.dropped += channel.count - i; return; }", "replace": "if (n === this.capacity) return;", "why": "lost events are not counted", "test": "a full outbox counts what it loses and the simulation is not affected"},
+  {"file": "src/sim/events.js", "find": "this.outbox = present ? new", "replace": "this.outbox = true ? new", "why": "a private channel is copied out anyway", "test": "a channel for the simulation alone has no outbox"},
+  {"file": "src/sim/input.js", "find": "    p.count = 0;\n  }", "replace": "  }", "why": "old input is delivered again", "test": "input is seen by exactly the next tick, in order"},
+  {"file": "src/sim/input.js", "find": "if ((a | 0) !== a || (b | 0) !== b) throw", "replace": "if (false) throw", "why": "a fraction is silently cut off", "test": "input that cannot be recorded exactly is refused"}
+]

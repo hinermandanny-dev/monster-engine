@@ -9,6 +9,7 @@ export class Commands {
     this.owner = 'setup';   // the running system, named when spawning fails
     this.length = 0;
     this.grown = 0;
+    this.access = null;     // the running system's declarations (context.js); null outside a schedule
     this.allocate(Math.max(1, capacity));
   }
 
@@ -39,7 +40,17 @@ export class Commands {
     return n;
   }
 
+  // What a system may ask for is part of its declaration: the build orders systems by it.
+  needStructural(what) {
+    if (this.access !== null && !this.access.structural) this.access.refuse(`${what} needs structural: true`);
+  }
+  needWrite(field) {
+    const access = this.access;
+    if (access !== null && !access.mayWrite(field.component)) access.refuse(`set ${field.component.name}.${field.name} needs ${field.component.name} in writes`);
+  }
+
   spawn(prefab) {
+    this.needStructural('spawn');
     if (prefab.world !== this.world) throw new Error('spawn: the prefab belongs to another world');
     const eid = this.world.reserve(this.owner);
     this.push(SPAWN, eid, prefab.id);
@@ -48,18 +59,20 @@ export class Commands {
   // The value is from[o]. set() is the same for code that is not hot.
   // push first, then this.value: `this.value[this.push()] = v` would write into the array that push has just replaced.
   setAt(eid, field, from, o) {
+    this.needWrite(field);
     const n = this.push(SET, eid, field.id);
     this.value[n] = from[o];
   }
   set(eid, field, value) {
+    this.needWrite(field);
     const n = this.push(SET, eid, field.id);
     this.value[n] = value;
   }
-  add(eid, component) { this.push(ADD, eid, component.id); }
-  remove(eid, component) { this.push(REMOVE, eid, component.id); }
-  destroy(eid) { this.push(DESTROY, eid, 0); }
+  add(eid, component) { this.needStructural('add'); this.push(ADD, eid, component.id); }
+  remove(eid, component) { this.needStructural('remove'); this.push(REMOVE, eid, component.id); }
+  destroy(eid) { this.needStructural('destroy'); this.push(DESTROY, eid, 0); }
   // The entity jumped: draw it where it is, not on the way there.
-  teleport(eid) { this.push(TELEPORT, eid, 0); }
+  teleport(eid) { this.needStructural('teleport'); this.push(TELEPORT, eid, 0); }
 
   apply() {
     const world = this.world, { fields, components } = world.schema;

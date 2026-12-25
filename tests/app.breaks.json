@@ -1,0 +1,4 @@
+[
+  {"file": "src/app/main.js", "find": "KeyO: () => clock.step(),", "replace": "KeyO: () => {},", "why": "the single step key does nothing", "test": "the running page ticks, pauses, steps and changes speed in chrome"},
+  {"file": "src/app/main.js", "find": "KeyO: () => clock.step(),", "replace": "KeyO: () => {},", "why": "the single step key does nothing", "test": "the running page ticks, pauses, steps and changes speed in firefox"}
+]

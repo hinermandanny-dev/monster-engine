@@ -1,0 +1,9 @@
+[
+  {"file": "src/sim/schedule.js", "find": "const names = [...byName.keys()].sort();", "replace": "const names = [...byName.keys()];", "why": "registration order decides between unrelated systems", "test": "the order follows phases and dependencies, never registration"},
+  {"file": "src/sim/schedule.js", "find": "if (byName.has(s.name)) throw new Error(`system ${s.name}: declared twice`);", "replace": "", "why": "a second system of a name replaces the first", "test": "a duplicate name, an unknown dependency or phase and a foreign thing are refused"},
+  {"file": "src/sim/schedule.js", "find": "if (path.includes(name)) throw", "replace": "if (path.length > 99) throw", "why": "a cycle is not named", "test": "a cycle is printed"},
+  {"file": "src/sim/schedule.js", "find": "if (a > b) throw", "replace": "if (a > b && false) throw", "why": "an impossible dependency is silently ignored", "test": "a dependency against the order of the phases is refused"},
+  {"file": "src/sim/schedule.js", "find": "  checkConflicts(names.map((n) => byName.get(n)), reach);\n", "replace": "", "why": "the conflict check is skipped", "test": "conflicting systems of one phase must be ordered"},
+  {"file": "src/sim/schedule.js", "find": "return (a.structural && entities(b)) || (b.structural && entities(a)) ? 'the set of entities' : null;", "replace": "return null;", "why": "spawning is not seen as a conflict", "test": "a structural system conflicts with everything that touches entities"},
+  {"file": "src/sim/schedule.js", "find": "  checkEvents(names.map((n) => byName.get(n)), reach);\n", "replace": "", "why": "an event can be read before it is emitted", "test": "an event must be emitted before it is read"}
+]

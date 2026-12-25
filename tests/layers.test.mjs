@@ -82,3 +82,12 @@ test('GPU access outside rhi is named', (t) => {
   assert.deepEqual(found(t, { 'src/render/a.js': "c.getContext('2d');\nconst u = GPUTextureUsage.X;\nWebGL2RenderingContext;\nconst { getContext } = c;\n" }),
     [1, 2, 3, 4].map((n) => `gpu src/render/a.js:${n}`));
 });
+
+test('columns and direct changes are private to sim/ecs', (t) => {
+  const root = tree(t, {
+    'src/sim/ecs/inside.js': 'export const f = (world, chunk) => { world.applyDestroy(1); return chunk.cols; };',
+    'src/sim/outside.js': 'export const f = (chunk) => chunk.cols[0];\nexport const g = (world) => world.applyAdd(1, 2);\nexport const h = ({ cols: c }) => c;',
+  });
+  assert.deepEqual(checkLayers(root).map((f) => `${f.file}:${f.line} ${f.rule}`),
+    ['src/sim/outside.js:1 private', 'src/sim/outside.js:2 private', 'src/sim/outside.js:3 private']);
+});

@@ -9,5 +9,6 @@
   {"file":"tools/layers.mjs","find":"if (p.type === 'MemberExpression') return key === 'object' || p.computed;","replace":"if (p.type === 'MemberExpression') return p.computed;","why":"member objects are not seen","test":"Math beyond the exact functions is named, however it is spelled"},
   {"file":"tools/layers.mjs","find":"(n.type === 'BinaryExpression' && n.operator === '**') || ","replace":"","why":"the ** rule is gone","test":"the power operator is named"},
   {"file":"tools/layers.mjs","find":"if (strict && PLATFORM_GLOBALS.has(n.name))","replace":"if (strict && PURE.has(n.name))","why":"clocks are allowed","test":"clocks, browser globals and locale calls are named in core and pure layers"},
-  {"file":"tools/layers.mjs","find":"if (layer !== 'rhi' && /^(getContext$|GPU|WebGL)/","replace":"if (layer !== 'rhi' && /^(GPU|WebGL)/","why":"a canvas context is taken outside rhi","test":"GPU access outside rhi is named"}
+  {"file":"tools/layers.mjs","find":"if (layer !== 'rhi' && /^(getContext$|GPU|WebGL)/","replace":"if (layer !== 'rhi' && /^(GPU|WebGL)/","why":"a canvas context is taken outside rhi","test":"GPU access outside rhi is named"},
+  {"file": "tools/layers.mjs", "find": "!file.startsWith('src/sim/ecs/') && ", "replace": "!file.startsWith('src/sim/') && ", "why": "all of sim may reach into columns", "test": "columns and direct changes are private to sim/ecs"}
 ]

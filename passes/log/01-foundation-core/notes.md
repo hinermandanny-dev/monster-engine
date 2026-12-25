@@ -122,3 +122,27 @@ Weak:
 - An entity reserved by `commands.spawn` stays reserved for ever if the buffer is thrown away instead of applied.
 
 NEXT: part 7 (systems, events, input, loop), plan.md section 14.
+
+## Part 7: systems, events, input, loop (25 Dec 2026)
+Done: `sim/{sim,schedule,events,input,resource}.js`, `sim/ecs/{context,verify,interpolate}.js`, `platform/loop.js`, the page
+runs a simulation from the clock (panel rows tick, time, frames per second; keys P pause, O step, [ ] speed), `ME.sim/clock/loop`,
+`ME_FAULT.onFault` stops the loop, guard rule `private` (`cols`, `world.apply*` only in `sim/ecs`). Commands check the running
+system's declarations. Tests `schedule sim events loop app`. `npm test` 175 green in about 25 s; `npm run prove` 212 breaks in
+26 files. See plan.md section 8 "as built". A throwaway probe (3,000 entities, two systems, events, input, a command; flags of
+plan.md section 1, with and without inlining) settled at the empty-loop baseline, one reading of four with inlining off still
+6.8 KB over 1,000 ticks: part 9 must settle it with more warm-up or find the cause.
+For later parts: the page's world is empty; part 9 adds the proving scenario (and `alloc.test` over `Sim.step`). Part 8 walks:
+`sim.state[0]` (tick), the world, `sim.random` (names/streams), `sim.resources` (each `walk(visit)`). Channels are emptied at the
+start of every tick, outboxes and pending input are not simulation state; replay records `sim.input.current` per tick. Part 8
+adds the state hash to the fault context in `app/main.js`. Verify mode is on only in `--dev` builds and where tests ask.
+Weak:
+- The page has nothing in it, so drawing at alpha is proven in Node (`interpolate.js`) but nothing is drawn with it yet.
+- Declarations are enforced at the context: a system that keeps a column or a chunk view (`chunk.f64`, `chunk.buffer`) from
+  elsewhere can still write; only verify mode catches that, and it never catches an undeclared read.
+- `ctx.resource` and `ctx.events` hand out the real arrays; reading access is not read-only.
+- A system reading the last tick's values (`chunk.prev`) is not refused.
+- Verify mode copies every chunk around every system: fine for tests of small worlds, slow for large ones.
+- The loop was not watched on a real screen; hidden-tab handling is tested with a stand-in, not by hiding a browser tab.
+- Coarse-clock detection needs 30 frames and judges rAF timestamps, not `performance.now`.
+
+NEXT: part 8 (state: hash, snapshot, replay, desync finder), plan.md section 14.
