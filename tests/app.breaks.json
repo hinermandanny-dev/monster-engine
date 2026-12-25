@@ -1,4 +1,6 @@
 [
   {"file": "src/app/main.js", "find": "KeyO: () => clock.step(),", "replace": "KeyO: () => {},", "why": "the single step key does nothing", "test": "the running page ticks, pauses, steps and changes speed in chrome"},
-  {"file": "src/app/main.js", "find": "KeyO: () => clock.step(),", "replace": "KeyO: () => {},", "why": "the single step key does nothing", "test": "the running page ticks, pauses, steps and changes speed in firefox"}
+  {"file": "src/app/main.js", "find": "KeyO: () => clock.step(),", "replace": "KeyO: () => {},", "why": "the single step key does nothing", "test": "the running page ticks, pauses, steps and changes speed in firefox"},
+  {"file": "src/app/main.js", "find": "'state hash': hashState(sim), replay: JSON.stringify(recorder.replay()),", "replace": "", "why": "the report cannot be played again", "test": "a fault report carries the state hash and the replay in chrome"},
+  {"file": "src/app/main.js", "find": "'state hash': hashState(sim), replay: JSON.stringify(recorder.replay()),", "replace": "", "why": "the report cannot be played again", "test": "a fault report carries the state hash and the replay in firefox"}
 ]

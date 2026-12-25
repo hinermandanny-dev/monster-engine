@@ -233,6 +233,14 @@ state is. Restore of a snapshot followed by N ticks must equal the uninterrupted
 - Replay: `{build id, seed, commands by tick, hash every 60 ticks}`; playing it verifies itself. The fault report embeds it.
 - Alternative: hashing JSON of the world: allocates, loses -0 and NaN, and says nothing about where it diverged.
 
+As built (part 8): `sim/ecs/walk.js` is the world's part of the walk (only `sim/ecs` may reach columns), `sim/state.js` the
+rest, `sim/replay.js` the recorder, player and desync finder. The hash is XXH32 over the very words a snapshot holds, so
+it cannot see other state than a restore does. Also in the header: the seed, which a restore must match. Not state, and left
+out: rows past the count, archetypes without rows, last tick's values (restore sets them to the current ones), events,
+queued input. A stream that has drawn nothing is left out, being the same as one not made yet. A fork of a simulation's
+stream is now kept by name (asking again continues it), which is how the walk sees it. Input x, y, z must be finite and
+-0 becomes 0, so that a recording as text is exact. A run that failed is recorded up to and including the failing tick.
+
 **Proving scenario** (`sim/proving`, labelled test content, never a game feature): about 1,000 wanderers using springs,
 quaternions, dmath, positional hashes, events, scripted input commands, and steady spawn/destroy/add/remove churn across at least
 four archetypes. Ten minutes is 36,000 ticks; a hash every 3,600.

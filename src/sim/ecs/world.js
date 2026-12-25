@@ -108,6 +108,19 @@ export class World {
     this.freeCount += 1;
   }
 
+  // For restoring a snapshot: no entity, no row, and room for slots 1 .. nextIndex - 1.
+  emptyTable(nextIndex) {
+    while (this.generation.length < nextIndex) this.growTable('a snapshot');
+    this.generation.fill(0);
+    this.entityArchetype.fill(FREE);
+    this.freeHead = 0;
+    this.inTick = false;
+    for (const archetype of this.archetypes) {
+      archetype.count = 0;
+      for (const chunk of archetype.chunks) chunk.count = 0;
+    }
+  }
+
   // ---- archetypes and chunks ----
 
   archetypeFor(signature) {

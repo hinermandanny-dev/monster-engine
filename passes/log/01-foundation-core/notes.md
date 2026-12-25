@@ -146,3 +146,27 @@ Weak:
 - Coarse-clock detection needs 30 frames and judges rAF timestamps, not `performance.now`.
 
 NEXT: part 8 (state: hash, snapshot, replay, desync finder), plan.md section 14.
+
+## Part 8: state (25 Dec 2026)
+Done: `sim/ecs/walk.js`, `sim/{state,replay}.js` (`hashState hashSections snapshot restore Recorder playReplay
+firstDifference`). Forks are registered in `createStreams`; `Sim.recorder`; `input.push` refuses non-finite numbers. The page
+records from tick 0, and its fault report carries the state hash and the replay (tested in Chrome and Firefox: the page's
+replay plays to the same hashes in Node). `ME.hash()`, `ME.replay()`. Tests `state`, `replay`, `tests/scene.mjs` (a small
+world with every kind of state). `npm test` 192 green; the full `npm run prove` took 5 minutes and found two weak breaks,
+both fixed and `prove -- state` rerun clean.
+For later parts: part 9 builds `sim/proving`; its ten hashes are `hashState` every 3,600 ticks, and `firstDifference` of two
+`Recorder`s with `sections: true` finds where engines part. Anything a system keeps must be a component or a resource.
+`alloc.test` must measure `Sim.step` without a recorder. Pass 29 adds snapshot migrations (`FORMAT`, `fingerprint`).
+Weak:
+- Every hash builds a fresh buffer of the whole state and some small objects. The running page does that once a second:
+  harmless now (empty world), garbage and a few milliseconds with a large one. Part 9 or 12 should reuse the buffer and
+  measure the cost with the proving scenario.
+- A recording grows without bound (about 25 bytes a second of hashes, plus input), and the fault report holds all of it
+  as one line: after hours of play that is a large text box. Not tried.
+- A replay is only known to the build that made it, and nothing in the page can play one yet: `playReplay` is for Node.
+- Restore does not check that a snapshot's free ring and generations are consistent; it checks row handles, layout and
+  length. Snapshots are trusted data until pass 29 reads them from disk.
+- State a system keeps in a closure is still invisible to all of this. Verify mode cannot see it either; only a
+  restore-and-compare of that system's scenario would (part 9's scenario should do one).
+
+NEXT: part 9 (determinism and allocation proof), plan.md section 14.

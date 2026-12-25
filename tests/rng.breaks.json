@@ -2,7 +2,7 @@
   {"file":"src/core/rng.js","find":"s[3] = (d << 11) | (d >>> 21);","replace":"s[3] = (d << 13) | (d >>> 19);","why":"a rotation constant of xoshiro is wrong"},
   {"file":"src/core/rng.js","find":"xxh32(bytes, (this.seed ^ k) >>> 0)","replace":"xxh32(bytes, k)","why":"the seed is ignored"},
   {"file":"src/core/rng.js","find":"let found = streams.get(name);","replace":"let found = streams.values().next().value;","why":"all names share one stream"},
-  {"file":"src/core/rng.js","find":"return new Rng(`${this.name}/${name}`, this.seed);","replace":"return new Rng(`${this.name}/${name}`, this.state[0]);","why":"a fork depends on how much the parent has drawn"},
+  {"file":"src/core/rng.js","find":"return this.registry ? this.registry(full) : new Rng(full, this.seed);","replace":"return this.registry ? this.registry(full) : new Rng(full, this.state[0]);","why":"a fork depends on how much the parent has drawn"},
   {"file":"src/core/rng.js","find":"if (r >= reject) return r % n;","replace":"return r % n;","why":"plain modulo, biased"},
   {"file":"src/core/rng.js","find":"const high = this.word[0] >>> 5;","replace":"const high = this.word[0] >>> 6;","why":"a unit value loses a bit and never reaches the upper half"},
   {"file":"src/core/rng.js","find":"out[o] = Math.sqrt(-2 * T[1]) * T[0];","replace":"out[o] = Math.sqrt(-T[1]) * T[0];","why":"the normal deviation is wrong"},

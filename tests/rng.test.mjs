@@ -36,7 +36,10 @@ test('drawing from one stream never shifts another', () => {
   assert.deepEqual(draw(busy.stream('weather'), 8), want);
   assert.equal(busy.stream('weather'), busy.stream('weather'));
   assert.notDeepEqual(draw(createStreams(7).stream('battle'), 8), want);
-  assert.deepEqual(busy.names(), ['battle', 'weather']);
+  assert.deepEqual(busy.names(), ['battle', 'battle/crit', 'weather']);
+  // A simulation's fork is kept and goes on: the state walk must be able to find it.
+  assert.equal(busy.stream('battle').fork('crit'), busy.stream('battle').fork('crit'));
+  assert.equal(busy.stream('battle').fork('crit').fork('deep'), busy.stream('battle/crit').fork('deep'));
   assert.throws(() => busy.stream('a/b'), /names a fork/);
 });
 

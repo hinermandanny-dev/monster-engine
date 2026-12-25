@@ -25,6 +25,7 @@ export class Sim {
     this.declared = [];
     this.systems = null;                   // [{ run, context }] once built
     this.broken = false;
+    this.recorder = null;                  // replay.js, while recording
   }
 
   get tick() { return this.state[0]; }
@@ -91,6 +92,7 @@ export class Sim {
     const { world, commands, channels, systems } = this;
     world.beginTick();
     this.input.take();
+    if (this.recorder !== null) this.recorder.input(this.state, this.input.current);
     this.order[0] = 0;
     for (let c = 0; c < channels.length; c++) channels[c].count = 0;
     for (let s = 0; s < systems.length; s++) {
@@ -108,5 +110,6 @@ export class Sim {
     for (let c = 0; c < channels.length; c++) channels[c].outbox?.collect(this.state);
     this.state[0] += 1;
     this.broken = false;
+    if (this.recorder !== null) this.recorder.ticked(this);
   }
 }

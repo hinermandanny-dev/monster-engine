@@ -1,0 +1,8 @@
+[
+  {"file": "src/sim/replay.js", "find": "      sim.input.push(type, a, b, x, y, z);", "replace": "      sim.input.push(type, a, b, y, x, z);", "why": "input is replayed wrongly", "test": "a recording, sent through text, plays to the same hashes"},
+  {"file": "src/sim/replay.js", "find": "return got === expected ? null :", "replace": "return got !== '' ? null :", "why": "the hashes are not compared", "test": "a recording that does not play the same says at which tick"},
+  {"file": "src/sim/replay.js", "find": "ticks: sim.tick + (failed ? 1 : 0), failed,", "replace": "ticks: sim.tick, failed,", "why": "the tick that failed is left off", "test": "a run that failed fails again when played"},
+  {"file": "src/sim/replay.js", "find": "return { tick: x.tick, sections: [...names].filter((n) => x.sections?.[n] !== y.sections?.[n]) };", "replace": "return { tick: x.tick, sections: [...names] };", "why": "the finder names everything", "test": "the desync finder names the first tick and the parts that differ"},
+  {"file": "src/sim/replay.js", "find": "if (sim.tick !== 0 || sim.broken) throw", "replace": "if (false) throw", "why": "a recording starts in the middle of a run", "test": "a recording starts at tick 0, is alone, and is not restored into"},
+  {"file": "src/sim/input.js", "find": "p.x[n] = x + 0;", "replace": "p.x[n] = x;", "why": "-0 reaches the sim and is lost in the text", "test": "input that a recording could not hold is refused or made plain"}
+]

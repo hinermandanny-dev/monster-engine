@@ -26,6 +26,14 @@ export class Rng {
     for (let k = 0; k < 4; k++) this.state[k] = xxh32(bytes, (this.seed ^ k) >>> 0);
     // The one state the generator cannot leave.
     if ((this.state[0] | this.state[1] | this.state[2] | this.state[3]) === 0) this.state[0] = 1;
+    this.initial = this.state.slice();
+    this.registry = null;             // createStreams: where forks are kept
+  }
+
+  // Nothing has been drawn: the same as a stream that does not exist yet.
+  get fresh() {
+    const s = this.state, i = this.initial;
+    return s[0] === i[0] && s[1] === i[1] && s[2] === i[2] && s[3] === i[3];
   }
 
   step() {
@@ -99,25 +107,35 @@ export class Rng {
     }
   }
 
-  // A stream of its own for a part of this one. It depends on the names and the seed, not on what has been drawn.
+  // A stream of its own for a part of this one. It starts from the names and the seed, not from what has been drawn. A
+  // fork of a simulation's stream is that simulation's: asking again gives the same stream, going on, and the state walk
+  // sees it. A fork of a stream made by hand is new each time and the caller's to keep.
   fork(name) {
     if (name.includes('/')) throw new Error(`fork name "${name}" may not contain "/"`);
-    return new Rng(`${this.name}/${name}`, this.seed);
+    const full = `${this.name}/${name}`;
+    return this.registry ? this.registry(full) : new Rng(full, this.seed);
   }
 }
 
-// The streams of one simulation, by name. `names()` is the canonical order in which state is walked.
+// The streams of one simulation, forks included, by name. `names()` is the canonical order in which state is walked.
 export function createStreams(seed) {
   const streams = new Map();
+  const get = (name) => {
+    let found = streams.get(name);
+    if (!found) {
+      streams.set(name, found = new Rng(name, seed));
+      found.registry = get;
+    }
+    return found;
+  };
   return {
+    seed: seed >>> 0,
     stream(name) {
-      let found = streams.get(name);
-      if (!found) {
-        if (name.includes('/')) throw new Error(`stream name "${name}" may not contain "/": that names a fork`);
-        streams.set(name, found = new Rng(name, seed));
-      }
-      return found;
+      if (name.includes('/') && !streams.has(name)) throw new Error(`stream name "${name}" may not contain "/": that names a fork`);
+      return get(name);
     },
+    restored: get,   // a snapshot may hold a fork that has not been asked for here yet
+    rewind() { for (const s of streams.values()) s.state.set(s.initial); },
     names: () => [...streams.keys()].sort(),
   };
 }

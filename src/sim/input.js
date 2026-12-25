@@ -19,6 +19,8 @@ export class Input {
   push(type, a = 0, b = 0, x = 0, y = 0, z = 0) {
     if (!(Number.isInteger(type) && type >= 0 && type <= 0xffff)) throw new Error(`input type ${type}: need a whole number from 0 to 65535`);
     if ((a | 0) !== a || (b | 0) !== b) throw new Error(`input ${type}: a and b must be 32-bit whole numbers`);
+    // A recording is text, which has no way to say NaN, an infinity or -0: none of them reaches the sim.
+    if (!(Number.isFinite(x) && Number.isFinite(y) && Number.isFinite(z))) throw new Error(`input ${type}: x, y and z must be finite numbers`);
     let p = this.pending;
     const n = p.count;
     if (n === p.type.length) {
@@ -28,7 +30,7 @@ export class Input {
       p = this.pending = wider;
       this.grown += 1;
     }
-    p.type[n] = type; p.a[n] = a; p.b[n] = b; p.x[n] = x; p.y[n] = y; p.z[n] = z;
+    p.type[n] = type; p.a[n] = a; p.b[n] = b; p.x[n] = x + 0; p.y[n] = y + 0; p.z[n] = z + 0;
     p.count = n + 1;
   }
 

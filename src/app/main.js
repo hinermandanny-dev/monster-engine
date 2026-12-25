@@ -6,6 +6,8 @@ import { Clock, MAX_SCALE } from '../core/time.js';
 import { Schema } from '../sim/ecs/schema.js';
 import { World } from '../sim/ecs/world.js';
 import { Sim } from '../sim/sim.js';
+import { Recorder } from '../sim/replay.js';
+import { hashState } from '../sim/state.js';
 import { createLoop } from '../platform/loop.js';
 
 const fault = window.ME_FAULT;
@@ -65,12 +67,17 @@ function boot() {
 
   // The world has nothing in it yet: what later passes add becomes components and systems of this simulation.
   const sim = new Sim(new World(new Schema()), { seed: 1, verify: __DEV__ }).build();
+  // Every run is recorded from its first tick, so that a fault report can be played again.
+  const recorder = new Recorder(sim, { build: __BUILD_ID__ });
   const loop = runSim(sim, panel);
-  fault.setContext(() => ({ tick: sim.tick, 'last log lines': log.entries(50).map(formatEntry) }));
+  fault.setContext(() => ({
+    tick: sim.tick, 'state hash': hashState(sim), replay: JSON.stringify(recorder.replay()),
+    'last log lines': log.entries(50).map(formatEntry),
+  }));
   fault.onFault(() => loop.stop());
 
   status.textContent = `Monster Engine, build ${__BUILD_ID__}`;
-  window.ME = { build: __BUILD_ID__, log, panel, sim, loop, clock: loop.clock, fault: () => fault.state(), report: () => fault.report() };
+  window.ME = { build: __BUILD_ID__, log, panel, sim, loop, clock: loop.clock, hash: () => hashState(sim), replay: () => recorder.replay(), fault: () => fault.state(), report: () => fault.report() };
   loop.start();
 }
 
