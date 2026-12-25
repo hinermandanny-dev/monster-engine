@@ -127,8 +127,8 @@
  },
  {
   "file": "tools/brain/core.mjs",
-  "find": "(\\.github|tools\\/brain|brain)",
-  "replace": "(\\.github|brain)",
+  "find": "(\\.github|tools\\/brain|brain|\\.claude)",
+  "replace": "(\\.github|brain|\\.claude)",
   "why": "sessions edit their own judge",
   "test": "no work session may change the files that judge the work"
  },

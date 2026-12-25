@@ -137,6 +137,7 @@ test('the default share stops after four sessions in one window', async () => {
 });
 test('red work is never merged and ends as trouble for the commander', async () => {
   const w = world({ agreement: rich }); w.mode('red'); await w.run();
+  assert.ok(w.calls().filter((c) => c.startsWith('build')).length > 1); assert.ok(!w.calls().some((c) => /^(critique|handoff)/.test(c)), 'red work must not even reach the critic');
   assert.notEqual(w.main('src/a.js').status, 0); assert.deepEqual(w.state().done, []);
 });
 test('a refusing critic holds the pass', async () => {
@@ -175,7 +176,7 @@ test('a pass with a check that cannot fail does not close', async () => {
   assert.deepEqual(w.state().done, []); assert.ok(!w.calls().some((c) => c.startsWith('handoff')));
 });
 test('no work session may change the files that judge the work', () => {
-  assert.deepEqual(core.forbidden(['tools/brain/tests/brain.test.mjs', 'tools/brain/prove.mjs', 'tests/math.test.mjs']), ['tools/brain/tests/brain.test.mjs', 'tools/brain/prove.mjs']);
+  assert.deepEqual(core.forbidden(['tools/brain/tests/brain.test.mjs', 'tools/brain/prove.mjs', '.claude/settings.json', '.mcp.json', 'tests/math.test.mjs']), ['tools/brain/tests/brain.test.mjs', 'tools/brain/prove.mjs', '.claude/settings.json', '.mcp.json']);
 });
 test('an order from the commander runs before the pass goes on, once, and reports back', async () => {
   const w = world({ agreement: rich }); writeFileSync(join(w.stateDir, 'order.json'), JSON.stringify({ role: 'fixer', brief: 'look at the clock' })); await w.run();

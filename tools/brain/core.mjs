@@ -111,4 +111,4 @@ export function leaks(text, secrets = []) {
 /** Files a session may not add: supplied creature files, and the machinery that judges it. */
 /** Mail for us: both names of our commander. */
 export const ours = (body) => ['monster', 'monster-commander'].includes(field(body, 'to').toLowerCase());
-export const forbidden = (files) => files.filter((f) => (/^assets\/creatures\//.test(f) && !/\/README\.md$/.test(f)) || /^(\.github|tools\/brain|brain)\//.test(f));
+export const forbidden = (files) => files.filter((f) => (/^assets\/creatures\//.test(f) && !/\/README\.md$/.test(f)) || /^(\.github|tools\/brain|brain|\.claude)\//.test(f) || /(^|\/)(\.mcp\.json|\.gitmodules)$/.test(f));

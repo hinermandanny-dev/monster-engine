@@ -34,12 +34,19 @@ jobs:
           U="https://github.com/${GITHUB_REPOSITORY}.git"; S="$RUNNER_TEMP/state"
           if git ls-remote --exit-code -q "$U" refs/heads/brain-state >/dev/null 2>&1; then git clone -q -b brain-state --single-branch "$U" "$S"; else git init -q "$S"; git -C "$S" checkout -q --orphan brain-state; git -C "$S" remote add origin "$U"; fi
           echo "[brain] state $?"
+      - if: steps.ready.outputs.go
+        run: |
+          # work sessions run as this user: no sudo, and no view of the brain's process or files
+          sudo useradd -m -s /bin/bash worker && sudo chmod 755 /home/runner /home/runner/work && chmod 700 "$RUNNER_TEMP" && git config --global --add safe.directory '*'
+          sudo -u worker -H git config --global user.name monster-engine; sudo -u worker -H git config --global user.email brain@monster-engine.local; sudo -u worker -H git config --global --add safe.directory '*'
+          sudo -u worker sudo -n true 2>/dev/null && echo "[brain] worker is NOT confined" || echo "[brain] worker is confined"
       - id: shift
         if: steps.ready.outputs.go
         env:
           CLAUDE_TOKEN: ${{ secrets.CLAUDE_TOKEN }}
           PRIVATE_TOKEN: ${{ secrets.MCLITE_PAT }}
           GIT_TOKEN: ${{ github.token }}
+          BRAIN_WORKER: worker
         run: STATE_DIR="$RUNNER_TEMP/state" node tools/brain/run.mjs 2> "$RUNNER_TEMP/err.log" || echo "[brain] exit $?"
       - if: always() && steps.shift.outputs.result == 'again'
         env: { GH_TOKEN: '${{ github.token }}' }

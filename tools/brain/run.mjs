@@ -20,10 +20,23 @@ export async function shift({ root, stateDir, env = process.env, priv, now = () 
   let ledger = null;
 
   const run = (cmd, args, o = {}) => spawnSync(cmd, args, { encoding: 'utf8', maxBuffer: 256 * 1024 * 1024, ...o });
-  const git = (dir, ...a) => { const r = run('git', a, { cwd: dir }); if (r.status !== 0) throw new Error(`git ${a[0]} failed`); return r.stdout.trim(); };
+  // Work sessions, and every program they wrote, run as a separate user that cannot read this process, its tokens or the state folder.
+  // The checkout is lent to that user and taken back; its git configuration is restored and hooks never run, so nothing left behind
+  // in it can act with our rights.
+  const worker = env.BRAIN_WORKER || '', me = worker ? run('id', ['-un']).stdout.trim() : '';
+  const own = (who) => { if (worker && run('sudo', ['chown', '-R', `${who}:`, root]).status !== 0) throw new Error('could not hand over the checkout'); };
+  const lent = (cmd, args, o) => {
+    if (!worker) return run(cmd, args, o);
+    const { env: e, shell, ...rest } = o, keep = Object.entries(e).filter(([k]) => /^(CLAUDE_CODE_OAUTH_TOKEN|BASH_\w+_TIMEOUT_MS|PATH|LANG|CI)$/.test(k)).map(([k, v]) => `${k}=${v}`);
+    const conf = join(root, '.git', 'config'), before = read(conf);
+    own(worker);
+    try { return run('sudo', ['-u', worker, '-H', 'env', '-i', `HOME=/home/${worker}`, `USER=${worker}`, ...keep, ...(shell ? ['bash', '-c', cmd] : [cmd, ...args])], rest); }
+    finally { run('sudo', ['pkill', '-KILL', '-u', worker]); own(me); rmSync(join(root, '.git', 'index.lock'), { force: true }); writeFileSync(conf, before); }
+  };
+  const git = (dir, ...a) => { const r = run('git', ['-c', 'core.hooksPath=/dev/null', '-c', 'core.fsmonitor=false', ...a], { cwd: dir }); if (r.status !== 0) throw new Error(`git ${a[0]} failed`); return r.stdout.trim(); };
   const auth = secrets[2] ? ['-c', `http.extraHeader=Authorization: Basic ${Buffer.from(`x-access-token:${secrets[2]}`).toString('base64')}`] : [];
-  const push = (dir, ref, force) => { const r = run('git', [...auth, 'push', '-q', ...(force ? ['-f'] : []), 'origin', ref], { cwd: dir }); if (r.status !== 0) throw new Error(`push of ${ref} failed`); };
-  const fetchMain = () => { run('git', [...auth, 'fetch', '-q', 'origin', 'main'], { cwd: root }); };
+  const push = (dir, ref, force) => { const r = run('git', ['-c', 'core.hooksPath=/dev/null', ...auth, 'push', '-q', ...(force ? ['-f'] : []), 'origin', ref], { cwd: dir }); if (r.status !== 0) throw new Error(`push of ${ref} failed`); };
+  const fetchMain = () => { run('git', ['-c', 'core.hooksPath=/dev/null', ...auth, 'fetch', '-q', 'origin', 'main'], { cwd: root }); };
   /** A plain page for the owner. Public, so it says what the work is doing and nothing about usage. */
   const page = () => {
     const step = { study: 'being designed', build: 'being built', critique: 'being judged by a critic', rework: 'being repaired after criticism', handoff: 'being closed', harden: 'built; testers are attacking everything under it' };
@@ -38,16 +51,16 @@ export async function shift({ root, stateDir, env = process.env, priv, now = () 
   };
   // tests run without any login in their environment, because they run code a session wrote
   const clean = () => { const e = { ...env }; for (const k of ['CLAUDE_TOKEN', 'PRIVATE_TOKEN', 'GIT_TOKEN', 'PRIVATE_REPO']) delete e[k]; return e; };
-  const test = () => { const t = run(env.BRAIN_TEST || 'npm test', [], { cwd: root, shell: true, env: clean(), timeout: 40 * 60e3 }); return t.status === 0 ? null : `${t.stdout}\n${t.stderr}`.trim().slice(-3000) || 'npm test failed'; };
+  const test = () => { const t = lent(env.BRAIN_TEST || 'npm test', [], { cwd: root, shell: true, env: clean(), timeout: 40 * 60e3 }); return t.status === 0 ? null : `${t.stdout}\n${t.stderr}`.trim().slice(-3000) || 'npm test failed'; };
 
   // before work can close, every check has to prove that it can fail
-  const prove = () => { const t = run(env.BRAIN_PROVE || 'node tools/brain/prove.mjs', [], { cwd: root, shell: true, env: clean(), timeout: 60 * 60e3 }); return t.status === 0 ? null : `node tools/brain/prove.mjs is red\n${t.stdout}`.slice(0, 3000); };
+  const prove = () => { const t = lent(env.BRAIN_PROVE || 'node tools/brain/prove.mjs', [], { cwd: root, shell: true, env: clean(), timeout: 60 * 60e3 }); return t.status === 0 ? null : `node tools/brain/prove.mjs is red\n${t.stdout}`.slice(0, 3000); };
 
   const claude = (stage, prompt, extra) => {
     const e = { ...clean(), ...(extra || {}), CLAUDE_CODE_OAUTH_TOKEN: secrets[0], BASH_DEFAULT_TIMEOUT_MS: '600000', BASH_MAX_TIMEOUT_MS: '1500000' };
     const tools = stage === 'commander' ? ['--allowedTools', 'Read,Bash(node tools/brain/pm.mjs:*)', '--disallowedTools', 'Agent,Task,Edit,Write,WebFetch,WebSearch']
       : ['--permission-mode', 'bypassPermissions', '--disallowedTools', 'Agent,Task'];
-    const r = run(env.CLAUDE_BIN || 'claude', ['-p', '--model', cfg.model, '--effort', cfg.effort[stage], '--max-turns', String(cfg.maxTurns[stage]), '--output-format', 'json', ...tools],
+    const r = (stage === 'commander' ? run : lent)(env.CLAUDE_BIN || 'claude', ['-p', '--model', cfg.model, '--effort', cfg.effort[stage], '--max-turns', String(cfg.maxTurns[stage]), '--output-format', 'json', ...tools],
       { cwd: root, env: e, input: prompt, timeout: cfg.sessionLimitMin * 60e3 });
     let j = null; try { j = JSON.parse(r.stdout); } catch { /* judged by the exit code */ }
     const text = `${j?.result ?? r.stdout ?? ''}`, all = `${text}\n${r.stderr || ''}`;
@@ -66,6 +79,8 @@ export async function shift({ root, stateDir, env = process.env, priv, now = () 
 
   async function commander(why, usage) {
     log('[brain] commander starts');
+    // the commander holds the private token, so it only ever stands on the merged main branch, never on a session's work
+    git(root, 'checkout', '-q', '-f', 'main'); git(root, 'reset', '-q', '--hard', 'origin/main'); git(root, 'clean', '-ffdxq', '-e', 'node_modules');
     const at = now();
     state.managerRuns = [...(state.managerRuns || []).filter((t) => at - t < 86400e3), at]; save();
     const r = claude('commander', `${read(join(HERE, 'stages', 'commander.md'))}\n\nWhy you were woken: ${why}\n`, { PRIVATE_TOKEN: secrets[1], PRIVATE_REPO: env.PRIVATE_REPO, BRAIN_STATE: stateDir });
@@ -98,10 +113,10 @@ export async function shift({ root, stateDir, env = process.env, priv, now = () 
     const orderFile = join(stateDir, 'order.json'), order = existsSync(orderFile) ? JSON.parse(read(orderFile)) : null;   // the commander sent a fixer or a tester first
     const id = state.pass, branch = `pass/${id}`, folder = `passes/log/${id}`, stage = order ? order.role : state.stage;
     git(root, 'checkout', '-q', '-f', 'main'); git(root, 'reset', '-q', '--hard', 'origin/main'); git(root, 'clean', '-fdq', '-e', 'node_modules');
-    const there = run('git', [...auth, 'fetch', '-q', 'origin', `${branch}:refs/remotes/origin/${branch}`], { cwd: root }).status === 0;
+    const there = run('git', ['-c', 'core.hooksPath=/dev/null', ...auth, 'fetch', '-q', 'origin', `${branch}:refs/remotes/origin/${branch}`], { cwd: root }).status === 0;
     git(root, 'checkout', '-q', '-B', branch, there ? `origin/${branch}` : 'origin/main');
-    if (there && run('git', ['merge', '-q', '--no-edit', 'origin/main'], { cwd: root }).status !== 0) { run('git', ['merge', '--abort'], { cwd: root }); state.trouble = `${id}: main moved and does not merge into the pass`; save(); return false; }
-    if (existsSync(join(root, 'package-lock.json'))) run('npm', ['ci', '--no-audit', '--no-fund'], { cwd: root, env: clean(), timeout: 15 * 60e3 });
+    if (there && run('git', ['-c', 'core.hooksPath=/dev/null', 'merge', '-q', '--no-edit', 'origin/main'], { cwd: root }).status !== 0) { run('git', ['-c', 'core.hooksPath=/dev/null', 'merge', '--abort'], { cwd: root }); state.trouble = `${id}: main moved and does not merge into the pass`; save(); return false; }
+    if (existsSync(join(root, 'package-lock.json'))) lent('npm', ['ci', '--no-audit', '--no-fund'], { cwd: root, env: clean(), timeout: 15 * 60e3 });
     mkdirSync(join(root, folder), { recursive: true });
     const base = git(root, 'rev-parse', 'HEAD'), file = (n) => join(root, folder, n);
     const at0 = list.findIndex((p) => p.id === id), prev = at0 > 0 ? `passes/log/${list[at0 - 1].id}/handoff.md` : 'none, this is the first pass';
