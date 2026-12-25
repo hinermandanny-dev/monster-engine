@@ -55,12 +55,14 @@ tools/        build.mjs layers.mjs browser/{chrome,firefox}.mjs golden/
 tests/        x.test.mjs + x.breaks.json
 ```
 
-**The guard** (`tools/layers.mjs`, parsing with `acorn` + `acorn-walk`, not regular expressions) reports file, line and rule:
+**The guard** (`tools/layers.mjs`, parsing with `acorn` and a ten-line traversal of its own, not regular expressions) reports file, line and rule:
 unknown folder under `src`; upward import; impure closure; dynamic `import()`; bare package import; in `core` and pure layers any
 use of `Math` other than `Math.<allowed>` (`abs floor ceil round trunc sign min max sqrt fround imul clz32 PI E LN2 LN10 SQRT2`),
 so aliasing and `Math['sin']` are caught too; `**` and `**=`; `Date performance window document navigator localStorage fetch
-setTimeout setInterval requestAnimationFrame Intl crypto`, `toLocale*`, `localeCompare`; outside `rhi`, `getContext` and
+setTimeout setInterval requestAnimationFrame Intl crypto
+globalThis self eval Function` (the last four would be ways round the list), `toLocale*`, `localeCompare`; outside `rhi`, `getContext` and
 identifiers starting `GPU` or `WebGL`.
+- Changed while building part 1: `acorn-walk` dropped, because it skips some identifier positions that the guard must see.
 - Alternative: esbuild's metafile for imports plus regex for the rest. Lost: regexes misread comments and strings, and a check
   that can be fooled by spelling is half vacuous.
 
@@ -260,7 +262,7 @@ Test names are flat and unique. "Break" is what `x.breaks.json` must contain at 
 
 | # | Part (sections) | Delivers | Check | Break it must catch |
 |---|---|---|---|---|
-| 1 | Guard and build (2, 3) | `package.json` + lock (esbuild, acorn, acorn-walk), `npm run build`, `tools/layers.mjs`, `tools/build.mjs`, `page.html`, minimal real `app/main.js`, `.gitattributes`, ARCHITECTURE section 1. Also `tests/proof.test.mjs`: every test file has breaks whose `find` still matches exactly once (issue #1, found in seconds, not at closing) | `layers.test`: real tree clean, and fixture trees with each violation are each named. `build.test`: two builds from two different directories are byte-equal; page has CSP, no external URL | allow an upward edge; drop the closure walk; drop `**` rule; let `Math` be aliased; put `Date.now()` in the output; remove the CSP; make a `find` in a breaks file stale |
+| 1 | Guard and build (2, 3) | `package.json` + lock (esbuild, acorn), `npm run build`, `tools/layers.mjs`, `tools/build.mjs`, `page.html`, minimal real `app/main.js`, `.gitattributes`, ARCHITECTURE section 1. Also `tests/proof.test.mjs`: every test file has breaks whose `find` still matches exactly once (issue #1, found in seconds, not at closing) | `layers.test`: real tree clean, and fixture trees with each violation are each named. `build.test`: two builds from two different directories are byte-equal; page has CSP, no external URL | allow an upward edge; drop the closure walk; drop `**` rule; let `Math` be aliased; put `Date.now()` in the output; remove the CSP; make a `find` in a breaks file stale |
 | 2 | Harness, log, faults (12, 13) | `tools/browser/*`, `core/log.js`, `platform/fault.js`, fault overlay, panel skeleton, `window.ME` | `file.test` in Chrome and Firefox: opens from disk, zero console messages, zero non-`file:` requests. `fault.test`: a thrown error, a rejection, a CSP violation and a broken main bundle each show on screen with their text; `log.test` in Node | add `console.log` at boot; fetch a URL; remove the rejection listener; let the ring grow without bound; stop collapsing repeats |
 | 3 | dmath (5) | the port, golden generator and golden file, both call forms | `dmath.test`: every function matches the netlib-C hashes in Node; `dmath-browser.test`: same hashes in Chrome and Firefox | change one polynomial coefficient in its last digit; skip large-argument reduction; drop one `pow` special case; route one function back to `Math` |
 | 4 | Vectors and random (5, 7) | `vec mat4 quat dquat hash rng` | identities and round trips against independent formulas (inverse*m = I, dq = matrix transform, slerp ends and halfway); xoshiro, XXH32, pcg3d against reference-C vectors; stream independence; chi-square on `intBelow` | swap an operand in quat multiply; drop the antipodal flip; change a rotation constant in xoshiro; use modulo in `intBelow`; share one stream between names |

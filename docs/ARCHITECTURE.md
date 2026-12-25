@@ -5,6 +5,7 @@ Timings are budgets to measure, not results.
 
 ## 1. Layers and rules
 ```
+app/      composition root: the only place that wires everything
 game/     rules, creatures, battles, story, saves          pure, runs in Node
 sim/      world state, ECS, movement, collision, time      pure
 world/    zones, terrain data, scatter, weather state      pure
@@ -13,9 +14,12 @@ assets/   runtime decode, GPU upload, handles
 render/   render graph, features, quality settings
 rhi/      webgpu.js | webgl2.js
 platform/ input, audio, storage, workers
+core/     math, time, randomness, hashing, logging, job logic           pure
 tools/    asset bake, shader build, packer, brain, checks
 ```
-A layer imports only downward, checked by a test. Only `rhi/` touches a GPU API. Features never call each other:
+Order, low to high: core, platform, rhi, render, assets, scene, world, sim, game, app. A layer imports only its own
+or a lower one; a pure layer's whole import closure never reaches platform, rhi, render or app (`tools/layers.mjs`, a test).
+Only `rhi/` touches a GPU API. Features never call each other:
 they declare graph resources.
 
 ## 2. Frame and threads

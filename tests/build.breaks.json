@@ -1,0 +1,9 @@
+[
+  {"file":"tools/build.mjs","find":"const html = template.replace(SLOT, () => tags);","replace":"const html = template.replace(SLOT, () => tags + `<p hidden>${Date.now()}</p>`);","why":"the output carries the time of the build","test":"two builds from two directories at two times are byte-equal"},
+  {"file":"src/app/page.html","find":"<meta http-equiv=\"Content-Security-Policy\"","replace":"<meta name=\"was-policy\"","why":"the content policy is gone","test":"the page forbids the network and names no outside address"},
+  {"file":"src/app/main.js","find":"build ${__BUILD_ID__}`","replace":"build`","why":"the build id is not shown","test":"the built script runs and shows its build id"},
+  {"file":"src/core/endian.js","find":"[0] === 1;","replace":"[0] !== 2;","why":"big-endian passes","test":"a big-endian machine is refused in words"},
+  {"file":"tools/build.mjs","find":"hash.update(`${f}\\n${text.length}\\n${text}`);","replace":"hash.update(`${f}\\n`);","why":"the id ignores file contents","test":"the build id follows the input bytes and the mode, not the line endings"},
+  {"file":"tools/build.mjs","find":"assertInlinable(s.text, s.name); ","replace":"","why":"a comment opener reaches the page","test":"text that would break out of the inline script fails the build"},
+  {"file":"tools/build.mjs","find":"if (bytes > MAX_BYTES)","replace":"if (bytes > 2 * MAX_BYTES)","why":"the size limit is not applied","test":"a page over the size limit is refused"}
+]

@@ -1,0 +1,37 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { fileURLToPath } from 'node:url';
+import { proofFaults } from '../tools/proofcheck.mjs';
+import { tree } from './fixture.mjs';
+
+const good = { file: 'a.js', find: 'one', replace: 'two', why: 'w', test: 'named' };
+const faults = (t, files) => proofFaults(tree(t, { 'a.js': 'one', 'tests/x.test.mjs': "test('named')", ...files }));
+const withBreak = (t, change) => faults(t, { 'tests/x.breaks.json': JSON.stringify([{ ...good, ...change }]) });
+
+test('every test file here has breaks that still match the code', () => {
+  assert.deepEqual(proofFaults(fileURLToPath(new URL('..', import.meta.url))), []);
+});
+
+test('a sound breaks file is accepted', (t) => {
+  assert.deepEqual(withBreak(t, {}), []);
+});
+
+test('a missing, orphaned, empty or unreadable breaks file is named', (t) => {
+  assert.match(faults(t, {}).join(), /x\.test\.mjs: has no breaks file/);
+  assert.match(faults(t, { 'tests/gone.breaks.json': '[]' }).join(), /gone\.breaks\.json: has no test file/);
+  assert.match(faults(t, { 'tests/x.breaks.json': '[]' }).join(), /holds no breaks/);
+  assert.match(faults(t, { 'tests/x.breaks.json': '[' }).join(), /x\.breaks\.json: .*JSON/);
+  assert.match(proofFaults(tree(t)).join(), /no test files/);
+});
+
+test('a find that does not match exactly once is named', (t) => {
+  assert.match(withBreak(t, { find: 'three' }).join(), /matches a\.js 0 times/);
+  assert.match(faults(t, { 'a.js': 'one one', 'tests/x.breaks.json': JSON.stringify([good]) }).join(), /matches a\.js 2 times/);
+  assert.match(withBreak(t, { file: 'b.js' }).join(), /matches b\.js 0 times/);
+});
+
+test('a break without a reason, a change or a real test is named', (t) => {
+  assert.match(withBreak(t, { why: '' }).join(), /says no why/);
+  assert.match(withBreak(t, { replace: 'one' }).join(), /replaces nothing/);
+  assert.match(withBreak(t, { test: 'vanished' }).join(), /there is no test "vanished"/);
+});
