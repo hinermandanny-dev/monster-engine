@@ -48,6 +48,13 @@
    "testsRed": false,
    "changed": true,
    "said": " run those checks now or at a chosen time, and no rule keeping third-party reference pictures out of the repository.\n**What I changed:** The pass now owns a command to run now, run at an ISO 8601 time or clear a pending run, plus local-only references. It lists what the owner must provide: Node, Chrome, a machine that is awake, a one-time scheduler entry to survive reboots, and carrying the report back. \"Finished means\" requires a clock-driven test with a deliberate break.\n**What is still owed:** The command, its test and break, and the git-ignored reference folder are all for pass 5 to build."
+  },
+  {
+   "role": "fixer",
+   "brief": "Owner's research task 1 of 2, documents only (docs/). Research memory pooling and management for a browser game run from file://: typed-array pools and arenas, ring buffers, avoiding garbage-collectio",
+   "testsRed": false,
+   "changed": true,
+   "said": "d nothing on buffer ownership or reuse, promised zero per-frame allocation that the graphics APIs can't meet, and didn't say a `file://` page can't measure its own memory in Firefox.\n**Changed:** fixed those in sections 2, 12 and 14, and added the sourced research, including an upload trap for pass 2 (`bufferSubData` length 0 writes everything, while `writeBuffer` size 0 writes nothing).\n**Owed:** pass 2 should skip empty writes in the WebGL2 backend with a check for it, passes 2 and 5 should time uniform uploads on real hardware, and pass 10 or 15 should build the lend-and-return buffer pool."
   }
  ],
  "pausedTold": 8078723883
