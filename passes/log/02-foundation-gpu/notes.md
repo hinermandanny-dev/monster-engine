@@ -58,6 +58,7 @@ NEXT: part 3 (WebGPU draw path: plan sections 6 and 14). Start at `src/rhi/webgp
 over either fake.
 
 ## Part 3: the WebGPU draw path (done)
+**Times:** `npm test` 373 tests, 2 min 55 s. Full `npm run prove` 486 breaks in 41 files, 15 min 57 s.
 **Done**
 - `rhi/encoder.js`: pooled command encoders (an encoder is its own command buffer), one re-pointed pass per encoder, state
   rules, liveness of everything referred to at submit, skipped draws counted. `rhi/passcheck.js`: pass, draw, binding,
