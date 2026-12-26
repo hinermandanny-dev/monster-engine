@@ -1,0 +1,6 @@
+[
+  {"file":"src/core/hash.js","find":"(a << 11) | (a >>> 21)","replace":"(a << 12) | (a >>> 20)","why":"the rotation for trailing bytes is wrong"},
+  {"file":"src/core/hash.js","find":"state[LONG] = 1;","replace":"state[LONG] = 0;","why":"streaming forgets that a full stripe was seen"},
+  {"file":"src/core/hash.js","find":"x ^= x >>> 16; y ^= y >>> 16; z ^= z >>> 16;\n  x = (x + Math.imul(y, z))","replace":"x ^= x >>> 15; y ^= y >>> 16; z ^= z >>> 16;\n  x = (x + Math.imul(y, z))","why":"pcg3d shifts by the wrong amount"},
+  {"file":"src/core/hash.js","find":"P[0] = x; P[1] = y; P[2] = z; P[3] = seed;","replace":"P[0] = x; P[1] = y; P[2] = z; P[3] = 0;","why":"hash3 ignores the seed"}
+]

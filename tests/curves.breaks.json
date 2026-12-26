@@ -1,0 +1,13 @@
+[
+  {"file":"src/core/curves.js","find":"c = 3 * v * u * u, d = u * u * u;","replace":"c = 3 * v * v * u, d = u * u * u;","why":"a Bernstein weight is wrong"},
+  {"file":"src/core/curves.js","find":"a * (p1 - p0) + b * (p2 - p1) + c * (p3 - p2)","replace":"a * (p1 - p0) + b * (p2 - p1) + c * (p3 - p1)","why":"the derivative is wrong at the far end"},
+  {"file":"src/core/curves.js","find":"b = u3 - 2 * u2 + u, c","replace":"b = u3 - u2 + u, c","why":"a Hermite basis is wrong"},
+  {"file":"src/core/curves.js","find":"out[o + 2 * dim + i] = p1 - m1 / 3;","replace":"out[o + 2 * dim + i] = p1 - m1 / 2;","why":"conversion to Bezier bends the curve"},
+  {"file":"src/core/curves.js","find":"Q[k] = Math.sqrt(Math.sqrt(d));","replace":"Q[k] = Math.sqrt(d);","why":"chordal instead of centripetal"},
+  {"file":"src/core/curves.js","find":"if (dt0 > 0) m1 +=","replace":"m1 +=","why":"a doubled first point divides by zero"},
+  {"file":"src/core/curves.js","find":"Q[3] += Math.sqrt(d) * WEIGHTS[g] * half;","replace":"Q[3] += Math.sqrt(d) * WEIGHTS[g] / count;","why":"lengths are twice too long"},
+  {"file":"src/core/curves.js","find":"out[o] = (low + (Q[4] - a) / (b - a)) / count;","replace":"out[o] = low / count;","why":"the lookup jumps from step to step"},
+  {"file":"src/core/curves.js","find":"if (size > 9) {","replace":"if (size > 1e9) {","why":"tangents are not limited, so it overshoots"},
+  {"file":"src/core/curves.js","find":"E[0] = u * u * (2.70158 * u - 1.70158); return;","replace":"E[0] = u * u * (2.7 * u - 1.7); return;","why":"the back ease constant is wrong"},
+  {"file":"src/core/curves.js","find":"else if (v < 2.5 / 2.75)","replace":"else if (v < 2.4 / 2.75)","why":"a bounce parabola starts early"}
+]

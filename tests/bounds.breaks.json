@@ -1,0 +1,12 @@
+[
+  {"file":"src/core/bounds.js","find":"if (v > out[o + 3 + i]) out[o + 3 + i] = v;","replace":"else if (v > out[o + 3 + i]) out[o + 3 + i] = v;","why":"the first point never sets the maximum"},
+  {"file":"src/core/bounds.js","find":"if (x < y) { low += x; high += y; } else { low += y; high += x; }","replace":"low += x; high += y;","why":"a turned box is not reordered"},
+  {"file":"src/core/bounds.js","find":"if (aabb.isEmpty(a, ao)) { aabb.empty(out, o); return; }","replace":"","why":"moving the empty box makes NaN"},
+  {"file":"src/core/bounds.js","find":"const radius = (d + ar + br) / 2, k","replace":"const radius = (d + ar + br), k","why":"the joined sphere is twice as large"},
+  {"file":"src/core/bounds.js","find":"ax * ax + ay * ay + az * az + ab + ac,","replace":"ax * ax + ay * ay + az * az,","why":"shear is ignored in the radius"},
+  {"file":"src/core/bounds.js","find":"cx * cx + cy * cy + cz * cz + ac + bc);","replace":"0);","why":"one axis scale is ignored"},
+  {"file":"src/core/bounds.js","find":"if (from < low || from > high) return false;","replace":"","why":"a parallel ray hits a box it passes by"},
+  {"file":"src/core/bounds.js","find":"out[o] = c / (-b + Math.sqrt(disc));","replace":"out[o] = (-b + Math.sqrt(disc)) / a;","why":"the far side of the sphere is returned"},
+  {"file":"src/core/bounds.js","find":"if (v < 0 || u + v > 1) return false;","replace":"if (v < 0 || v > 1) return false;","why":"the triangle becomes a parallelogram"},
+  {"file":"src/core/bounds.js","find":"if (!(t >= 0)) return false;\n  out[o] = t;\n  return true;","replace":"out[o] = t;\n  return true;","why":"a plane behind the ray is hit"}
+]

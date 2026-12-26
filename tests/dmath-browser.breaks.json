@@ -1,0 +1,4 @@
+[
+  {"file":"src/core/dmath.js","find":"export function pow(x, y) { R[X] = x; R[Y] = y; powCore(); return R[OUT]; }","replace":"export function pow(x, y) { return Math.pow(x, y); }","why":"pow is left to the browser, which rounds differently","test":"every dmath function matches the original C in chrome, in both forms"},
+  {"file":"src/core/dmath.js","find":"export function pow(x, y) { R[X] = x; R[Y] = y; powCore(); return R[OUT]; }","replace":"export function pow(x, y) { return Math.pow(x, y); }","why":"pow is left to the browser, which rounds differently","test":"every dmath function matches the original C in firefox, in both forms"}
+]

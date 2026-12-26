@@ -1,10 +1,12 @@
 # Architecture (target)
 
-Status: design only. No engine code exists yet.
+Status: the foundation is built (layers, build, math, time, randomness, entities, systems, state and replay, jobs, asset
+handles, log and fault screen; sections 1, 2 and 2b). Nothing is drawn yet. The rest is design.
 Timings are budgets to measure, not results.
 
 ## 1. Layers and rules
 ```
+app/      composition root: the only place that wires everything
 game/     rules, creatures, battles, story, saves          pure, runs in Node
 sim/      world state, ECS, movement, collision, time      pure
 world/    zones, terrain data, scatter, weather state      pure
@@ -13,19 +15,46 @@ assets/   runtime decode, GPU upload, handles
 render/   render graph, features, quality settings
 rhi/      webgpu.js | webgl2.js
 platform/ input, audio, storage, workers
+core/     math, time, randomness, hashing, logging, job logic           pure
 tools/    asset bake, shader build, packer, brain, checks
 ```
-A layer imports only downward, checked by a test. Only `rhi/` touches a GPU API. Features never call each other:
+Order, low to high: core, platform, rhi, render, assets, scene, world, sim, game, app. A layer imports only its own
+or a lower one; a pure layer's whole import closure never reaches platform, rhi, render or app (`tools/layers.mjs`, a test).
+In `core` and the pure layers the guard also allows only the language's own globals and the exact `Math` functions, and no
+`**` (other results come from `core/dmath.js`). Entity columns are private to `sim/ecs`, and `sim` has no import path to
+the asset registry.
+Only `rhi/` touches a GPU API. Features never call each other:
 they declare graph resources.
 
+The build (`tools/build.mjs`) makes one HTML file, the same bytes for the same source: a content security policy that
+refuses the network, the fault script, then the program with the worker's code inside it as text.
+
 ## 2. Frame and threads
-- Fixed 60 Hz simulation, interpolated rendering. Deterministic random streams per system.
-- Entity storage: a small struct-of-arrays ECS (typed arrays), so systems iterate without allocating.
+- Fixed 60 Hz simulation, interpolated rendering (`core/time.js`, `platform/loop.js`): display snapping, a step cap,
+  pause, single step and time scale. Deterministic random streams per system.
+- Entity storage: a small struct-of-arrays ECS (typed arrays, chunks of 512 rows), so systems iterate without allocating.
+  Changes made while systems run are commands, applied after each system.
+- Systems run by phase (`input think act move resolve late`) and declared order, never registration order. They reach
+  data through a context that checks their declarations; verify mode (dev and tests) checks that nothing else changed.
+  Conflicting systems without an order are a build error. Events live for one tick and are copied to outboxes.
 - Workers from Blob URLs (works from `file://`): asset decode, terrain meshing, scatter. No SharedArrayBuffer;
-  transferable buffers only.
-- Zero per-frame allocation in render and sim hot paths; a test counts it.
-- Each frame: sim → extract (snapshot of what is drawn) → cull → build graph → record → submit.
+  transferable buffers only. Priority, cancel, time limits, crash replacement, and inline running when workers are
+  refused. So far the only game job is the determinism self-check.
+- Zero per-frame allocation in render and sim hot paths; a test counts it (so far: the simulation and `core`).
+- Each frame (from "extract" on is design): sim → extract (snapshot of what is drawn) → cull → build graph → record → submit.
   The renderer reads only the snapshot, never live game state.
+
+## 2b. State, determinism and conventions
+- What the simulation is told from outside arrives as per-tick input records (a job's result as a record's payload).
+  State is the tick, the entity table, every row, the random streams that have drawn and every resource not marked
+  static. Hash, snapshot and restore are one walk over it (`sim/state.js`). Snapshots describe their own layout and
+  migrate by name.
+- Every run of the page is recorded from a keyframe; a fault report carries it and `npm run replay` plays it.
+- The same results on every machine: own transcendental functions, checked against the fdlibm C. The page repeats a
+  600-tick run and compares its hash with the build's. Measured on x86-64 only.
+- Budget: 50,000 entities until a keyframe has been measured on the low target.
+- Conventions: right-handed, +Y up, camera along -Z, metres, radians; column-major matrices; quaternion `[x,y,z,w]`;
+  `mul(a,b)` applies b first; projection is reversed Z with an infinite far plane (depth 0..1, and a -1..1 variant).
 
 ## 3. RHI v2
 Shaped on WebGPU: immutable pipelines, bind groups by update rate (frame / view / material / object), explicit passes,
@@ -33,7 +62,7 @@ compute, indirect draws, timestamp queries, texture arrays, mip chains, MSAA, co
 - Uniform ring buffer with dynamic offsets; no per-draw buffer creation.
 - Pipeline cache keyed by shader variant and state; all pipelines built at load with a progress bar.
 - Capabilities reported as flags (`compute`, `storage`, `timestamps`, `bc7`, `etc2`, `astc`, `float32Filter`).
-- Device loss handled by rebuilding from asset handles.
+- Device loss handled by rebuilding from asset handles (`assets/registry.js` `rebuild()`, built).
 
 ## 4. Render graph
 Modelled on Frostbite's FrameGraph: setup (passes declare reads and writes), compile (order, cull unused passes,
@@ -145,7 +174,9 @@ assets/src (CC0 downloads, the owner's files) → bake (resize, pack channels, K
 - In-game editor (dev builds): place props, paint terrain and scatter, save map files.
 
 ## 14. Proof
-- Node tests for pure layers; layer-import test; shader-variant compile test.
+- Node tests for pure layers; layer-import test; browser tests of the built page in Chrome and Firefox from `file://`
+  (`tools/browser`); shader-variant compile test (to come).
+- Determinism (36,000 ticks, same hashes in Node, Chrome, Firefox) and allocation (a million entity updates, none) tests.
 - Fixed camera shots on both backends compared with an accepted image and a tolerance; changes need review.
 - Every check proves it can fail: `npm run prove`.
 - The critic compares every shot with `ART-BAR.md`.

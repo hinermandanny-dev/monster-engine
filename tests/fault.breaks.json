@@ -1,0 +1,18 @@
+[
+  {"file": "src/platform/fault.js", "find": "addEventListener('error', (e) => {", "replace": "addEventListener('errorx', (e) => {", "why": "uncaught errors are not heard", "test": "a thrown error is shown with its text in chrome"},
+  {"file": "src/platform/fault.js", "find": "addEventListener('error', (e) => {", "replace": "addEventListener('errorx', (e) => {", "why": "uncaught errors are not heard", "test": "a thrown error is shown with its text in firefox"},
+  {"file": "src/platform/fault.js", "find": "addEventListener('unhandledrejection',", "replace": "addEventListener('unhandledrejectionx',", "why": "the rejection listener is gone", "test": "a rejected promise is shown in chrome"},
+  {"file": "src/platform/fault.js", "find": "addEventListener('unhandledrejection',", "replace": "addEventListener('unhandledrejectionx',", "why": "the rejection listener is gone", "test": "a rejected promise is shown in firefox"},
+  {"file": "src/platform/fault.js", "find": "addEventListener('securitypolicyviolation',", "replace": "addEventListener('securitypolicyviolationx',", "why": "policy violations are not heard", "test": "the browser enforces the content policy and the screen says so in chrome"},
+  {"file": "src/platform/fault.js", "find": "addEventListener('securitypolicyviolation',", "replace": "addEventListener('securitypolicyviolationx',", "why": "policy violations are not heard", "test": "the browser enforces the content policy and the screen says so in firefox"},
+  {"file": "src/platform/fault.js", "find": "raise(booted ? 'error' : 'boot'", "replace": "raise('error'", "why": "a failed start is not named as one", "test": "a main script that cannot be parsed still shows a screen in chrome"},
+  {"file": "src/platform/fault.js", "find": "raise(booted ? 'error' : 'boot'", "replace": "raise('error'", "why": "a failed start is not named as one", "test": "a main script that cannot be parsed still shows a screen in firefox"},
+  {"file": "src/platform/fault.js", "find": "if (!booted) raise('boot'", "replace": "if (booted === 0) raise('boot'", "why": "a silent stop leaves a blank page", "test": "a main script that stops without an error shows a screen in chrome"},
+  {"file": "src/platform/fault.js", "find": "if (!booted) raise('boot'", "replace": "if (booted === 0) raise('boot'", "why": "a silent stop leaves a blank page", "test": "a main script that stops without an error shows a screen in firefox"},
+  {"file": "src/platform/fault.js", "find": "if (first) {\n    later++;", "replace": "if (false) {\n    later++;", "why": "a later fault replaces the first", "test": "the first fault stays and later ones are counted in chrome"},
+  {"file": "src/platform/fault.js", "find": "if (first) {\n    later++;", "replace": "if (false) {\n    later++;", "why": "a later fault replaces the first", "test": "the first fault stays and later ones are counted in firefox"},
+  {"file": "src/platform/fault.js", "find": "new Blob([report()], ", "replace": "new Blob([], ", "why": "the saved report is empty", "test": "the report can be saved and copied in chrome"},
+  {"file": "src/platform/fault.js", "find": "new Blob([report()], ", "replace": "new Blob([], ", "why": "the saved report is empty", "test": "the report can be saved and copied in firefox"},
+  {"file": "src/app/main.js", "find": "    loop.stop();\n    // The loop", "replace": "    // The loop", "why": "the loop goes on behind the fault screen", "test": "a fault stops the running program in chrome"},
+  {"file": "src/app/main.js", "find": "    loop.stop();\n    // The loop", "replace": "    // The loop", "why": "the loop goes on behind the fault screen", "test": "a fault stops the running program in firefox"}
+]

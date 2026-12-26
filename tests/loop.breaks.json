@@ -1,0 +1,7 @@
+[
+  {"file": "src/platform/loop.js", "find": "clock.alphaInto(alpha, 0);", "replace": "", "why": "drawing never gets the part tick", "test": "each frame runs the ticks that are due and draws at the alpha of the clock"},
+  {"file": "src/platform/loop.js", "find": "i < steps && running", "replace": "i < steps", "why": "ticks go on after a stop", "test": "a stopped loop asks for no more frames, even when stopped inside a tick"},
+  {"file": "src/platform/loop.js", "find": "  function run(now) {\n    if (!running) return;", "replace": "  function run(now) {\n    if (!running) return;\n    handle = host.request(run);", "why": "a frame is asked for before the work that may fail", "test": "a tick that throws ends the loop"},
+  {"file": "src/platform/loop.js", "find": "    last[0] = NaN;\n    clock.reset();", "replace": "    clock.reset();", "why": "a hidden tab is caught up", "test": "time spent hidden is not caught up"},
+  {"file": "src/platform/loop.js", "find": "clock.setCoarse(whole === samples);", "replace": "clock.setCoarse(false);", "why": "a coarse clock is never recognised", "test": "a clock that moves in whole milliseconds is recognised as coarse"}
+]

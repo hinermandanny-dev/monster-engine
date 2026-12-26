@@ -1,0 +1,10 @@
+[
+  {"file":"src/core/springs.js","find":"k[ko] = e * (c + a * s); k[ko + 1] = e * s;","replace":"k[ko] = e * (c + a * s); k[ko + 1] = t;","why":"the under-damped spring is Euler-integrated"},
+  {"file":"src/core/springs.js","find":"g = 1 / (r2 - r1);","replace":"g = 1 / (r1 - r2);","why":"the over-damped solution has the wrong sign"},
+  {"file":"src/core/springs.js","find":"x[xo + i] = g + k0 * y + k1 * s;\n    v[vo + i] = k2 * y + k3 * s;\n  }\n}\n\n// The same for angles","replace":"v[vo + i] = k2 * y + k3 * s;\n    x[xo + i] += v[vo + i] / 60;\n  }\n}\n\n// The same for angles","why":"the spring is Euler-integrated"},
+  {"file":"src/core/springs.js","find":"W[0] = (2 * LN2) / Math.max(1e-5, h[ho]);","replace":"W[0] = (4 * LN2) / Math.max(1e-5, h[ho]);","why":"the half-life is halved"},
+  {"file":"src/core/springs.js","find":"y -= TWO_PI * Math.round(y / TWO_PI);","replace":"","why":"angles go the long way round"},
+  {"file":"src/core/springs.js","find":"if (ow < 0) { ox = -ox; oy = -oy; oz = -oz; ow = -ow; }","replace":"","why":"an orientation takes the long way round"},
+  {"file":"src/core/springs.js","find":"const ny = c * gy - dx * gz + dy * gw + dz * gx;","replace":"const ny = c * gy + dx * gz + dy * gw - dz * gx;","why":"offset and goal are multiplied the wrong way round in one term"},
+  {"file":"src/core/springs.js","find":"W[3] = (-LN2 * dt[to]) / Math.max(1e-5, h[ho]);","replace":"W[3] = -dt[to] / Math.max(1e-5, h[ho]);","why":"damp uses a time constant, not a half-life"}
+]

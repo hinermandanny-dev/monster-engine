@@ -1,0 +1,6 @@
+[
+  {"file":"src/core/dquat.js","find":"out[o + 7] = -(tx * x + ty * y + tz * z);","replace":"out[o + 7] = (tx * x + ty * y + tz * z);","why":"the dual scalar has the wrong sign"},
+  {"file":"src/core/dquat.js","find":"+ (ew * by - ex * bz + ey * bw + ez * bx);","replace":"+ (ew * by + ex * bz + ey * bw + ez * bx);","why":"composition loses part of the translation"},
+  {"file":"src/core/dquat.js","find":"out[o + 4] = dx - rx * along;","replace":"out[o + 4] = dx;","why":"normalize leaves the dual part askew"},
+  {"file":"src/core/dquat.js","find":"const w = side < 0 ? -weights[wo + i] : weights[wo + i];","replace":"const w = weights[wo + i];","why":"blend ignores which side each quaternion is on"}
+]

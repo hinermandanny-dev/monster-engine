@@ -1,0 +1,11 @@
+[
+  {"file": "src/app/watch.js", "find": "() => sim.world.grown]", "replace": "() => 0]", "why": "world.grown is no longer watched", "test": "every counter is logged once when it changes, at its level, and reported"},
+  {"file": "src/app/watch.js", "find": "() => sim.commands.grown]", "replace": "() => 0]", "why": "commands is no longer watched", "test": "every counter is logged once when it changes, at its level, and reported"},
+  {"file": "src/app/watch.js", "find": "() => sim.input.grown]", "replace": "() => 0]", "why": "input is no longer watched", "test": "every counter is logged once when it changes, at its level, and reported"},
+  {"file": "src/app/watch.js", "find": "() => recorder.grown]", "replace": "() => 0]", "why": "recorder is no longer watched", "test": "every counter is logged once when it changes, at its level, and reported"},
+  {"file": "src/app/watch.js", "find": "sum(sim.channels, (c) => c.grown)]", "replace": "() => 0]", "why": "channels is no longer watched", "test": "every counter is logged once when it changes, at its level, and reported"},
+  {"file": "src/app/watch.js", "find": "sum(sim.resources, (r) => r.grown ?? 0)]", "replace": "() => 0]", "why": "lists is no longer watched", "test": "every counter is logged once when it changes, at its level, and reported"},
+  {"file": "src/app/watch.js", "find": "sum(sim.channels, (c) => c.outbox?.dropped ?? 0)]", "replace": "() => 0]", "why": "dropped events is no longer watched", "test": "every counter is logged once when it changes, at its level, and reported"},
+  {"file": "src/app/watch.js", "find": "() => sim.world.deadOps]", "replace": "() => 0]", "why": "dead operations is no longer watched", "test": "every counter is logged once when it changes, at its level, and reported"},
+  {"file": "src/app/watch.js", "find": "() => sim.world.retired]", "replace": "() => 0]", "why": "retired slots is no longer watched", "test": "every counter is logged once when it changes, at its level, and reported"}
+]
