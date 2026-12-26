@@ -272,3 +272,20 @@ NEXT (closing, second session; nothing else is owed), in this order:
    plan.md section 18 what was tried and what pass 24 must measure.
 3. A stopped fault loop also stops the inline job pump (part 10): pump from a timer, or reject the jobs that wait.
 Then write `complete` to `status`.
+
+## Closing, second session (26 Dec 2026)
+Done, the three items above:
+1. A job on a worker has a time limit (`timeLimit`, default 120 s); past it the job fails as `crashed` and the worker is
+   replaced. Tried on real workers that call `self.close()`, in Chrome and Firefox (plan.md section 10).
+2. Queued input: cause found. Scalar arguments are boxed where `push` is not inlined, and rarely run code is interpreted.
+   `input.pushAt` allocates nothing; `alloc.test` now queues a command in every counted tick (plan.md section 9).
+3. After a fault the inline jobs are pumped from a timer.
+`npm test` 256 green. A full `npm run prove` (11 minutes) flagged one break made stale by item 3, in `fault.breaks.json`;
+fixed, and `prove -- fault` and `prove -- proof` are clean. Every other file was proven in that full run.
+Weak (what a critic may hold against the pass):
+- A silently dead worker is noticed only after its job's limit, two minutes unless the caller asks for less. A job that is
+  honestly longer than that must say so, or it is killed.
+- Determinism and allocation: x86-64 only; allocation counted in V8 only.
+- A recording grows without bound, and the page cannot play a replay.
+- The soak counts Chrome only and would miss a leak under about 30 bytes a tick.
+- The registry has never held a real decoded or GPU asset; its first users are passes 2 and 10.

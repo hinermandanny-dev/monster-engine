@@ -13,6 +13,6 @@
   {"file": "src/platform/fault.js", "find": "if (first) {\n    later++;", "replace": "if (false) {\n    later++;", "why": "a later fault replaces the first", "test": "the first fault stays and later ones are counted in firefox"},
   {"file": "src/platform/fault.js", "find": "new Blob([area.value], ", "replace": "new Blob([], ", "why": "the saved report is empty", "test": "the report can be saved and copied in chrome"},
   {"file": "src/platform/fault.js", "find": "new Blob([area.value], ", "replace": "new Blob([], ", "why": "the saved report is empty", "test": "the report can be saved and copied in firefox"},
-  {"file": "src/app/main.js", "find": "fault.onFault(() => loop.stop());", "replace": "", "why": "the loop goes on behind the fault screen", "test": "a fault stops the running program in chrome"},
-  {"file": "src/app/main.js", "find": "fault.onFault(() => loop.stop());", "replace": "", "why": "the loop goes on behind the fault screen", "test": "a fault stops the running program in firefox"}
+  {"file": "src/app/main.js", "find": "    loop.stop();\n    // The loop", "replace": "    // The loop", "why": "the loop goes on behind the fault screen", "test": "a fault stops the running program in chrome"},
+  {"file": "src/app/main.js", "find": "    loop.stop();\n    // The loop", "replace": "    // The loop", "why": "the loop goes on behind the fault screen", "test": "a fault stops the running program in firefox"}
 ]
