@@ -7,7 +7,7 @@ const COPY_DST = 0x8, MAP_READ = 0x1, MAP_MODE_READ = 1;
 const align = (n, to) => Math.ceil(n / to) * to;
 
 // context(): the canvas context, for the surface's view of this frame.
-export function createEncoding(device, scoped, context) {
+export function createEncoding(device, scoped, context, validate) {
   const lists = [];   // one array per count, so that submit makes none
   // The canvas gives a new texture every frame; its view is asked for when a pass uses it.
   const viewOf = (view) => (view.surface ? context().getCurrentTexture().createView() : view.native);
@@ -92,7 +92,7 @@ export function createEncoding(device, scoped, context) {
     copyTextureToTexture(from, to) { this.encoder.copyTextureToTexture(box(from), box(to), [from.width, from.height, from.depth]); }
     // WebGPU reports what was wrong in a pass here.
     finish() {
-      this.commands = scoped(this.label, () => this.encoder.finish());
+      this.commands = validate ? scoped(this.label, () => this.encoder.finish()) : this.encoder.finish();
       this.encoder = null;
     }
   }
@@ -123,6 +123,7 @@ export function createEncoding(device, scoped, context) {
         list[i] = encoders[i].commands;
         encoders[i].commands = null;
       }
+      if (!validate) return device.queue.submit(list);
       scoped(count ? encoders[0].label : 'submit', () => device.queue.submit(list));
     },
 

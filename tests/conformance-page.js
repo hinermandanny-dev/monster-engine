@@ -37,3 +37,19 @@ export async function screen(frames) {
   // The canvas keeps the last frame; the kit is not freed, so nothing is drawn over it.
   return { wrong: probe({ out: shown }, orientation.probes), errors: rhi.diag.entries(), format: rhi.surface.format };
 }
+
+// A surface starts every frame empty: what one frame drew is not there for the next to load. -> the two frames' pictures.
+export async function fresh() {
+  const read = async (loadOp) => {
+    await new Promise(requestAnimationFrame);
+    rhi.beginFrame();
+    const view = rhi.surface.getCurrentTexture().createView();
+    const encoder = rhi.createCommandEncoder('fresh');
+    encoder.beginRenderPass({ label: 'fresh', colorAttachments: [{ view, loadOp, storeOp: 'store', clearValue: [1, 1, 1, 1] }] }).end();
+    rhi.queue.submit([encoder.finish()]);
+    const got = rhi.readTexture(rhi.surface.getCurrentTexture());
+    rhi.endFrame();
+    return picture(await got).values.slice(0, 4);
+  };
+  return { drawn: await read('clear'), loaded: await read('load'), errors: rhi.diag.entries() };
+}

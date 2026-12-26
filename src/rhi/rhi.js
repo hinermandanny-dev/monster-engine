@@ -2,11 +2,12 @@
 // over a record; checking, naming, sharing, counting and reporting happen here, once, and a backend only talks to its API.
 //
 // A backend is { name, info, features, limits, caps, create(record), destroy(record), createView(texture, desc),
-// compile(record) -> Promise, writeBuffer(record, offset, bytes), writeTexture(record, region, bytes), checked(), dispose(),
+// compile(record) -> Promise, writeBuffer(record, offset, bytes, from, length), writeTexture(record, region, bytes), checked(),
+// dispose(), beginFrame(),
 // createEncoder(), submit(encoders, count), readTexture(label, native, region), readBuffer(label, native, offset, size),
 // configure(canvas, readable) -> { format, usage }, surfaceTexture() }.
 // `record.desc` is the normalised descriptor, whose references are wrappers: `wrapper.record.native` is the native object.
-import { RhiError, LIMITS } from './types.js';
+import { RhiError, LIMITS, BufferUsage } from './types.js';
 import { createEncoding } from './encoder.js';
 import { checkReadTexture, checkReadBuffer } from './passcheck.js';
 import { formatInfo, formatSupport, textureBytes } from './formats.js';
@@ -15,6 +16,8 @@ import { createValidator } from './validate.js';
 import { createDiag } from './diag.js';
 import { cacheKey } from './cache.js';
 import { createMipmaps } from './mipmap.js';
+import { createRing, UNIFORM_RING } from './ring.js';
+import { createUploads } from './uploads.js';
 import { openWebGPU } from './webgpu/backend.js';
 import { openWebGL2 } from './webgl2/backend.js';
 
@@ -85,14 +88,17 @@ async function openBackend({ backend, gpu, canvas, diag, validate, force, readab
 export async function createRhi({ canvas, gpu, backend = 'auto', validate = false, log = null, force = {}, readableSurface = false,
   timers = globalThis } = {}) {
   const diag = createDiag(log);
-  const stats = { submits: 0, skippedDraws: 0, streamGrowths: 0 };
+  const stats = { submits: 0, skippedDraws: 0, streamGrowths: 0, ringPages: 0 };
   const { device, reason } = await openBackend({ backend, gpu, canvas, diag, validate, force, readableSurface, timers, stats });
   const support = formatSupport(device.name, device.features);
   const cache = new Map(), pending = new Set();
   // internal: whether what is being created now is the rhi's own.
   let disposed = false, internal = false, mipmaps = null;
+  const rings = [];
+  let frame = 0, inFrame = false, uploads = null, uniforms = null;
   const records = createRecords((record) => {
     if (record.key) cache.delete(record.key);
+    if (record.kind === 'buffer' || record.kind === 'texture') uploads.forget(record, disposed ? 'disposed' : 'destroyed');
     if (record.kind === 'texture' && record.desc.mipmaps && !disposed) mipmaps.forget(record);
     // A pipeline still compiling has nothing to free yet; its arrival is handled below.
     device.destroy(record);
@@ -264,6 +270,7 @@ export async function createRhi({ canvas, gpu, backend = 'auto', validate = fals
         if (!validate) return;
         guard(() => { throw new RhiError('destroyed', 'destroyed twice', object.label); });
       }
+      if (object.record.kind === 'bind-group-layout' && object.record.owners === 1) uniforms.forget(object.record);
       records.release(object.record);
     },
 
@@ -286,13 +293,15 @@ export async function createRhi({ canvas, gpu, backend = 'auto', validate = fals
     queue: {
       submit(list) {
         if (disposed) throw new RhiError('disposed', 'the rhi was disposed');
+        // What the commands read from the rings is there before they run.
+        for (let i = 0; i < rings.length; i++) rings[i].flush();
         encoding.submit(list);
       },
       writeBuffer(buffer, offset, data, dataOffset, size) {
         guard(() => {
           const bytes = bytesOf(data, dataOffset, size);
           check.writeBuffer(buffer, offset, bytes, validate);
-          device.writeBuffer(buffer.record, offset, bytes);
+          device.writeBuffer(buffer.record, offset, bytes, 0, bytes.length);
         });
       },
       writeTexture(dst, data, layout, size) {
@@ -300,6 +309,59 @@ export async function createRhi({ canvas, gpu, backend = 'auto', validate = fals
           const bytes = bytesOf(data);
           const region = check.writeTexture(dst, bytes, layout, size);
           device.writeTexture(dst.texture.record, region, bytes);
+        });
+      },
+    },
+
+    // Frames. A frame's ring data is what was taken between these two; the upload queue moves on once a frame.
+    // -> false where nothing should be drawn: the canvas has no size.
+    beginFrame() {
+      if (disposed) throw new RhiError('disposed', 'the rhi was disposed');
+      if (inFrame) guard(() => { throw new RhiError('frame', 'beginFrame inside a frame'); });
+      if (surface && !(canvas.width && canvas.height)) return false;
+      inFrame = true;
+      frame++;
+      for (let i = 0; i < rings.length; i++) rings[i].frame(frame);
+      device.beginFrame();
+      uploads.pump();
+      return true;
+    },
+    endFrame() {
+      if (!inFrame) guard(() => { throw new RhiError('frame', 'endFrame without beginFrame'); });
+      inFrame = false;
+    },
+
+    // Vertex or index data made every frame: as rhi.uniforms, over buffers of the caller's own, until destroy().
+    stream(usage, { indexFormat, label = 'stream' } = {}) {
+      return guard(() => {
+        if (usage !== BufferUsage.VERTEX && usage !== BufferUsage.INDEX) throw new RhiError('usage', 'a stream holds vertices or indices', label);
+        if ((usage === BufferUsage.INDEX) !== (indexFormat === 'uint16' || indexFormat === 'uint32')) {
+          throw new RhiError('index-format', 'a stream of indices, and no other, states uint16 or uint32', label);
+        }
+        const ring = createRing({ ...ringDeps, createBuffer: (desc) => rhi.createBuffer(desc),
+          destroyed: (gone) => rings.splice(rings.indexOf(gone), 1) }, { label, usage, indexFormat, align: 4 });
+        rings.push(ring);
+        return ring;
+      });
+    },
+
+    // Writes spread over frames. Both return { promise, cancel() }; what is given must not change until the promise resolves.
+    uploads: {
+      get budget() { return uploads.budget; },
+      set budget(bytes) { guard(() => { uploads.budget = bytes; }); },
+      get pending() { return uploads.pending; },
+      buffer(target, offset, data, { priority = 0 } = {}) {
+        return guard(() => {
+          const bytes = bytesOf(data);
+          check.writeBuffer(target, offset, bytes, validate);
+          return uploads.addBuffer(target.record, offset, bytes, priority);
+        });
+      },
+      texture(dst, data, layout, size, { priority = 0 } = {}) {
+        return guard(() => {
+          const bytes = bytesOf(data);
+          const region = check.writeTexture(dst, bytes, layout, size);
+          return uploads.addTexture(dst.texture.record, region, bytes, priority);
         });
       },
     },
@@ -334,5 +396,14 @@ export async function createRhi({ canvas, gpu, backend = 'auto', validate = fals
     finally { internal = before; }
   }
   mipmaps = createMipmaps(rhi, own);
+  uploads = createUploads({ writeBuffer: device.writeBuffer, writeTexture: device.writeTexture,
+    failed: (error, label) => diag.error(error.code ?? 'threw', error.message, label) });
+  const ringDeps = { stats, write: device.writeBuffer, check: validate ? (b, offset, bytes) => check.writeBuffer(b, offset, bytes, true) : null,
+    createGroup: (desc) => own(() => rhi.createBindGroup(desc)), destroy: (object) => rhi.destroy(object),
+    isLive: (layout) => isLive(layout, 'bind-group-layout') };
+  // The uniform ring is the rhi's own: its pages are counted apart from what callers must free.
+  uniforms = createRing({ ...ringDeps, createBuffer: (desc) => own(() => rhi.createBuffer(desc)) }, UNIFORM_RING);
+  rings.push(uniforms);
+  rhi.uniforms = uniforms;
   return rhi;
 }

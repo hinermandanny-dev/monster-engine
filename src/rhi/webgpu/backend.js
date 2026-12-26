@@ -67,7 +67,10 @@ export async function openWebGPU({ gpu, diag, validate }) {
   const { vendor = '', architecture = '', device: model = '', description = '' } = adapter.info ?? {};
 
   let context = null;
-  const encoding = createEncoding(device, scoped, () => context);
+  const encoding = createEncoding(device, scoped, () => context, validate);
+  // What writeTexture is told, kept and refilled.
+  const to = { texture: null, mipLevel: 0, origin: [0, 0, 0], aspect: 'all' };
+  const layout = { offset: 0, bytesPerRow: 0, rowsPerImage: 0 }, size = [0, 0, 0];
 
   return {
     ...encoding,
@@ -104,12 +107,29 @@ export async function openWebGPU({ gpu, diag, validate }) {
         fragment: fragment && { module: native(fragment.module), entryPoint: 'fs', targets: fragment.targets },
       });
     },
-    writeBuffer: (record, offset, bytes) => scoped(record.label, () => device.queue.writeBuffer(record.native, offset, bytes)),
-    writeTexture(record, r, bytes) {
-      scoped(record.label, () => device.queue.writeTexture(
-        { texture: record.native, mipLevel: r.mipLevel, origin: [r.x, r.y, r.z], aspect: r.aspect }, bytes,
-        { offset: r.offset, bytesPerRow: r.bytesPerRow, rowsPerImage: r.rowsPerImage }, [r.width, r.height, r.depth]));
+    // Without validation no scope is pushed and no closure made: uploads and the rings write every frame.
+    writeBuffer(record, offset, bytes, from, length) {
+      if (!validate) return device.queue.writeBuffer(record.native, offset, bytes, from, length);
+      scoped(record.label, () => device.queue.writeBuffer(record.native, offset, bytes, from, length));
     },
+    writeTexture(record, r, bytes) {
+      to.texture = record.native;
+      to.mipLevel = r.mipLevel;
+      to.origin[0] = r.x;
+      to.origin[1] = r.y;
+      to.origin[2] = r.z;
+      to.aspect = r.aspect;
+      layout.offset = r.offset;
+      layout.bytesPerRow = r.bytesPerRow;
+      layout.rowsPerImage = r.rowsPerImage;
+      size[0] = r.width;
+      size[1] = r.height;
+      size[2] = r.depth;
+      if (!validate) return device.queue.writeTexture(to, bytes, layout, size);
+      scoped(record.label, () => device.queue.writeTexture(to, bytes, layout, size));
+    },
+    // A new frame's canvas texture is empty by itself.
+    beginFrame() {},
     async checked() { while (scopes.size) await Promise.all(scopes); },
     dispose: () => device.destroy(),
   };

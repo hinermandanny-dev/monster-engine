@@ -25,9 +25,13 @@ import stencil from './scenes/stencil.js';
 import bias from './scenes/bias.js';
 import coverage from './scenes/coverage.js';
 import mips from './scenes/mips.js';
+import vertex from './scenes/vertex.js';
+import instances from './scenes/instances.js';
+import ring from './scenes/ring.js';
+import uploads from './scenes/uploads.js';
 
 export const SCENES = [clear, orientation, winding, position, depth, offsets, groups, state, msaa, formats, samplers, shapes, updates, compressed, copies,
-  targets, blending, srgb, stencil, bias, coverage, mips];
+  targets, blending, srgb, stencil, bias, coverage, mips, vertex, instances, ring, uploads];
 
 const half = (h) => {
   const sign = h & 0x8000 ? -1 : 1, exponent = (h >> 10) & 31, rest = h & 1023;

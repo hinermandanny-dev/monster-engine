@@ -4,8 +4,8 @@ import { LIMITS } from '../types.js';
 import { formatInfo, mipSize } from '../formats.js';
 import { OP, CLEAR, DISCARD, STENCIL_CLEAR, STENCIL_DISCARD } from './stream.js';
 
-// deps: { gl, state, targets, vertex, copies, fallback (the sampler of a pair without one), check(label) }
-export function createReplay({ gl, state, targets, vertex, copies, fallback, check }) {
+// deps: { gl, state, targets, vertex, copies, fallback (the sampler of a pair without one), check(label), frame: { fresh } }
+export function createReplay({ gl, state, targets, vertex, copies, fallback, check, frame }) {
   // The two sides of the copy being run, kept so that replaying one makes nothing.
   const newSide = () => ({ record: null, mipLevel: 0, x: 0, y: 0, z: 0, offset: 0, bytesPerRow: 0, rowsPerImage: 0, width: 0, height: 0, depth: 0 });
   const from = newSide(), to = newSide();
@@ -31,9 +31,13 @@ export function createReplay({ gl, state, targets, vertex, copies, fallback, che
   const buffers = new Array(LIMITS.vertexBuffers).fill(null), bufferOffsets = new Array(LIMITS.vertexBuffers).fill(0);
   const colors = new Array(LIMITS.colorTargets).fill(null), resolves = new Array(LIMITS.colorTargets).fill(null);
   const colorFlags = new Array(LIMITS.colorTargets).fill(0), slices = new Array(LIMITS.colorTargets).fill(0);
+  const nothing = new Float32Array(4);
   const clearFloats = new Float32Array(4), clearUints = new Uint32Array(4), clearDepth = new Float32Array(1), clearStencil = new Int32Array(1);
+  // What a pass discards, one kept list for each length: a list that is emptied and filled again allocates.
+  const invalids = Array.from({ length: LIMITS.colorTargets + 2 }, (_, n) => new Array(n).fill(0));
+  const invalid = new Array(LIMITS.colorTargets + 1).fill(0);
   // A resolve target is a 2d view: it has no slice.
-  const invalid = [], one = [null], whole = [0];
+  const one = [null], whole = [0];
   let pipeline = null, applied = null, index = null, indexOffset = 0, indexWidth = 2, reference = 0;
   let count = 0, depth = null, depthFlags = 0, depthPoint = 0, label = '', drewSurface = false;
 
@@ -83,7 +87,11 @@ export function createReplay({ gl, state, targets, vertex, copies, fallback, che
     state.blendColor(0, 0, 0, 0);
     fullMasks();
     for (let i = 0; i < count; i++) {
-      if (!(colorFlags[i] & CLEAR)) continue;
+      if (!(colorFlags[i] & CLEAR)) {
+        // Loaded for the first time this frame: empty, as a new canvas texture is on WebGPU.
+        if (frame.fresh && colors[i].surface) gl.clearBufferfv(gl.COLOR, i, nothing);
+        continue;
+      }
       const from = clears + i * 6 + 2;
       if (!colors[i].surface && formatInfo(colors[i].texture.format).sample === 'uint') {
         for (let k = 0; k < 4; k++) clearUints[k] = words[from + k];
@@ -93,6 +101,7 @@ export function createReplay({ gl, state, targets, vertex, copies, fallback, che
         gl.clearBufferfv(gl.COLOR, i, clearFloats);
       }
     }
+    if (drewSurface) frame.fresh = false;
     if (depthFlags & CLEAR) {
       clearDepth[0] = depthValue;
       gl.clearBufferfv(gl.DEPTH, 0, clearDepth);
@@ -125,17 +134,19 @@ export function createReplay({ gl, state, targets, vertex, copies, fallback, che
       gl.readBuffer(gl.COLOR_ATTACHMENT0 + i);
       gl.blitFramebuffer(0, 0, width, height, 0, 0, width, height, gl.COLOR_BUFFER_BIT, gl.NEAREST);
     }
-    invalid.length = 0;
-    for (let i = 0; i < count; i++) if (colorFlags[i] & DISCARD) invalid.push(gl.COLOR_ATTACHMENT0 + i);
+    let n = 0;
+    for (let i = 0; i < count; i++) if (colorFlags[i] & DISCARD) invalid[n++] = gl.COLOR_ATTACHMENT0 + i;
     if (depth) {
       const stencil = formatInfo(depth.texture.format).stencil;
-      if ((depthFlags & DISCARD) && (!stencil || (depthFlags & STENCIL_DISCARD))) invalid.push(depthPoint);
-      else if (depthFlags & DISCARD) invalid.push(gl.DEPTH_ATTACHMENT);
-      else if (depthFlags & STENCIL_DISCARD) invalid.push(gl.STENCIL_ATTACHMENT);
+      if ((depthFlags & DISCARD) && (!stencil || (depthFlags & STENCIL_DISCARD))) invalid[n++] = depthPoint;
+      else if (depthFlags & DISCARD) invalid[n++] = gl.DEPTH_ATTACHMENT;
+      else if (depthFlags & STENCIL_DISCARD) invalid[n++] = gl.STENCIL_ATTACHMENT;
     }
-    if (invalid.length) {
+    if (n) {
       targets.get(colors, count, depth, depthPoint, slices);
-      gl.invalidateFramebuffer(gl.DRAW_FRAMEBUFFER, invalid);
+      const list = invalids[n];
+      for (let i = 0; i < n; i++) list[i] = invalid[i];
+      gl.invalidateFramebuffer(gl.DRAW_FRAMEBUFFER, list);
     }
     colors.fill(null);
     resolves.fill(null);

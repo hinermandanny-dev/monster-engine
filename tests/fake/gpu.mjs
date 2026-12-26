@@ -119,8 +119,9 @@ export function fakeGpu({ features = ALL_FEATURES, limits = {}, adapter = true, 
     createRenderPipelineAsync(desc) { return compile('createRenderPipelineAsync', desc); },
     createComputePipelineAsync(desc) { return compile('createComputePipelineAsync', desc); },
     queue: {
-      writeBuffer(buffer, offset, data) { call('writeBuffer', buffer, offset, data.slice()); alive(buffer); },
-      writeTexture(dst, data, layout, size) { call('writeTexture', dst, data, layout, size); alive(dst.texture); },
+      writeBuffer(buffer, offset, data, from = 0, length = data.length - from) { call('writeBuffer', buffer, offset, data.slice(from, from + length)); alive(buffer); },
+      // The descriptors are the caller's to refill, so copies of what they said are kept.
+      writeTexture(dst, data, layout, size) { call('writeTexture', { ...dst, origin: [...dst.origin] }, data, { ...layout }, [...size]); alive(dst.texture); },
       submit(list) { call('submit', list.map((c) => c.label)); for (const commands of list) commands.used.forEach(alive); },
     },
     destroy: () => calls.push(['destroyDevice']),

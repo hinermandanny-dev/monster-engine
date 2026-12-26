@@ -8,7 +8,8 @@ import { SCENES, picture, probe } from '../src/app/conformance/run.js';
 import orientation from '../src/app/conformance/scenes/orientation.js';
 import { COLOR, DEPTH } from '../src/app/conformance/scenes/formats.js';
 import { COMPRESSED } from '../src/app/conformance/scenes/compressed.js';
-import { formatNames } from '../src/rhi/formats.js';
+import { FORMATS } from '../src/app/conformance/scenes/vertex.js';
+import { formatNames, VERTEX_FORMATS } from '../src/rhi/formats.js';
 import { encodePng, decodePng } from '../tools/png.mjs';
 import { browser, variant } from './pages.mjs';
 
@@ -19,11 +20,14 @@ const PAGE = `<!doctype html><meta charset="utf-8"><body style="margin:0"><scrip
 // Three drivers, and the twin once more without EXT_clip_control, as some drivers are.
 const CONFIGURATIONS = [
   { name: 'chrome-webgpu', kind: 'chrome', backend: 'webgpu', force: {},
-    scenes: 'every scene gives its probed pictures in chrome on webgpu', screen: 'the orientation scene stays on the screen in chrome on webgpu' },
+    scenes: 'every scene gives its probed pictures in chrome on webgpu', screen: 'the orientation scene stays on the screen in chrome on webgpu',
+    fresh: 'the surface starts a frame empty in chrome on webgpu' },
   { name: 'chrome-webgl2', kind: 'chrome', backend: 'webgl2', force: {},
-    scenes: 'every scene gives its probed pictures in chrome on webgl2', screen: 'the orientation scene stays on the screen in chrome on webgl2' },
+    scenes: 'every scene gives its probed pictures in chrome on webgl2', screen: 'the orientation scene stays on the screen in chrome on webgl2',
+    fresh: 'the surface starts a frame empty in chrome on webgl2' },
   { name: 'firefox-webgl2', kind: 'firefox', backend: 'webgl2', force: {},
-    scenes: 'every scene gives its probed pictures in firefox on webgl2', screen: 'the orientation scene stays on the screen in firefox on webgl2' },
+    scenes: 'every scene gives its probed pictures in firefox on webgl2', screen: 'the orientation scene stays on the screen in firefox on webgl2',
+    fresh: 'the surface starts a frame empty in firefox on webgl2' },
   { name: 'chrome-webgl2-no-clip-control', kind: 'chrome', backend: 'webgl2', force: { noClipControl: true },
     scenes: 'every scene gives its probed pictures in chrome on webgl2 without clip control' },
 ];
@@ -70,6 +74,11 @@ test('the format scenes name every format of the table', () => {
   assert.deepEqual([...COLOR, ...DEPTH, ...COMPRESSED].sort(), formatNames().sort());
 });
 
+test('the vertex scene draws every vertex format of the table', () => {
+  assert.deepEqual(FORMATS, Object.keys(VERTEX_FORMATS));
+  assert.ok(FORMATS.length >= 31, `only ${FORMATS.length}`);
+});
+
 // The pictures of each configuration that has run, for the comparison. A scene is asked for once per configuration.
 const taken = new Map();
 function pictures(t, { name, kind, backend, force }) {
@@ -92,7 +101,7 @@ for (const configuration of CONFIGURATIONS) {
   test(configuration.scenes, async (t) => {
     const { scenes, errors } = await pictures(t, configuration);
     assert.deepEqual([...scenes.keys()], SCENES.map((s) => s.name));
-    assert.ok(scenes.size >= 22, `only ${scenes.size} scenes`);
+    assert.ok(scenes.size >= 26, `only ${scenes.size} scenes`);
     const wrong = [];
     for (const [name, got] of scenes) if (got.wrong.length || got.errors.length || got.skipped || got.left) wrong.push({ name, ...got, pictures: undefined });
     assert.deepEqual(wrong, []);
@@ -146,6 +155,13 @@ test('every configuration draws the same pictures as chrome on webgpu', async (t
   assert.deepEqual(wrong, []);
   assert.ok(compared >= 90, `only ${compared} pictures compared`);
 });
+
+for (const { kind, backend, fresh } of CONFIGURATIONS.filter((c) => c.fresh)) {
+  test(fresh, async (t) => {
+    const page = await opened(t, kind, backend);
+    assert.deepEqual(await page.eval('CF.fresh()'), { drawn: [255, 255, 255, 255], loaded: [0, 0, 0, 0], errors: [] });
+  });
+}
 
 // A canvas can be drawn to well and show nothing: the screen itself is read, after few frames and after many.
 for (const { kind, backend, screen } of CONFIGURATIONS.filter((c) => c.screen)) {

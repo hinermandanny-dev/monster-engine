@@ -75,7 +75,9 @@ export async function openWebGL2({ canvas, diag, validate, force, timers, stats 
   }
 
   const copies = createCopies(gl, glc, state, targets, textures);
-  const replay = createReplay({ gl, state, targets, vertex, copies, fallback, check });
+  // fresh: no pass has touched the surface since beginFrame.
+  const frame = { fresh: false };
+  const replay = createReplay({ gl, state, targets, vertex, copies, fallback, check, frame });
 
   // An index buffer lives on the one target WebGL2 lets it, which is part of the bound vertex array.
   function bindBuffer(usage, buffer) {
@@ -157,9 +159,9 @@ export async function openWebGL2({ canvas, diag, validate, force, timers, stats 
       }
       return glPipeline(gl, desc, program, layout.native, vertex.layout(desc.vertex.buffers));
     },
-    writeBuffer(record, offset, bytes) {
+    writeBuffer(record, offset, bytes, from, length) {
       if (!record.native) return;
-      gl.bufferSubData(bindBuffer(record.desc.usage, record.native), offset, bytes);
+      gl.bufferSubData(bindBuffer(record.desc.usage, record.native), offset, bytes, from, length);
       check(record.label);
     },
     writeTexture(record, region, bytes) {
@@ -173,6 +175,8 @@ export async function openWebGL2({ canvas, diag, validate, force, timers, stats 
       return { format: 'rgba8unorm', usage: TextureUsage.RENDER_ATTACHMENT | (readable ? TextureUsage.COPY_SRC : 0) };
     },
     surfaceTexture: () => present.surface(),
+    // The surface keeps its picture here; WebGPU's starts each frame empty, so the first pass to load it finds it so.
+    beginFrame() { frame.fresh = true; },
     createEncoder: () => createRecorder(stats),
     submit(encoders, count) {
       let shown = false;

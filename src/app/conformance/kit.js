@@ -47,9 +47,9 @@ export function createKit(rhi, format = 'rgba8unorm') {
       const texture = keep(rhi.createTexture({ label, size: [width, height], format, usage: T.RENDER_ATTACHMENT | T.COPY_SRC, ...more }));
       return { texture, view: texture.createView() };
     },
-    shader(label, { wgsl, vertex, fragment, blocks = {}, textures = {}, usesVertexIndex = false }) {
+    shader(label, { wgsl, vertex, fragment, blocks = {}, textures = {}, firstInstance = null, usesVertexIndex = false }) {
       return keep(rhi.createShaderModule({ label, wgsl, glsl: { vertex: GLSL + vertex, fragment: GLSL + fragment },
-        gl: { blocks, textures }, usesVertexIndex }));
+        gl: { blocks, textures, firstInstance }, usesVertexIndex }));
     },
     layout: (label, entries) => keep(rhi.createBindGroupLayout({ label, entries })),
     group: (label, layout, resources) => keep(rhi.createBindGroup({ label, layout, entries: resources.map((resource, binding) => ({ binding, resource })) })),
