@@ -93,3 +93,83 @@ requires no shared layout. Pass 26 should settle what differs, with the owner if
 [M] https://www.dexerto.com/pokemon/pokemon-sword-shield-graphics-452329/
 [N] https://www.thegamer.com/pokemon-sword-shield-screenshots-bad-good-graphics/
 [O] https://www.thegamer.com/pokemon-gen-9-battles-too-long/
+
+## Memory, pooling and reuse (26 Dec 2026)
+**Limits of this study.** **S**: read in the specification or page named. **M**: measured here with a throwaway page opened from
+`file://` (Chrome 159 headless, Firefox 162, the test harness's flags, Linux, no GPU). **R**: a developer's report on their own
+hardware, fetched and condensed by a small model; not repeated by us. **Ours**: our reading, unmeasured. No source gives a pause length
+we could rely on for our frame, and nothing here says anything about speed on the owner's machines. No V8 or Firefox source was
+found that compares pooled with fresh `ArrayBuffer`s.
+
+### Garbage collection and pools
+| Kind | Finding | Owner pass | Source |
+|---|---|---|---|
+| S | V8 copies young-generation survivors in a main-thread pause (parallel); the cost follows what survives. Major marking is mostly concurrent, but the collection still ends with a pause; idle time is used when there is some | 04, 05 | [a], [b] |
+| S | SpiderMonkey has a nursery and does most major work in slices; root marking, compaction and the first part of sweeping are not sliced | 05 | [c] |
+| S | A pool trades pauses for start-up time, memory that does not shrink, and objects that must be reset | 04, 16 | [d] |
+| S | `subarray` and every view constructor make a new object. `writeBuffer(…, dataOffset, size)`, `bufferSubData(…, srcOffset, length)` and `getBufferSubData(…, dstOffset, length)` take a range without one | 02 | [e], [f], [g] |
+| Ours | Pool only what is made per frame or per tick, or is large. Short-lived load-time objects are cheap; a pool of them only lengthens major collections | all | |
+| Ours | Three lifetimes: **frame scratch** (one kept buffer, a bump offset reset each frame, views made once), **fixed-size pools** (chunks, free list of indices, a generation against stale handles), **rings** (power-of-two size, overflow counted or refused, never silently overwritten) | 04, 15, 16 | |
+
+### Workers from `file://`
+| Kind | Finding | Owner pass | Source |
+|---|---|---|---|
+| M | Both browsers: origin `"null"`, not cross-origin isolated, no `SharedArrayBuffer` global (window or worker), and posting shared Wasm memory throws `DataCloneError`. Isolation needs response headers, which a file has none of | 01 (as designed) | [h] |
+| M | A Blob URL worker starts in both, and a transferred buffer goes there and back intact. Chrome refuses `new Worker('w.js')` and `fetch` from a file page; this Firefox allowed both, so neither is something to build on | 01, 10 | |
+| S, M | Transfer detaches the sender's buffer and every view of it (length 0). The reply is a new `ArrayBuffer` object, so a pool keeps the **memory** but makes new views each trip | 10, 15 | [i] |
+| S | A typed array posted without transfer copies its **whole** underlying buffer, also for a small `subarray`. A view in the transfer list throws: list `view.buffer` | 10, 15 | [j] |
+| S, M | `WebAssembly.Memory` buffers cannot be transferred (`TypeError`). A Wasm transcoder's output is copied into an ordinary buffer first | 10 | [k] |
+| M | `ArrayBuffer.prototype.transfer` and resizable buffers exist in both browsers and in Node 22.24 | 10 | [l] |
+| Ours | Pooled job buffers are lent: the worker transfers each one back, also after a cancel or error. A crashed or hard-cancelled worker (`scheduler.js` terminates it) loses what it held, so the pool counts loans and replaces losses. Size classes, not exact sizes | 10, 15 | |
+| Ours | Base64 blob text is a string, which cannot be transferred: each block sent to a worker is copied. Keep blocks small, send a few at a time, drop the DOM text and the string afterwards | 10 | |
+
+### GPU buffers
+| Kind | Finding | Owner pass | Source |
+|---|---|---|---|
+| S | `writeBuffer` is the safe default. A ring of mapped staging buffers avoids making buffers and waiting on busy ones, at the price of more code and memory; try it only if writes are measured to be a bottleneck. `mappedAtCreation` works once per buffer | 02, 05 | [m] |
+| S | `MAP_WRITE` combines only with `COPY_SRC`, `MAP_READ` only with `COPY_DST`: staging and readback buffers are pools of their own | 02 | [n] |
+| S | A mapped range is detached by `unmap` and cannot be transferred: a worker's result cannot be decoded straight into it on another thread; it comes back as an ordinary buffer and is written | 02, 10 | [n] |
+| S | `writeBuffer`'s `dataOffset` and `size` count **elements** for a typed array, **bytes** otherwise; size and destination offset are multiples of 4 bytes | 02 | [e] |
+| S | In `bufferSubData`, `length` 0 means "all the rest", but WebGPU's `size` 0 means nothing: the WebGL2 twin must skip an empty write. It also needs a view, not a bare `ArrayBuffer`, to take a source offset | 02 (parts 3, 4) | [g] |
+| S | A WebGL sync object is not seen signalled until the task returns; the browser may cap the wait at zero. Flush after `fenceSync`, poll with timeout 0 in later tasks, then `getBufferSubData`, from a `_READ` buffer | 02 (part 4) | [g], [o] |
+| S | Delete GL objects (and `destroy` GPU ones) when done; do not wait for the collector | 02 | [o] |
+| R | Chrome on D3D11, Intel UHD: a partial write into a buffer the GPU still read stalled; orphaning doubled the cost there; two buffers used in turn removed much of it, offsets within one buffer did not help by the author's analysis. No wait on an RTX 4080 | 02 (part 7), 05 | [p] |
+| R | A second project found orphaning made no difference on ANGLE D3D11 | 02 | [q] |
+| Ours | The plan's three page sets, one per frame in turn, are separate buffers and fit both reports. A second `submit` in one frame that appends to a page already drawn from is the case to time on the hardware page | 02 (part 7), 05 | |
+
+### Seeing it
+| Kind | Finding | Owner pass | Source |
+|---|---|---|---|
+| M, S | From `file://`, `measureUserAgentSpecificMemory` is absent (it needs isolation). `performance.memory` and the `longtask` and `long-animation-frame` observers were there in Chrome and not in Firefox | 05 | [r] |
+| Ours | The portable instruments are our own: bytes and counts per pool and GPU record, high-water marks, loans out, and gaps between frame times for hitches. Chrome's DevTools protocol (the harness's `memory()`) is for tests | 02, 05 | |
+
+### What this changes
+ARCHITECTURE: section 2 gains buffer ownership and the three lifetimes, and its zero-allocation line now excepts the objects the
+graphics APIs return; section 12 says blob text and Wasm output are copied; section 14 says what a soak can measure. No pass file
+changes: each pass above already owns "all of it" in its area.
+
+### Tidbits, good for any browser game
+- A typed array sent to a worker takes its whole buffer with it, however small the view. [j]
+- Transfer the buffer and have the worker transfer it back: one block of memory can shuttle all game long. [i]
+- From a double-clicked HTML file, do not count on `SharedArrayBuffer`; do start workers from a Blob URL. [h]
+- `bufferSubData` and `writeBuffer` accept a source offset and length, so an upload needs no `subarray`. In WebGL, length 0 means everything. [e], [g]
+- Make a fence now, ask about it in a later task; it cannot be done sooner. [g]
+
+[a] https://v8.dev/blog/trash-talk
+[b] https://v8.dev/blog/orinoco-parallel-scavenger
+[c] https://source.firefox.dev/docs/js/gc.html
+[d] https://web.dev/articles/speed-static-mem-pools
+[e] https://www.w3.org/TR/webgpu/#dom-gpuqueue-writebuffer (read in the specification's source, gpuweb `spec/index.bs`)
+[f] https://tc39.es/ecma262/multipage/indexed-collections.html#sec-%typedarray%.prototype.subarray
+[g] https://registry.khronos.org/webgl/specs/latest/2.0/ (read in the repository's source)
+[h] https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/SharedArrayBuffer
+[i] https://developer.mozilla.org/en-US/docs/Web/API/Web_Workers_API/Transferable_objects
+[j] https://html.spec.whatwg.org/multipage/structured-data.html#structuredserializeinternal
+[k] https://webassembly.github.io/spec/js-api/#memories
+[l] https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/ArrayBuffer/transfer
+[m] https://toji.dev/webgpu-best-practices/buffer-uploads.html
+[n] https://www.w3.org/TR/webgpu/#buffer-mapping (read in the specification's source)
+[o] https://developer.mozilla.org/en-US/docs/Web/API/WebGL_API/WebGL_best_practices
+[p] https://github.com/d954mas/neotolis-engine/issues/755
+[q] https://github.com/flutter/flutter/pull/191845
+[r] https://developer.mozilla.org/en-US/docs/Web/API/Performance/measureUserAgentSpecificMemory

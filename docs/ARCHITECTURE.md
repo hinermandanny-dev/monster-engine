@@ -40,7 +40,12 @@ refuses the network, the fault script, then the program with the worker's code i
 - Workers from Blob URLs (works from `file://`): asset decode, terrain meshing, scatter. No SharedArrayBuffer;
   transferable buffers only. Priority, cancel, time limits, crash replacement, and inline running when workers are
   refused. So far the only game job is the determinism self-check.
-- Zero per-frame allocation in render and sim hot paths; a test counts it (so far: the simulation and `core`).
+- A transferred buffer belongs to the other side until it is sent back. Pooled job buffers are lent and returned; a pool
+  replaces what a terminated worker held (not built: nothing pools yet).
+- Memory is reused by lifetime (design): per-frame scratch reset each frame, fixed-size pools with generations, rings that
+  count or refuse an overflow. Only per-frame, per-tick or large things are pooled (RESEARCH, memory).
+- Zero per-frame allocation by our code in render and sim hot paths; a test counts it (so far: the simulation and `core`).
+  What the graphics APIs themselves return (WebGPU's encoder, pass, command buffer, canvas view) cannot be avoided.
 - Each frame (from "extract" on is design): sim → extract (snapshot of what is drawn) → cull → build graph → record → submit.
   The renderer reads only the snapshot, never live game state.
 
@@ -159,7 +164,8 @@ assets/src (CC0 downloads, the owner's files) → bake (resize, pack channels, K
 → pack (manifest + binary blobs) → dist/index.html
 ```
 - Blobs are stored as many separate base64 script blocks, decoded in workers, then removed from the DOM, so no single
-  giant string is built.
+  giant string is built. Strings cannot be transferred, so each block is copied to its worker; Wasm transcoder output is
+  copied into an ordinary buffer before it is transferred.
 - Transcoder chooses BC7, ETC2 or ASTC at load.
 - Size budget per category, enforced by the build. Every third-party file has a recorded source and licence;
   the build refuses one that does not.
@@ -181,4 +187,5 @@ assets/src (CC0 downloads, the owner's files) → bake (resize, pack channels, K
 - Every check proves it can fail: `npm run prove`.
 - The critic compares every shot with `ART-BAR.md`.
 - Per-pass timings saved per machine; the hardware page, opened on each of the owner's PCs, shows and saves the results.
-- Soak test: fly a path for minutes and check memory stays flat.
+- Soak test: fly a path for minutes and check memory stays flat. From `file://` a page cannot measure its memory in
+  Firefox, so the page counts its own pools and GPU records; the test harness adds Chrome's heap and buffer bytes.
