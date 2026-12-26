@@ -260,6 +260,12 @@ broken by the API. `input.pushAt(type, a, b, src, at)` reads them from a `Float6
 inlining off; `push` stays as the scalar form for cold code and copies into such an array (a plain array there made the
 reads in `pushAt` box again). Pass 24 queues held sticks with `pushAt`.
 
+As reworked after the critique: the recording starts from a snapshot (keyframe), renewed every 3,600 ticks, and keeps the one
+before, in fixed typed arrays; the page takes no hashes between keyframes; `npm run replay` plays a saved report. Snapshots
+(format 2) describe their own layout and `restore(..., {migrate})` adapts an older one by name (`sim/migrate.js`); a list
+resource grows and is saved up to its count; a static one is not state. A system reaches another entity with
+`ctx.locate(place, eid)`; `world.get/has` throw inside a tick.
+
 ## 10. Jobs
 ```
 jobs.run(kind, payload, {priority = 0, transfer = [], signal}) -> {promise, cancel(), setPriority(n)}
@@ -396,4 +402,7 @@ Not in this pass, on purpose: extract/snapshot for drawing (pass 4), real input 
 ## 18. Known limits
 - Determinism is proven on x86-64 only; ARM is covered by construction (IEEE operations, NaN canonicalised), not measured.
 - Allocation is counted in V8 only; Firefox offers no count. Code still warming up allocates; the claim is steady state.
+- `alloc.test` takes the best of three attempts of 1,000 ticks each: an allocation rarer than about once in 1,000 ticks can
+  pass. A recording's keyframe (once in 3,600 ticks) is one such, by design: it walks the state and allocates a little.
+  `soak.test` is what bounds what is kept.
 - No frame rate is claimed.

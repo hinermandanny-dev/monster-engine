@@ -1,6 +1,7 @@
-// Every per-entity function of core, each in a loop of its own, for alloc.test: heap growth over 20,000 calls. Run in a
-// child Node process, with and without inlining. Inputs and outputs are typed arrays, as plan.md section 4 asks.
-import { vec3 } from '../../src/core/vec.js';
+// Per-entity functions of core in loops of their own, for alloc.test: heap growth over 20,000 calls. Run in a child Node
+// process, with and without inlining. Inputs and outputs are typed arrays, as plan.md section 4 asks. Complete for vec
+// (alloc.test sees to it); of the other modules it is a chosen set of the functions, not all of them.
+import { vec2, vec3, vec4 } from '../../src/core/vec.js';
 import * as mat4 from '../../src/core/mat4.js';
 import * as quat from '../../src/core/quat.js';
 import * as dquat from '../../src/core/dquat.js';
@@ -26,7 +27,7 @@ mat4.perspective(M, 0, Float64Array.of(1, 1.5, 0.1), 0);
 frustum.fromViewProjection(F, 0, M, 0);
 
 export const KERNELS = {
-  vec3: () => { vec3.add(C, 0, A, 0, B, 0); vec3.cross(C, 4, A, 4, B, 4); vec3.normalize(C, 8, C, 0); vec3.lerp(C, 12, A, 0, B, 0, 0.25); },
+  vec3: () => { vec3.add(C, 0, A, 0, B, 0); vec3.cross(C, 4, A, 4, B, 4); vec3.normalize(C, 8, C, 0); vec3.lerp(C, 12, A, 0, B, 0, T, 0); },
   mat4: () => { mat4.compose(M, 16, A, 8, A, 0, BOX, 3); mat4.mul(M, 32, M, 0, M, 16); mat4.invertAffine(M, 32, M, 16); mat4.transformPoint(C, 0, M, 16, A, 0); },
   perspective: () => { mat4.perspective(M, 0, T, 0); },
   quat: () => { quat.mul(C, 0, A, 0, B, 0); quat.rotate(C, 4, A, 0, B, 4); quat.integrate(C, 8, A, 0, B, 8, T, 1); },
@@ -42,6 +43,23 @@ export const KERNELS = {
   springs: () => { springs.springCoefficients(K, 0, T, 0, T, 1); springs.springStep(C, 16, C, 24, A, 0, 3, K, 0); springs.quatSpringStep(B, 0, C, 32, A, 4, K, 0); },
   clock: () => { clock.advance(T, 1); clock.alphaInto(C, 0); },
 };
+
+// Every vec function that writes into an array. set (numbers in) and dot, length, distance, vec2.cross (a number out)
+// are the scalar forms, for cold code.
+export const SCALAR = ['set', 'dot', 'length', 'distance'];
+const SHAPES = {
+  copy: (f) => () => f(C, 0, A, 0), normalize: (f) => () => f(C, 0, A, 0),
+  add: (f) => () => f(C, 0, A, 0, B, 0), sub: (f) => () => f(C, 0, A, 0, B, 0), mul: (f) => () => f(C, 0, A, 0, B, 0),
+  cross: (f) => () => f(C, 0, A, 0, B, 0), scale: (f) => () => f(C, 0, A, 0, T, 0),
+  madd: (f) => () => f(C, 0, A, 0, B, 0, T, 0), lerp: (f) => () => f(C, 0, A, 0, B, 0, T, 0),
+};
+for (const [size, vec] of Object.entries({ vec2, vec3, vec4 })) {
+  for (const [name, fn] of Object.entries(vec)) {
+    if (SCALAR.includes(name) || (size === 'vec2' && name === 'cross')) continue;
+    if (!SHAPES[name]) throw new Error(`${size}.${name}: the probe does not know how to call it`);
+    KERNELS[`${size}.${name}`] = SHAPES[name](fn);
+  }
+}
 
 const CALLS = 20_000;
 const run = (body) => { for (let i = 0; i < CALLS; i++) body(); };

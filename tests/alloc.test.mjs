@@ -7,6 +7,8 @@ import * as esbuild from 'esbuild';
 import { launch } from '../tools/browser/launch.mjs';
 import { variant } from './pages.mjs';
 import { isClean, SLICES } from './golden/alloc-probe.js';
+import { SCALAR } from './golden/kernel-probe.js';
+import { vec2, vec3, vec4 } from '../src/core/vec.js';
 
 // The young generation is made large and never collected while counting. Compiling in the background would put the
 // compiler's own objects into whichever slice is running when it finishes.
@@ -42,6 +44,9 @@ test('the per-entity functions of core allocate nothing, also with inlining off'
   for (const flags of [[], [NO_INLINING]]) {
     const grown = child(flags, 'kernels');
     assert.ok(Object.keys(grown).length >= 15);
+    for (const [size, vec] of Object.entries({ vec2, vec3, vec4 })) {
+      for (const name of Object.keys(vec)) assert.ok(`${size}.${name}` in grown || SCALAR.includes(name) || `${size}.${name}` === 'vec2.cross', `${size}.${name} is not measured`);
+    }
     // 20,000 calls: one boxed number per call would be at least 240,000 bytes.
     const bad = Object.entries(grown).filter(([, bytes]) => bytes > 2000);
     assert.deepEqual(bad, [], `${flags.join(' ') || 'with inlining'}: ${JSON.stringify(grown)}`);

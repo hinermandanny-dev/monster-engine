@@ -69,7 +69,7 @@ test('unknown folders, stray file types and unreadable files are named', (t) => 
 });
 
 test('Math beyond the exact functions is named, however it is spelled', (t) => {
-  const lines = ['Math.sin(1);', 'Math.random();', "Math['floor'](1);", 'const m = Math;', 'const { cos } = Math;', 'const o = { Math };', 'Math[abs](1);'];
+  const lines = ['Math.sin(1);', 'Math.random();', "Math['floor'](1);", 'const m = Math;', 'const { cos } = Math;', 'const o = { Math };', '((abs) => Math[abs](1));'];
   for (const layer of ['core', 'sim']) {
     assert.deepEqual(found(t, { [`src/${layer}/a.js`]: lines.join('\n') }), lines.map((_, i) => `math src/${layer}/a.js:${i + 1}`));
   }
@@ -81,7 +81,7 @@ test('the power operator is named', (t) => {
 
 test('clocks, browser globals and locale calls are named in core and pure layers', (t) => {
   const globals = ['Date.now();', 'performance.now();', 'window.x;', 'document.title;', 'navigator.gpu;', 'localStorage.x;', 'fetch("a");',
-    'setTimeout(f);', 'setInterval(f);', 'requestAnimationFrame(f);', 'Intl.Collator;', 'crypto.randomUUID();', 'globalThis.Math.sin(1);',
+    'setTimeout(1);', 'setInterval(1);', 'requestAnimationFrame(1);', 'Intl.Collator;', 'crypto.randomUUID();', 'globalThis.Math.sin(1);',
     'self.Math;', 'eval("1");', 'Function("return Math")();'];
   const locale = ['(1).toLocaleString();', "'a'.localeCompare('b');", "[]['toLocaleString']();"];
   assert.deepEqual(found(t, { 'src/game/a.js': globals.join('\n') }), globals.map((_, i) => `platform-global src/game/a.js:${i + 1}`).sort());

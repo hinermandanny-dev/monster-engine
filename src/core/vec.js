@@ -4,6 +4,7 @@
 // Written out size by size: a loop over a length would cost every caller.
 
 export const vec2 = {
+  // Takes numbers as they are, which may box them: for setup and other cold code.
   set(out, o, x, y) {
     out[o] = x;
     out[o + 1] = y;
@@ -24,19 +25,22 @@ export const vec2 = {
     out[o] = a[ao] * b[bo];
     out[o + 1] = a[ao + 1] * b[bo + 1];
   },
-  scale(out, o, a, ao, s) {
+  scale(out, o, a, ao, t, to) {
+    const s = t[to];
     out[o] = a[ao] * s;
     out[o + 1] = a[ao + 1] * s;
   },
   // out = a + b * s
-  madd(out, o, a, ao, b, bo, s) {
+  madd(out, o, a, ao, b, bo, t, to) {
+    const s = t[to];
     out[o] = a[ao] + b[bo] * s;
     out[o + 1] = a[ao + 1] + b[bo + 1] * s;
   },
-  lerp(out, o, a, ao, b, bo, t) {
+  lerp(out, o, a, ao, b, bo, t, to) {
+    const u = t[to];
     const a0 = a[ao], a1 = a[ao + 1];
-    out[o] = a0 + (b[bo] - a0) * t;
-    out[o + 1] = a1 + (b[bo + 1] - a1) * t;
+    out[o] = a0 + (b[bo] - a0) * u;
+    out[o + 1] = a1 + (b[bo + 1] - a1) * u;
   },
   dot(a, ao, b, bo) {
     return a[ao] * b[bo] + a[ao + 1] * b[bo + 1];
@@ -64,6 +68,7 @@ export const vec2 = {
 };
 
 export const vec3 = {
+  // Takes numbers as they are, which may box them: for setup and other cold code.
   set(out, o, x, y, z) {
     out[o] = x;
     out[o + 1] = y;
@@ -89,22 +94,25 @@ export const vec3 = {
     out[o + 1] = a[ao + 1] * b[bo + 1];
     out[o + 2] = a[ao + 2] * b[bo + 2];
   },
-  scale(out, o, a, ao, s) {
+  scale(out, o, a, ao, t, to) {
+    const s = t[to];
     out[o] = a[ao] * s;
     out[o + 1] = a[ao + 1] * s;
     out[o + 2] = a[ao + 2] * s;
   },
   // out = a + b * s
-  madd(out, o, a, ao, b, bo, s) {
+  madd(out, o, a, ao, b, bo, t, to) {
+    const s = t[to];
     out[o] = a[ao] + b[bo] * s;
     out[o + 1] = a[ao + 1] + b[bo + 1] * s;
     out[o + 2] = a[ao + 2] + b[bo + 2] * s;
   },
-  lerp(out, o, a, ao, b, bo, t) {
+  lerp(out, o, a, ao, b, bo, t, to) {
+    const u = t[to];
     const a0 = a[ao], a1 = a[ao + 1], a2 = a[ao + 2];
-    out[o] = a0 + (b[bo] - a0) * t;
-    out[o + 1] = a1 + (b[bo + 1] - a1) * t;
-    out[o + 2] = a2 + (b[bo + 2] - a2) * t;
+    out[o] = a0 + (b[bo] - a0) * u;
+    out[o + 1] = a1 + (b[bo + 1] - a1) * u;
+    out[o + 2] = a2 + (b[bo + 2] - a2) * u;
   },
   dot(a, ao, b, bo) {
     return a[ao] * b[bo] + a[ao + 1] * b[bo + 1] + a[ao + 2] * b[bo + 2];
@@ -136,6 +144,7 @@ export const vec3 = {
 };
 
 export const vec4 = {
+  // Takes numbers as they are, which may box them: for setup and other cold code.
   set(out, o, x, y, z, w) {
     out[o] = x;
     out[o + 1] = y;
@@ -166,25 +175,28 @@ export const vec4 = {
     out[o + 2] = a[ao + 2] * b[bo + 2];
     out[o + 3] = a[ao + 3] * b[bo + 3];
   },
-  scale(out, o, a, ao, s) {
+  scale(out, o, a, ao, t, to) {
+    const s = t[to];
     out[o] = a[ao] * s;
     out[o + 1] = a[ao + 1] * s;
     out[o + 2] = a[ao + 2] * s;
     out[o + 3] = a[ao + 3] * s;
   },
   // out = a + b * s
-  madd(out, o, a, ao, b, bo, s) {
+  madd(out, o, a, ao, b, bo, t, to) {
+    const s = t[to];
     out[o] = a[ao] + b[bo] * s;
     out[o + 1] = a[ao + 1] + b[bo + 1] * s;
     out[o + 2] = a[ao + 2] + b[bo + 2] * s;
     out[o + 3] = a[ao + 3] + b[bo + 3] * s;
   },
-  lerp(out, o, a, ao, b, bo, t) {
+  lerp(out, o, a, ao, b, bo, t, to) {
+    const u = t[to];
     const a0 = a[ao], a1 = a[ao + 1], a2 = a[ao + 2], a3 = a[ao + 3];
-    out[o] = a0 + (b[bo] - a0) * t;
-    out[o + 1] = a1 + (b[bo + 1] - a1) * t;
-    out[o + 2] = a2 + (b[bo + 2] - a2) * t;
-    out[o + 3] = a3 + (b[bo + 3] - a3) * t;
+    out[o] = a0 + (b[bo] - a0) * u;
+    out[o + 1] = a1 + (b[bo + 1] - a1) * u;
+    out[o + 2] = a2 + (b[bo + 2] - a2) * u;
+    out[o + 3] = a3 + (b[bo + 3] - a3) * u;
   },
   dot(a, ao, b, bo) {
     return a[ao] * b[bo] + a[ao + 1] * b[bo + 1] + a[ao + 2] * b[bo + 2] + a[ao + 3] * b[bo + 3];

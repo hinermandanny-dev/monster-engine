@@ -14,9 +14,9 @@ test('component operations match array arithmetic at any offset, also in place',
       add: [(o, i, p, q) => v.add(o, i, p, q, b, 1), x.map((q, k) => q + y[k])],
       sub: [(o, i, p, q) => v.sub(o, i, p, q, b, 1), x.map((q, k) => q - y[k])],
       mul: [(o, i, p, q) => v.mul(o, i, p, q, b, 1), x.map((q, k) => q * y[k])],
-      scale: [(o, i, p, q) => v.scale(o, i, p, q, s), x.map((q) => q * s)],
-      madd: [(o, i, p, q) => v.madd(o, i, p, q, b, 1, s), x.map((q, k) => q + y[k] * s)],
-      lerp: [(o, i, p, q) => v.lerp(o, i, p, q, b, 1, t), x.map((q, k) => q * (1 - t) + y[k] * t)],
+      scale: [(o, i, p, q) => v.scale(o, i, p, q, Float64Array.of(s), 0), x.map((q) => q * s)],
+      madd: [(o, i, p, q) => v.madd(o, i, p, q, b, 1, Float64Array.of(s), 0), x.map((q, k) => q + y[k] * s)],
+      lerp: [(o, i, p, q) => v.lerp(o, i, p, q, b, 1, Float64Array.of(t), 0), x.map((q, k) => q * (1 - t) + y[k] * t)],
     };
     for (const [name, [run, want]] of Object.entries(cases)) {
       const out = new Float64Array(n + 2).fill(7);

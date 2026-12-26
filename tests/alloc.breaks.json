@@ -5,5 +5,6 @@
   {"file": "src/sim/input.js", "find": "p.count = n + 1;", "replace": "p.count = n + 1; this.last = { x: src[at] };", "why": "queuing a command makes garbage", "test": "a million entity updates allocate nothing in node"},
   {"file": "src/sim/input.js", "find": "p.count = n + 1;", "replace": "p.count = n + 1; this.last = { x: src[at] };", "why": "queuing a command makes garbage", "test": "a million entity updates allocate nothing in chrome"},
   {"file": "src/sim/replay.js", "find": "s.count = n + 1;", "replace": "s.count = n + 1;\n      (this.kept ??= [])[n & 63] = [state[0]];", "why": "the recorder makes an array for every input record", "test": "a million entity updates allocate nothing in node"},
-  {"file": "src/sim/ecs/context.js", "find": "at.row = row & 511;", "replace": "at.row = row & 511;\n    at.kept = { row };", "why": "finding an entity by handle allocates", "test": "a million entity updates allocate nothing in node"}
+  {"file": "src/sim/ecs/context.js", "find": "at.row = row & 511;", "replace": "at.row = row & 511;\n    at.kept = { row };", "why": "finding an entity by handle allocates", "test": "a million entity updates allocate nothing in node"},
+  {"file": "src/core/vec.js", "find": "  cross(a, ao, b, bo) {", "replace": "  extra(out, o) { out[o] = 0; },\n  cross(a, ao, b, bo) {", "why": "a new vec function goes unmeasured", "test": "the per-entity functions of core allocate nothing, also with inlining off"}
 ]
