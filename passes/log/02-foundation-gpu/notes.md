@@ -178,3 +178,31 @@ rest); the groups `mipmap.js` keeps per texture are records and come back with t
 
 NEXT: part 7 (geometry, ring, uploads: plan sections 7.5 and 8): every vertex format, instancing, `firstInstance`, base vertex,
 `ring.js`, `uploads.js`, `beginFrame` (which may clear the GL surface, part 4's note), the allocation proof on both.
+
+## Part 7: geometry, ring, uploads (done)
+**Times:** `npm test` 462 tests, 2 min 57 s. Full `npm run prove` 633 breaks in 46 files, 18 min.
+**Done**
+- `rhi/ring.js` (`rhi.uniforms`, `rhi.stream(usage)`), `rhi/uploads.js` (`rhi.uploads`), `beginFrame`/`endFrame`, the surface
+  empty at the start of a frame on both backends.
+- Scenes `vertex` (all 31 formats, byte by byte for integers), `instances`, `ring`, `uploads`, same pictures in all four
+  configurations; I looked at them. Each configuration is also checked for the empty surface of a new frame.
+- `tests/rhi-frame.test.mjs` (both fakes), `tests/rhi-alloc.test.mjs`: a warmed frame of 2,000 draws with ring, streams, an
+  upload under way and `registry.update` grows the heap by exactly nothing on both, with and without inlining.
+- Allocations found by that proof and removed (plan, "as built, part 7"): closures in the ring and in the WebGPU write,
+  finish and submit paths; the encoder pool; lists in replay and present; boxed floats in the recorder and state cache; an
+  iterator in `registry.update`.
+
+**Weak**
+- The allocation proof runs over fakes made inert at frame time: what a real browser allocates inside its own calls is not
+  in it. It leaves out a changing blend constant and depth range (16 bytes a number on WebGL2), and copies, mip generation,
+  readback and `verify()`. It depends on warm-up: with much less of it, V8's lower tiers box a few numbers a frame.
+- The upload queue has no aging: a stream of urgent writes can hold a low one back for as long as it lasts.
+- The budget counts the bytes written, not what a driver does with them; 4 MiB is a guess until pass 5 measures.
+- A texture upload is cut to block rows, never narrower: with a budget under one row (16 KiB at 4096 rgba8) a pump writes one.
+- The ring keeps the pages a heavy frame made for ever.
+- `uploads.buffer` and `writeBuffer` count `dataOffset` differently: `uploads.buffer` takes a whole view or buffer only.
+- Nothing restarts uploads or empties the rings after a loss yet.
+
+NEXT: part 8 (pipelines: plan section 10): parallel compile and one-per-poll on WebGL2, warm-up draws, progress, failures,
+block size check. `webgl2/backend.js` `compile` links everything in one microtask today. The dummy textures of the warm-up are
+also the answer to an unbound slot.

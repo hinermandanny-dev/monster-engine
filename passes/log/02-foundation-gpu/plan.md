@@ -444,6 +444,18 @@ A cube cannot be fetched from, so its levels sample along the direction through 
 back: scenes fetch or test it instead, and nothing needs the bytes. **Part 10** must compile the rhi's own pipelines before
 `restore` callbacks run, since a callback that writes level 0 will ask for the other levels.)
 
+(as built, part 7: `uniforms.alloc(size)` answers for the page it took the range from with `.page`, `.buffer` and `.f32`,
+`.u32`, `.u16`, `.u8`, so a range is written at once. A stream is destroyed by its owner and its pages are in the leak report;
+the uniform ring's are not. The ring's groups go with their layout. The surface needs no clear in `beginFrame`: WebGL2 clears
+it at the first pass of a frame that loads it, which is when WebGPU's new canvas texture would be found empty. `endFrame` polls
+nothing on WebGL2; reads are polled by their timer. Uploads lost with a device are part 10's.
+
+Measured, and the allocation proof of section 14 is shaped by it: (1) V8 allocates on every call of a function that holds a
+closure over one of its arguments or locals, also when the closure is never reached; hot functions keep such closures in
+functions of their own. (2) A number read from a typed array and handed to a browser function is put on the heap, so a
+changing blend constant or depth range costs 16 bytes a number on WebGL2; the proven frame changes neither. (3) Comparing
+floats allocates until a function is fully optimised, so the state cache compares their bits.)
+
 Dependencies are in order. The "Finished means" lines are proven by parts 3-9 (matching pictures), 10 (loss) and 2 and 12
 (nothing left). From part 3 on, every scene is written restorable, so part 10 changes no scene.
 
