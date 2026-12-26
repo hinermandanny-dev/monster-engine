@@ -17,12 +17,12 @@ export class Schema {
     this.sealed = false;   // set when a world is built: its chunk layouts cannot take a late component
   }
 
-  // fields: { name: type }. interpolate: drawing gets the last tick's values too. hash: part of the state hash.
-  component(name, fields = {}, { interpolate = false, hash = true } = {}) {
+  // fields: { name: type }. defaults: { name: number }, for a field that a restored snapshot lacks. interpolate: drawing gets the last tick's values too. hash: part of the state hash.
+  component(name, fields = {}, { interpolate = false, hash = true, defaults = {} } = {}) {
     if (this.sealed) throw new Error(`component ${name}: the schema already has a world`);
     if (this.components.some((c) => c.name === name)) throw new Error(`component ${name}: declared twice`);
     if (this.components.length === MAX_COMPONENTS) throw new Error(`component ${name}: more than ${MAX_COMPONENTS} components`);
-    const component = { schema: this, id: this.components.length, name, interpolate, hash, fields: {}, fieldList: [] };
+    const component = { schema: this, id: this.components.length, name, interpolate, hash, defaults, fields: {}, fieldList: [] };
     const made = Object.entries(fields).map(([field, type], i) => {
       const code = TYPES.indexOf(type);
       if (code < 0) throw new Error(`component ${name}.${field}: unknown type ${type}`);

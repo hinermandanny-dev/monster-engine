@@ -2,32 +2,38 @@
 // the restore are that walk, so they cannot disagree about what state is. State is: the tick, the entity table, every row,
 // every random stream that has drawn, and every resource. Nothing else may carry anything from one tick to the next.
 import { walkWorld } from './ecs/walk.js';
-import { hashReset, hashWords, hashDigestInto, HASH_STATE_WORDS, xxh32 } from '../core/hash.js';
+import { conform, writeLayout } from './migrate.js';
+import { hashReset, hashWords, hashDigestInto, HASH_STATE_WORDS } from '../core/hash.js';
 
-export const FORMAT = 1;
+export const FORMAT = 2;
 const MAGIC = 0x4d455354;   // "MEST"
 const SEEDS = [0, 0x3c6ef372];
 
 const F = new Float64Array(1), W = new Uint32Array(F.buffer);
 
-// What a snapshot's layout hangs on: components, their fields, and the resources.
-export function fingerprint(sim) {
-  const text = JSON.stringify([
-    sim.world.schema.components.map((c) => [c.name, c.interpolate, c.hash, c.fieldList.map((f) => [f.name, f.type])]),
-    sortedResources(sim).map((r) => [r.name, r.keys.map((k) => [k, r.data[k].constructor.name, r.data[k].length])]),
-  ]);
-  const bytes = new Uint8Array(2 * text.length);
-  for (let i = 0; i < text.length; i++) { bytes[2 * i] = text.charCodeAt(i) & 255; bytes[2 * i + 1] = text.charCodeAt(i) >>> 8; }
-  return xxh32(bytes);
-}
+// Static resources are content, not state: neither hashed nor in a snapshot.
+const sortedResources = (sim) => sim.resources.filter((r) => !r.fixed).sort((a, b) => (a.name < b.name ? -1 : 1));
 
-const sortedResources = (sim) => [...sim.resources].sort((a, b) => (a.name < b.name ? -1 : 1));
+// The description a snapshot carries of itself: the names, types and lengths of components and resources.
+const layouts = new WeakMap();
+function layoutOf(sim) {
+  let layout = layouts.get(sim);
+  if (!layout) {
+    const io = new Writer();
+    writeLayout(io, sim.world.schema.components, sortedResources(sim));
+    layout = io.words.slice(0, io.at);
+    if (sim.systems) layouts.set(sim, layout);
+  }
+  return layout;
+}
 
 function walk(sim, io) {
   io.section('header');
   io.expect(MAGIC, 'this is not a state snapshot');
   io.expect(FORMAT, 'the snapshot has another format version');
-  io.expect(fingerprint(sim), 'the snapshot is of other components or resources');
+  const layout = layoutOf(sim), other = 'the snapshot is of other components or resources';
+  io.expect(layout.length, other);
+  for (let i = 0; i < layout.length; i++) io.expect(layout[i], other);
   io.expect(sim.random.seed, 'the snapshot has another seed');
   sim.state[0] = io.f64(sim.state[0]);
 
@@ -45,11 +51,33 @@ function walk(sim, io) {
   }
 
   for (const resource of sortedResources(sim)) {
+    // A list is as long as what is in it.
+    let count = 0;
+    if (resource.list) {
+      io.section(`resource ${resource.name}.count`);
+      count = io.u32(resource.data.count[0]);
+      if (io.reading) resource.resize(count);
+    }
     resource.walk((key, array) => {
+      if (resource.list && key === 'count') return;
       io.section(`resource ${resource.name}.${key}`);
-      io.array(array, 0, array.length);
+      io.array(array, 0, resource.list ? count : array.length);
     });
   }
+}
+
+// A snapshot of another layout, rewritten into this simulation's (migrate.js).
+function adapted(sim, words, migrate) {
+  const reader = new Reader(words), writer = new Writer(), layout = layoutOf(sim);
+  reader.expect(MAGIC, 'this is not a state snapshot');
+  reader.expect(FORMAT, 'the snapshot has another format version');
+  reader.u32();   // the layout's length: the reader goes through it name by name
+  writer.u32(MAGIC);
+  writer.u32(FORMAT);
+  writer.u32(layout.length);
+  for (let i = 0; i < layout.length; i++) writer.u32(layout[i]);
+  conform(sim, sortedResources(sim), reader, writer, migrate);
+  return writer.words.slice(0, writer.at);
 }
 
 // Words of little-endian data, in named stretches.
@@ -221,11 +249,15 @@ export function snapshot(sim) {
   return writer.words.slice(0, writer.at);
 }
 
-// Puts a built simulation of the same components, resources and seed into the snapshot's state. What was on its way (queued
+// migrate(doc): needed when the snapshot's components or resources are not the simulation's; it may change the document
+// (rename, delete, compute), and what matches by name is then loaded (migrate.js). An empty one is fine for mere additions.
+// Puts a built simulation of the same seed into the snapshot's state. What was on its way (queued
 // input, undrained events) is dropped. A snapshot that turns out to be bad leaves the simulation refusing to step.
-export function restore(sim, words) {
+export function restore(sim, words, { migrate } = {}) {
   if (!sim.systems) throw new Error('restore: build the simulation first');
   if (sim.world.inTick && !sim.broken) throw new Error('restore: not while a tick runs');
+  // A snapshot that cannot be adapted leaves the simulation as it was.
+  if (migrate) words = adapted(sim, words, migrate);
   const reader = new Reader(words);
   sim.broken = true;
   sim.recorder?.clear();

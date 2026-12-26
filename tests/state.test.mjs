@@ -178,3 +178,72 @@ test('hashing again reuses the buffer, and what an earlier, longer state left in
   restore(fresh, snapshot(sim));
   assert.equal(hashState(fresh), after);
 });
+
+// An older game and a newer one: a field added, one widened, a component renamed and one gone, a resource added.
+function era(newer) {
+  const schema = new Schema();
+  const Pos = schema.component('pos', newer ? { x: 'f64', y: 'f64' } : { x: 'f64' }, { defaults: { y: 7 } });
+  const Health = schema.component(newer ? 'health' : 'hp', { left: newer ? 'i32' : 'i16' });
+  const Old = newer ? null : schema.component('old', { junk: 'u8' });
+  const world = new World(schema), sim = new Sim(world, { seed: 5 });
+  const bag = sim.list('bag', { item: 'u16' });
+  const purse = newer ? sim.resource('purse', { coins: Uint32Array.of(30) }) : null;
+  sim.build();
+  return { sim, world, Pos, Health, Old, bag, purse };
+}
+
+test('a snapshot of an older layout is loaded by name, with defaults and a migration', () => {
+  const old = era(false);
+  const a = old.world.spawn(old.world.prefab([old.Pos, old.Health], [[old.Pos.fields.x, 3], [old.Health.fields.left, 40]]));
+  const b = old.world.spawn(old.world.prefab([old.Pos, old.Health, old.Old], [[old.Health.fields.left, 9]]));
+  for (const item of [4, 5, 6]) { const n = old.bag.push(); old.bag.data.item[n] = item; }
+  const saved = snapshot(old.sim);
+  const next = era(true), before = hashState(next.sim);
+  assert.throws(() => restore(next.sim, saved), /other components or resources/);
+  // Nothing is dropped unless the migration says so.
+  assert.throws(() => restore(next.sim, saved, { migrate: () => {} }), /holds component (hp|old), which this simulation lacks/);
+  assert.equal(hashState(next.sim), before);
+  restore(next.sim, saved, {
+    migrate(doc) {
+      for (const at of doc.archetypes) {
+        at.components = at.components.filter((c) => c !== 'old').map((c) => (c === 'hp' ? 'health' : c));
+        at.columns.health = at.columns.hp;
+      }
+    },
+  });
+  const { world, Pos, Health } = next;
+  assert.deepEqual([a, b].map((e) => [world.get(e, Pos.fields.x), world.get(e, Pos.fields.y), world.get(e, Health.fields.left)]), [[3, 7, 40], [0, 7, 9]]);
+  // The two archetypes differed only in what is gone.
+  assert.equal(world.ordered.filter((x) => x.count > 0).length, 1);
+  assert.equal(next.purse.data.coins[0], 30);
+  assert.deepEqual([...next.bag.data.item.subarray(0, next.bag.data.count[0])], [4, 5, 6]);
+  const again = era(true);
+  restore(again.sim, snapshot(next.sim));
+  assert.equal(hashState(again.sim), hashState(next.sim));
+});
+
+test('a list grows and is saved as far as it is filled, static content not at all', () => {
+  const make = (height) => {
+    const sim = new Sim(new World(new Schema()), { verify: true });
+    const list = sim.list('trail', { at: 'f64' }, { capacity: 1 });
+    const land = sim.resource('land', { height: new Float32Array(1000).fill(height) }, { fixed: true });
+    sim.system({ name: 'walk', phase: 'move', reads: [land], writes: [list], run(ctx) {
+      const n = list.push();
+      ctx.resourceMut(list).at[n] = ctx.tick + ctx.resource(land).height[0];
+    } });
+    return { sim: sim.build(), list, land };
+  };
+  const s = make(2), empty = snapshot(s.sim);
+  for (let i = 0; i < 40; i++) s.sim.step();
+  assert.ok(s.list.grown > 0 && s.list.data.count[0] === 40);
+  const taken = snapshot(s.sim);
+  assert.ok(taken.length < 200, `the static land is in the snapshot: ${taken.length} words`);
+  assert.ok(taken.length - empty.length === 80);
+  const back = make(2);
+  restore(back.sim, taken);
+  assert.equal(hashState(back.sim), hashState(s.sim));
+  assert.equal(back.list.data.at[39], 41);
+  const other = new Sim(new World(new Schema()));
+  const rock = other.resource('rock', { a: new Uint8Array(1) }, { fixed: true });
+  assert.throws(() => other.system({ name: 'dig', phase: 'move', writes: [rock], run() {} }), /rock is static/);
+});

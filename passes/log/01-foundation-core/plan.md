@@ -175,7 +175,7 @@ ratio, angle and quaternion springs, `damp(a, b, halflife, dt)`. `exp` is `dmath
 
 ## 8. Entities, systems, events
 **Schema** (per world, not global): `component(name, {field: type}, {interpolate, hash})`; types `f64 f32 i32 u32 i16 u16 i8 u8
-eid`; no fields = tag. Up to 128 components (signature = 4 words). Variable data belongs in resources; strings are interned ids.
+eid`; no fields = tag. Up to 128 components (signature = 4 words). Variable data belongs in list resources. Components hold no strings: content is referred to by number.
 
 **Entity handle**: `index (18 bits) | generation (12 bits) << 18`, below 2^30, 0 = none, up to 262,143 live. Free slots are a FIFO
 ring. A slot whose generation reaches 4095 is retired (about 10^9 creations in total) and counted: a stale handle can never

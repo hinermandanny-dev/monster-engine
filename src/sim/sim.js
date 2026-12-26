@@ -3,7 +3,7 @@
 import { Commands } from './ecs/commands.js';
 import { Context } from './ecs/context.js';
 import { Verifier } from './ecs/verify.js';
-import { Resource } from './resource.js';
+import { Resource, List } from './resource.js';
 import { Channel } from './events.js';
 import { Input } from './input.js';
 import { orderSystems } from './schedule.js';
@@ -39,11 +39,19 @@ export class Sim {
     if (list.some((x) => x.name === name)) throw new Error(`${kind} ${name}: declared twice`);
   }
 
-  resource(name, arrays) {
+  resource(name, arrays, options) {
     this.named(this.resources, name, 'resource');
-    const resource = new Resource(this.resources.length, name, arrays);
+    const resource = new Resource(this.resources.length, name, arrays, options);
     this.resources.push(resource);
     return resource;
+  }
+
+  // A resource that grows: { field: type }, as a component's.
+  list(name, fields, options) {
+    this.named(this.resources, name, 'resource');
+    const list = new List(this.resources.length, name, fields, options);
+    this.resources.push(list);
+    return list;
   }
 
   channel(name, fields, options) {
@@ -71,6 +79,8 @@ export class Sim {
     const system = { name, phase, after, before, structural, run, reads: sort(reads, 'reads'), writes: sort(writes, 'writes') };
     const both = system.reads.channels.find((c) => system.writes.channels.includes(c));
     if (both) throw new Error(`system ${name}: cannot both emit and read ${both.name}`);
+    const content = system.writes.resources.find((r) => r.fixed);
+    if (content) throw new Error(`system ${name}: ${content.name} is static, no system writes it`);
     this.declared.push(system);
   }
 
