@@ -21,7 +21,7 @@ function run(html, globals = {}) {
   const context = vm.createContext({
     document: { getElementById: (id) => byId[id] ?? null, createElement: element, body: element(), addEventListener() {} },
     requestAnimationFrame: () => 1, cancelAnimationFrame() {},
-    navigator: { userAgent: 'none' }, location: { search: '' }, performance: { now: () => 0 }, setTimeout: () => 0, URLSearchParams, addEventListener() {}, ...globals,
+    navigator: { userAgent: 'none' }, location: { search: '' }, performance: { now: () => 0 }, setTimeout: () => 0, clearTimeout() {}, structuredClone, URLSearchParams, addEventListener() {}, ...globals,
   });
   context.window = context;
   for (const s of scriptsOf(html)) vm.runInContext(s, context);

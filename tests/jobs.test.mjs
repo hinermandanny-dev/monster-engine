@@ -1,0 +1,260 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import * as esbuild from 'esbuild';
+import { BROWSERS, settle } from '../tools/browser/launch.mjs';
+import { builtPage, browser, variant } from './pages.mjs';
+import { createScheduler } from '../src/core/jobs/scheduler.js';
+import { createInline } from '../src/core/jobs/inline.js';
+import { PROTOCOL } from '../src/core/jobs/protocol.js';
+import { JOBS } from '../src/app/jobs.js';
+import { createCheck } from '../src/sim/proving/check.js';
+import { KINDS } from './jobs/kinds.js';
+import { suite } from './jobs/suite.js';
+
+const real = fileURLToPath(new URL('..', import.meta.url));
+const now = () => performance.now();
+const noTimers = { set: () => 0, clear() {} };
+
+// What the suite must see, wherever the jobs run.
+const EXPECTED = {
+  echo: { a: [1, 2], b: 'c', d: 2 }, later: 2, generator: 40,
+  order: ['first', 'high', 'high2', 'raised', 'mid', 'low'],
+  threw: ['threw', 'RangeError: made to fail'], stack: true, threwText: 'just a string', rejected: 'Error: failed later',
+  unknown: 'unknown-kind', badPayload: 'clone', badResult: 'clone', afterErrors: 'still working',
+  movedSum: 10, copiedSum: 11, callerLengths: [0, 2], given: [8, 3, 0],
+  queued: 'cancelled', endless: 'cancelled', stopped: 1, neverRan: [],
+  lateResult: 'cancelled', abortedBefore: 'cancelled', abortedQueued: 'cancelled', abortedRunning: 'cancelled', end: [[], 3, 0, 0],
+};
+
+test('the behaviour suite holds inline in Node', { timeout: 20_000 }, async () => {
+  const jobs = createScheduler({ size: 0, inline: () => createInline({ kinds: KINDS, now }), timers: noTimers });
+  const pumping = setInterval(() => jobs.pump(4), 1);
+  try { assert.deepEqual(await suite(jobs), EXPECTED); } finally { clearInterval(pumping); }
+});
+
+// A page holding the suite, with the game's own content policy.
+async function suitePage(t) {
+  const bundle = async (entry, define) => (await esbuild.build({ absWorkingDir: real, entryPoints: [entry], bundle: true,
+    write: false, format: 'iife', define, logLevel: 'silent' })).outputFiles[0].text;
+  const worker = await bundle('tests/jobs/worker.js');
+  const main = await bundle('tests/jobs/page.js', { __WORKER__: JSON.stringify(worker) });
+  const policy = /<meta http-equiv="Content-Security-Policy"[^>]*>/.exec(readFileSync(`${real}/src/app/page.html`, 'utf8'))[0];
+  return variant(t, `<!doctype html><html><head><meta charset="utf-8">${policy}</head><body><script>\n${main}</script></body></html>`);
+}
+
+for (const kind of BROWSERS) {
+  test(`the behaviour suite holds on a real worker in ${kind}`, async (t) => {
+    const page = await browser(kind);
+    await page.goto(await suitePage(t));
+    const got = await page.eval('runSuite(1)');
+    assert.equal(got.mode, 'workers');
+    assert.deepEqual(got.result, EXPECTED);
+    assert.deepEqual(got.errors, []);
+  });
+
+  test(`the behaviour suite holds inline in ${kind}`, async (t) => {
+    const page = await browser(kind);
+    await page.goto(await suitePage(t));
+    const got = await page.eval('runSuite(0)');
+    assert.equal(got.mode, 'inline');
+    assert.deepEqual(got.result, EXPECTED);
+  });
+
+  test(`a crashed worker is replaced and a stuck one can be ended in ${kind}`, async (t) => {
+    const page = await browser(kind);
+    await page.goto(await suitePage(t));
+    const got = await page.eval('runSuite(1, "thread")');
+    assert.deepEqual(got.result, { crash: ['crashed', true], behind: 'behind the crash', respawns: 1,
+      hard: 'cancelled', next: 'after the spin', after: ['workers', 1, 1] });
+    assert.deepEqual(got.errors, [], 'the crash reached the page');
+  });
+
+  // The game's own page: its check is a job, so its verdict shows that the job ran to the end.
+  const gamePage = async (t, change, query = '') => {
+    const built = await builtPage(t), page = await browser(kind);
+    await page.goto(variant(t, change(built.html)) + query);
+    let said = 'checking';
+    for (let i = 0; i < 100 && said === 'checking'; i++) {
+      await settle(page, 200);
+      said = await page.eval('ME.panel.get("determinism")');
+    }
+    return { page, said, workers: await page.eval('ME.panel.get("workers")'), status: await page.eval('ME.jobs.status()'),
+      fault: await page.eval('ME.fault()') };
+  };
+
+  test(`the game runs its check on workers in ${kind}`, async (t) => {
+    const got = await gamePage(t, (html) => html);
+    assert.equal(got.said, 'match');
+    assert.equal(got.status.mode, 'workers');
+    assert.match(got.workers, /^[1-6] in use$/);
+    assert.deepEqual(got.page.console, []);
+  });
+
+  test(`with workers refused the game finishes its jobs itself in ${kind}`, async (t) => {
+    const got = await gamePage(t, (html) => html.replace('worker-src blob:', "worker-src 'none'"));
+    assert.equal(got.status.mode, 'inline');
+    assert.match(got.workers, /^inline: a worker (did not start|could not be made)/);
+    assert.equal(got.said, 'match');
+    assert.equal(got.fault, null, 'a refusal that is handled is not a fault');
+  });
+
+  test(`?workers=off runs the jobs on the page's thread in ${kind}`, async (t) => {
+    const got = await gamePage(t, (html) => html, '?workers=off');
+    assert.equal(got.workers, 'inline: workers are switched off');
+    assert.equal(got.said, 'match');
+    assert.deepEqual(got.page.console, []);
+  });
+}
+
+// A transport the test drives by hand, to fail in every way a worker can.
+function faulty() {
+  const made = [], timers = [];
+  const spawn = () => {
+    const w = { sent: [], dead: false, handlers: null,
+      post(message) { this.sent.push(message); }, listen(h) { this.handlers = h; }, terminate() { this.dead = true; },
+      ready(protocol = PROTOCOL) { this.handlers.message({ type: 'ready', protocol }); },
+      ok(result, id = this.sent.at(-1).id) { this.handlers.message({ type: 'ok', id, result }); },
+      crash(text = 'boom') { this.handlers.error(text); },
+    };
+    made.push(w);
+    return w;
+  };
+  return { made, spawn, timers: { set: (fn) => timers.push(fn) - 1, clear: (i) => { timers[i] = null; } },
+    expire: () => timers.forEach((fn, i) => { timers[i] = null; fn?.(); }) };
+}
+function scheduler(options = {}) {
+  const net = faulty(), reports = [];
+  const inline = () => createInline({ kinds: KINDS, now });
+  const jobs = createScheduler({ spawn: net.spawn, size: 1, inline, timers: net.timers, report: (...r) => reports.push(r), ...options });
+  return { jobs, net, reports };
+}
+const outcome = (job) => job.promise.then((r) => r, (e) => e.code);
+const drain = async (jobs) => { for (let i = 0; i < 50; i++) { jobs.pump(100); await null; } };
+const sentTo = (w) => w.sent.filter((m) => m.type === 'run').map((m) => m.payload);
+
+test('jobs wait for a ready worker and go one at a time, the most urgent first', async () => {
+  const { jobs, net } = scheduler({ size: 2 });
+  const all = [1, 5, 3, 5, 0].map((priority, i) => jobs.run('echo', i, { priority }));
+  assert.deepEqual(net.made.map(sentTo), [[], []], 'sent before the worker said ready');
+  assert.equal(jobs.status().mode, 'starting');
+  net.made[0].ready();
+  assert.deepEqual(sentTo(net.made[0]), [1], 'more than one job in flight, or the wrong one');
+  net.made[1].ready();
+  assert.deepEqual(sentTo(net.made[1]), [3]);
+  net.made[0].ok('a');
+  all[4].setPriority(9);
+  net.made[1].ok('b');
+  assert.deepEqual(sentTo(net.made[0]), [1, 2]);
+  assert.deepEqual(sentTo(net.made[1]), [3, 4]);
+  assert.equal(await all[1].promise, 'a');
+});
+
+test('a worker that never gets ready is given up and no queued job is lost', async () => {
+  for (const fail of [(net) => net.expire(), (net) => net.made[0].crash('refused'), (net) => net.made[0].ready(PROTOCOL + 1)]) {
+    const { jobs, net, reports } = scheduler();
+    const all = [1, 2, 3].map((i) => outcome(jobs.run('later', i)));
+    fail(net);
+    assert.equal(jobs.status().mode, 'inline');
+    assert.ok(net.made[0].dead);
+    await drain(jobs);
+    assert.deepEqual(await Promise.all(all), [2, 3, 4]);
+    assert.equal(reports.at(-1)[1], 'inline');
+  }
+});
+
+test('a worker that cannot be made at all leads to inline running', async () => {
+  const { jobs } = scheduler({ spawn: () => { throw new Error('no workers here'); }, size: 3 });
+  const job = outcome(jobs.run('echo', 'done'));
+  assert.equal(jobs.status().mode, 'inline');
+  assert.match(jobs.status().reason, /no workers here/);
+  await drain(jobs);
+  assert.equal(await job, 'done');
+});
+
+test('one worker of two failing leaves the other in use', () => {
+  const { jobs, net } = scheduler({ size: 2 });
+  net.made[0].ready();
+  net.made[1].crash('did not load');
+  assert.deepEqual([jobs.status().mode, jobs.status().workers], ['workers', 1]);
+});
+
+test('a crash fails the running job, respawns three times, then moves inline', async () => {
+  const { jobs, net } = scheduler();
+  const all = [0, 1, 2, 3, 4].map((i) => outcome(jobs.run('later', i)));
+  for (let i = 0; i < 4; i++) {
+    net.made[i].ready();
+    net.made[i].crash();
+  }
+  assert.equal(net.made.length, 4);
+  assert.ok(net.made.every((w) => w.dead));
+  assert.equal(jobs.status().mode, 'inline');
+  await drain(jobs);
+  assert.deepEqual(await Promise.all(all), ['crashed', 'crashed', 'crashed', 'crashed', 5]);
+});
+
+test('a late or unasked reply is not delivered', async () => {
+  const { jobs, net } = scheduler();
+  net.made[0].ready();
+  const first = jobs.run('echo', 'first');
+  const old = net.made[0], id = old.sent.at(-1).id;
+  first.cancel({ hard: true });
+  assert.ok(old.dead, 'a hard cancel ends the worker');
+  const second = jobs.run('echo', 'second');
+  net.made[1].ready();
+  old.ok('from the ended worker', net.made[1].sent.at(-1).id);
+  old.crash('the ended worker again');
+  net.made[1].ok('for another job', id);
+  net.made[1].ok('right');
+  assert.equal(await outcome(first), 'cancelled');
+  assert.equal(await second.promise, 'right');
+  assert.equal(jobs.status().respawns, 0, 'a hard cancel is not a crash');
+});
+
+test('a cancelled running job is told, stays cancelled, and holds the worker until it answers', async () => {
+  const { jobs, net } = scheduler();
+  net.made[0].ready();
+  const first = jobs.run('echo', 1), second = jobs.run('echo', 2);
+  first.cancel();
+  assert.deepEqual(net.made[0].sent.at(-1), { type: 'cancel', id: 1 });
+  assert.equal(await outcome(first), 'cancelled');
+  assert.deepEqual(sentTo(net.made[0]), [1], 'the worker is still busy');
+  net.made[0].ok('too late', 1);
+  assert.deepEqual(sentTo(net.made[0]), [1, 2]);
+  net.made[0].ok('two');
+  assert.equal(await second.promise, 'two');
+});
+
+test('without a fallback, and after shutdown, jobs fail as having no worker', async () => {
+  const bare = scheduler({ inline: null });
+  const waiting = outcome(bare.jobs.run('echo', 1));
+  bare.net.made[0].crash('refused');
+  assert.equal(await waiting, 'no-worker');
+  assert.equal(await outcome(bare.jobs.run('echo', 2)), 'no-worker');
+
+  const { jobs, net } = scheduler();
+  net.made[0].ready();
+  const running = outcome(jobs.run('echo', 1)), queued = outcome(jobs.run('echo', 2));
+  jobs.dispose();
+  assert.ok(net.made[0].dead);
+  assert.deepEqual([await running, await queued, await outcome(jobs.run('echo', 3))], ['no-worker', 'no-worker', 'no-worker']);
+});
+
+test('the inline pump keeps to its budget but always moves on', () => {
+  let time = 0;
+  const inline = createInline({ kinds: { echo: (x) => x }, now: () => (time += 3) });
+  const replies = [];
+  inline.listen({ message: (m) => replies.push(m.type) });
+  for (let id = 1; id <= 3; id++) inline.post({ type: 'run', id, kind: 'echo', payload: id }, []);
+  assert.ok(inline.pump(0) > 0);
+  assert.deepEqual(replies, ['ready']);
+  inline.pump(1000);
+  assert.deepEqual(replies, ['ready', 'ok', 'ok', 'ok']);
+});
+
+test('the determinism job of the game ends in the hash of this machine', async () => {
+  const jobs = createScheduler({ size: 0, inline: () => createInline({ kinds: JOBS, now }), timers: noTimers });
+  const pumping = setInterval(() => jobs.pump(20), 1);
+  try { assert.equal(await jobs.run('determinism').promise, createCheck()(600)); } finally { clearInterval(pumping); }
+});

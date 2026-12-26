@@ -9,12 +9,16 @@ import { Sim } from '../sim/sim.js';
 import { Recorder } from '../sim/replay.js';
 import { hashState } from '../sim/state.js';
 import { createLoop } from '../platform/loop.js';
-import { createCheck } from '../sim/proving/check.js';
+import { createScheduler } from '../core/jobs/scheduler.js';
+import { createInline } from '../core/jobs/inline.js';
+import { workerSpawner } from '../platform/workers.js';
+import { JOBS } from './jobs.js';
 
 const fault = window.ME_FAULT;
+const INLINE_BUDGET_MS = 6;   // of each frame, for jobs that run on this thread
 
 // Time controls: P pauses, O steps one tick while paused, [ and ] halve and double the speed.
-function runSim(sim, panel) {
+function runSim(sim, panel, jobs) {
   const clock = new Clock();
   let frames = 0, shownAt = performance.now();
   const show = () => {
@@ -22,6 +26,7 @@ function runSim(sim, panel) {
     panel.set('time', `${clock.paused ? 'paused' : 'running'}, speed ${clock.scale}x, ${clock.dropped} ticks dropped`);
   };
   const frame = () => {
+    jobs.pump(INLINE_BUDGET_MS);
     frames += 1;
     const now = performance.now();
     if (now - shownAt < 250) return;
@@ -46,22 +51,35 @@ function runSim(sim, panel) {
   return { clock, start: () => loop.start(), stop: () => loop.stop(), get running() { return loop.running; } };
 }
 
-const CHECK_SLICE = 20;   // ticks of the determinism check between two chances for the page to do something else
+// Jobs on workers, or on this thread where workers are refused or switched off with ?workers=off.
+function startJobs(panel, log, off) {
+  const now = () => performance.now();
+  let jobs = null;
+  const show = () => {
+    if (!jobs) return;
+    const { mode, workers, reason } = jobs.status();
+    panel.set('workers', mode === 'inline' ? `inline: ${reason}` : mode === 'workers' ? `${workers} in use` : mode);
+  };
+  jobs = createScheduler({
+    spawn: workerSpawner(__WORKER_SOURCE__),
+    size: off ? 0 : Math.max(1, Math.min(6, (navigator.hardwareConcurrency || 2) - 1)),
+    inline: () => createInline({ kinds: JOBS, now }),
+    timers: { set: (fn, ms) => setTimeout(fn, ms), clear: (timer) => clearTimeout(timer) },
+    report: (level, code, message) => log[level]('jobs', code, message),
+    onChange: () => show(),
+  });
+  show();
+  return jobs;
+}
 
-// Runs the determinism check on timers, a slice at a time, and says whether this machine got the build machine's result.
-function selfCheck(panel, log) {
-  let advance = null;
-  const slice = () => {
-    advance ??= createCheck();
-    const hash = advance(CHECK_SLICE);
-    if (hash === null) { setTimeout(slice); return; }
-    advance = null;
+// Runs the determinism check as a job and says whether this machine got the build machine's result.
+function selfCheck(jobs, panel, log) {
+  panel.set('determinism', 'checking');
+  jobs.run('determinism').promise.then((hash) => {
     if (hash === __PROOF_HASH__) { panel.set('determinism', 'match'); return; }
     panel.set('determinism', `MISMATCH: ${hash} here, ${__PROOF_HASH__} at the build`);
     log.error('determinism', 'mismatch', `this machine computes ${hash}, the build computed ${__PROOF_HASH__}`);
-  };
-  panel.set('determinism', 'checking');
-  setTimeout(slice);
+  });
 }
 
 function boot() {
@@ -71,7 +89,7 @@ function boot() {
     fault.fatal(status.textContent);
     return;
   }
-  const verbose = new URLSearchParams(location.search).get('log') === 'debug';
+  const query = new URLSearchParams(location.search), verbose = query.get('log') === 'debug';
   const log = createLog({
     now: () => performance.now(),
     sinkLevel: verbose ? 'debug' : 'warn',
@@ -88,7 +106,8 @@ function boot() {
   const sim = new Sim(new World(new Schema()), { seed: 1, verify: __DEV__ }).build();
   // Every run is recorded from its first tick, so that a fault report can be played again.
   const recorder = new Recorder(sim, { build: __BUILD_ID__ });
-  const loop = runSim(sim, panel);
+  const jobs = startJobs(panel, log, query.get('workers') === 'off');
+  const loop = runSim(sim, panel, jobs);
   fault.setContext(() => ({
     tick: sim.tick, 'state hash': hashState(sim), replay: JSON.stringify(recorder.replay()),
     'last log lines': log.entries(50).map(formatEntry),
@@ -96,9 +115,9 @@ function boot() {
   fault.onFault(() => loop.stop());
 
   status.textContent = `Monster Engine, build ${__BUILD_ID__}`;
-  window.ME = { build: __BUILD_ID__, log, panel, sim, loop, clock: loop.clock, hash: () => hashState(sim), replay: () => recorder.replay(), fault: () => fault.state(), report: () => fault.report() };
+  window.ME = { build: __BUILD_ID__, log, panel, jobs, sim, loop, clock: loop.clock, hash: () => hashState(sim), replay: () => recorder.replay(), fault: () => fault.state(), report: () => fault.report() };
   loop.start();
-  selfCheck(panel, log);
+  selfCheck(jobs, panel, log);
 }
 
 boot();

@@ -45,10 +45,12 @@ export async function build({ root, out = join(root, 'dist', 'index.html'), dev 
   define.__PROOF_HASH__ = JSON.stringify(proof);
   const template = lf(readFileSync(join(root, 'src/app/page.html'), 'utf8'));
   if (template.split(SLOT).length !== 2) throw new Error(`page.html needs "${SLOT}" exactly once`);
+  // The worker's program is built first and goes into the main one as a string.
+  const worker = await bundle(root, 'src/app/worker.js', define);
   // Scripts run in this order.
   const scripts = [
     { name: 'fault', text: await bundle(root, 'src/platform/fault.js', define) },
-    { name: 'main', text: await bundle(root, 'src/app/main.js', define) },
+    { name: 'main', text: await bundle(root, 'src/app/main.js', { ...define, __WORKER_SOURCE__: JSON.stringify(worker) }) },
   ];
   const tags = scripts.map((s) => { assertInlinable(s.text, s.name); return `<script>\n${s.text}</script>`; }).join('\n');
   const html = template.replace(SLOT, () => tags);

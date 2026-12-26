@@ -272,6 +272,14 @@ job: run(payload, ctx) -> result | {result, transfer}   or a generator that yiel
 - Both: workers on WebGPU and WebGL2 pages are identical; neither backend matters to this pass.
 - Alternative: one new worker per job (start-up cost, no priority); several jobs queued inside each worker (priority inversion).
 
+As built (part 10): a higher priority number runs first. A job hands result buffers over with `ctx.transfer(...)` instead of
+returning `{result, transfer}`, which could not be told from a result of that shape. A job may also return a promise (decoders
+will). The worker's text reaches the main bundle as the constant `__WORKER_SOURCE__`, not a virtual module, so the guard needs
+no exception. Inline running starts when the last worker slot is gone; one bad worker of several is only dropped. A cancelled
+running job is answered at once and keeps its worker until the worker replies. `fault.js` ignores `worker-src` violations: a
+refused worker is handled. The determinism self-check is now the first real job, which also tests determinism in a worker.
+`errors.js` is `core/errors.js`. The behaviour suite runs on test-only jobs (`tests/jobs/`), so none are in the game.
+
 ## 11. Asset handles (`assets/registry.js`)
 ```
 loader(type, {deps(desc), load(desc, {deps, signal}), dispose(value)})

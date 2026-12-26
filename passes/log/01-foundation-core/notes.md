@@ -209,3 +209,26 @@ Weak:
 - The input allocation noted above is still unexplained.
 
 NEXT: part 10 (jobs), plan.md section 14. The build's `bundle` takes a format now; the worker bundle stays `iife`.
+
+## Part 10: jobs (26 Dec 2026)
+Done: `core/errors.js`, `core/jobs/{protocol,executor,inline,scheduler}.js`, `platform/workers.js`, `app/{worker,jobs}.js`, the
+build embeds the worker; the page's determinism check is a job; panel row "workers"; `?workers=off`; `ME.jobs`. `tests/jobs.test.mjs`
+(one behaviour suite inline in Node, on real workers and inline in Chrome and Firefox; crash and hard cancel on real workers;
+scheduler against a hand-driven transport; the real page with workers, refused, and switched off). `npm test` 228 green in about
+55 s; full `npm run prove` 271 breaks in 31 files, 7 minutes. See plan.md section 10 "as built".
+For later parts: part 11 loaders decode in jobs: add kinds to `app/jobs.js`; inline running is pumped from the loop's frame with
+6 ms. Part 12: `soak.test` and a look at the panel in Firefox. `jobs.dispose` exists; nothing calls it in the page.
+Weak:
+- A worker that dies silently (`self.close()`, or killed for memory) raises no event: its job waits for ever unless hard
+  cancelled. There is no per-job timeout.
+- A stopped fault loop stops the inline pump too, so inline jobs stall behind the fault screen.
+- Inline, a plain job that does not yield blocks the page for its whole length, and a hard cancel is only a soft one. Pass 10's
+  and 16's jobs should be generators.
+- On the inline fallback the determinism job's first slice (spawning the scenario) is far over the 4 ms slice; not timed.
+- Jobs stop with the loop inline but not on workers. A job whose clone error happens at dispatch keeps nothing to retry.
+- `run` with a transfer list detaches at dispatch, not at the call: a caller who reuses the buffer meanwhile gets a wrong
+  payload without an error.
+- One-shot screenshots with virtual time do not wait for workers, so the panel was seen with "match" only for `?workers=off`;
+  "match" on workers is asserted by the tests, not looked at.
+
+NEXT: part 11 (asset handles), plan.md section 14.

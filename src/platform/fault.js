@@ -81,7 +81,8 @@ addEventListener('unhandledrejection', (e) => {
   const d = describe(e.reason);
   raise('rejection', d.message, d.stack);
 });
-addEventListener('securitypolicyviolation', (e) => raise('policy', `${e.violatedDirective} refused ${e.blockedURI || 'inline content'}`, `at ${e.sourceFile}:${e.lineNumber}`));
+// A refused worker is not a fault: the jobs move to the main thread and say so.
+addEventListener('securitypolicyviolation', (e) => e.effectiveDirective === 'worker-src' || raise('policy', `${e.violatedDirective} refused ${e.blockedURI || 'inline content'}`, `at ${e.sourceFile}:${e.lineNumber}`));
 // Every script has run by now. If the main one never reported in, something stopped it without an error.
 addEventListener('load', () => { if (!booted) raise('boot', 'The main script stopped before it finished.'); });
 
