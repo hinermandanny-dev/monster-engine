@@ -25,11 +25,17 @@ export function createEncoding(device, scoped, context, validate, timings) {
   const checkedSubmit = (label, list) => scoped(label, () => device.queue.submit(list));
 
   // What one command buffer's timed passes are written into: queries, a buffer they are resolved into, and one to read.
-  const timerNative = () => ({
-    querySet: device.createQuerySet({ label: 'timers', type: 'timestamp', count: TIMED_PASSES * 2 }),
-    resolve: device.createBuffer({ label: 'timers resolved', size: TIMES, usage: QUERY_RESOLVE | COPY_SRC }),
-    read: device.createBuffer({ label: 'timers read', size: TIMES, usage: MAP_READ | COPY_DST }),
-  });
+  // Every one made is remembered: at most timing.js's batches.
+  const timers = [];
+  function timerNative() {
+    const made = {
+      querySet: device.createQuerySet({ label: 'timers', type: 'timestamp', count: TIMED_PASSES * 2 }),
+      resolve: device.createBuffer({ label: 'timers resolved', size: TIMES, usage: QUERY_RESOLVE | COPY_SRC }),
+      read: device.createBuffer({ label: 'timers read', size: TIMES, usage: MAP_READ | COPY_DST }),
+    };
+    timers.push(made);
+    return made;
+  }
 
   // Answers some frames later; the batch is free again then. Apart from submit, so that its closures cost untimed frames nothing.
   function collect(batch) {
@@ -182,6 +188,11 @@ export function createEncoding(device, scoped, context, validate, timings) {
 
   return {
     createEncoder: () => new Encoder(),
+
+    disposeTimers() {
+      for (const { querySet, resolve, read } of timers) for (const object of [querySet, resolve, read]) object.destroy();
+      timers.length = 0;
+    },
 
     submit(encoders, count) {
       const list = (lists[count] ??= new Array(count));

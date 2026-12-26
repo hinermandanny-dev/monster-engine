@@ -150,6 +150,10 @@ export async function openWebGPU({ gpu, diag, validate, timings, onLost }) {
     lose: () => device.destroy(),
     abandon: () => device.destroy(),
     detach() {},
-    dispose: () => device.destroy(),
+    // device.destroy() would take them too; they are given back by hand like everything else, so that a count comes to nothing.
+    dispose() {
+      encoding.disposeTimers();
+      device.destroy();
+    },
   };
 }

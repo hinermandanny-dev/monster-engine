@@ -17,12 +17,14 @@ export function createCompiler({ gl, state, parallel, clipControl, vertex, warm,
     timers.setTimeout(step, 0);
   }
 
-  // One program for a module and a layout, shared by every pipeline of the two and kept with the module.
+  // One program for a module and the binding points of a layout, shared by every pipeline of the two and kept with the module.
+  // By what the points are, not by which layout: a layout made again is another object, and a module that lives for ever
+  // would keep one program for each.
   function start(job) {
     if (job.entry) return;
-    const module = job.desc.vertex.module.record, layout = job.desc.layout.record;
-    let entry = module.native.programs.get(layout.id);
-    if (!entry) module.native.programs.set(layout.id, entry = { ...startProgram(gl, module.desc, clipControl), linked: null, error: null });
+    const module = job.desc.vertex.module.record, key = JSON.stringify([...job.desc.layout.record.native]);
+    let entry = module.native.programs.get(key);
+    if (!entry) module.native.programs.set(key, entry = { ...startProgram(gl, module.desc, clipControl), linked: null, error: null });
     job.entry = entry;
   }
 

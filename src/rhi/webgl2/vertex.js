@@ -62,6 +62,8 @@ export function createVertexArrays(gl, state) {
       }
     },
     drop: (id) => cache.drop(id),
+    // An array of no buffers is made of nothing that is ever destroyed.
+    dispose: () => cache.clear(),
     get size() { return cache.size; },
   };
 }

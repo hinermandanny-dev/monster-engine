@@ -14,7 +14,22 @@ export function createIdCache(free) {
     }
   }
 
+  function visit(node, leaves) {
+    for (const next of node.values()) {
+      if (next instanceof Map) visit(next, leaves);
+      else leaves.push(next);
+    }
+    return leaves;
+  }
+
   return {
+    // Everything goes, also what was made of nothing and so has no id to be dropped by.
+    clear() {
+      for (const leaf of visit(root, [])) free(leaf.value);
+      root.clear();
+      uses.clear();
+      size = 0;
+    },
     get size() { return size; },
     // How many first keys lead anywhere: none once everything is dropped.
     get roots() { return root.size; },

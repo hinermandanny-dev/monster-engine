@@ -228,6 +228,7 @@ function openContext(gl, { diag, validate, force, timers, stats, timings }) {
       present?.dispose();
       readback.dispose();
       copies.dispose();
+      vertex.dispose();
       timer.dispose();
       if (nearest) gl.deleteSampler(nearest);
       textures.dispose();
