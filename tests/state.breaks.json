@@ -20,5 +20,6 @@
   {"file": "src/sim/migrate.js", "find": "all.fill(c.defaults[f.name] ?? 0, at, at + a.count)", "replace": "all.fill(0, at, at + a.count)", "why": "new fields ignore their default", "test": "a snapshot of an older layout is loaded by name, with defaults and a migration"},
   {"file": "src/sim/migrate.js", "find": "if (!have.includes(name)) throw", "replace": "if (false) throw", "why": "data is dropped silently", "test": "a snapshot of an older layout is loaded by name, with defaults and a migration"},
   {"file": "src/sim/state.js", "find": "sim.resources.filter((r) => !r.fixed)", "replace": "sim.resources.filter(() => true)", "why": "static content is saved", "test": "a list grows and is saved as far as it is filled, static content not at all"},
-  {"file": "src/sim/state.js", "find": "resource.list ? count : array.length", "replace": "array.length", "why": "a list is saved to its capacity", "test": "a list grows and is saved as far as it is filled, static content not at all"}
+  {"file": "src/sim/state.js", "find": "resource.list ? count : array.length", "replace": "array.length", "why": "a list is saved to its capacity", "test": "a list grows and is saved as far as it is filled, static content not at all"},
+  {"file": "src/sim/ecs/walk.js", "find": "    world.retired = retired;\n", "replace": "", "why": "a restored world forgets its retired slots", "test": "a restore keeps the count of retired slots"}
 ]

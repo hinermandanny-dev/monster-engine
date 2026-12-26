@@ -347,6 +347,24 @@ test('rebuild disposes parents first and loads everything again under the same h
   r.empty();
 });
 
+test('a load from before a rebuild that lands before the next update is not handed out', async () => {
+  const r = rig(), heard = [];
+  const h = r.acquire('x');
+  r.registry.whenReady(h).then((v) => heard.push(v));
+  r.registry.update();
+  r.pending.get('x').yes('old device');
+  await tick();
+  r.registry.rebuild();
+  r.registry.update();
+  await tick();
+  assert.equal(r.registry.get(h), undefined);
+  assert.deepEqual(heard, []);
+  assert.deepEqual(r.took('dispose'), ['old device']);
+  await r.finish('x');
+  assert.equal(r.registry.get(h), 'x!');
+  assert.deepEqual(heard, ['x!']);
+});
+
 test('the report names what is held, by whom and why it failed', async () => {
   const r = rig();
   r.graph.model = ['skin'];

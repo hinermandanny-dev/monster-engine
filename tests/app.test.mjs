@@ -121,17 +121,28 @@ for (const kind of BROWSERS) {
       for (let i = 0; i < 200; i++) ME.sim.input.push(1);
       for (let i = 0; i < 3000; i++) ME.sim.commands.push(4, 0, 0);
       ME.sim.commands.apply();
+      ME.sim.world.applyAdd(0, { name: 'stand-in', id: 0 });
       ME.sim.channels.push({ name: 'stand-in', count: 0, grown: 0, outbox: { count: 0, dropped: 5, collect() {} } });
     })()`);
     await settle(page, 600);
     await page.eval('setTimeout(() => { throw new Error("made by the test"); })');
     await settle(page);
     const report = await page.eval('ME.report()');
-    for (const code of ['input.grown', 'commands.grown', 'events.dropped']) {
+    for (const code of ['input.grown', 'commands.grown', 'events.dropped', 'world.deadOps']) {
       const line = new RegExp(`^#\\d+ tick (\\d+) .* sim/${code.replace('.', '\\.')}: `, 'm').exec(report);
       assert.ok(line && Number(line[1]) > 5, `${code}: ${report}`);
     }
     assert.match(report, /^counters: .*"commands\.grown":2,.*"events\.dropped":5,/m);
+  });
+
+  test(`the page asks for one worker fewer than the processors, up to six, in ${kind}`, async (t) => {
+    const built = await builtPage(t), page = await browser(kind);
+    for (const [processors, workers] of [[4, 3], [32, 6], [1, 1]]) {
+      const told = `<head><script>Object.defineProperty(Navigator.prototype, 'hardwareConcurrency', { get: () => ${processors} });</script>`;
+      await page.goto(variant(t, built.html.replace('<head>', () => told)));
+      await verdict(page);
+      assert.equal(await page.eval('ME.panel.get("workers")'), `${workers} in use`, `${processors} processors`);
+    }
   });
 
   test(`a determinism check that cannot run leaves the game running in ${kind}`, async (t) => {

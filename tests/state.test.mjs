@@ -179,6 +179,21 @@ test('hashing again reuses the buffer, and what an earlier, longer state left in
   assert.equal(hashState(fresh), after);
 });
 
+test('a restore keeps the count of retired slots', () => {
+  const make = () => {
+    const world = new World(new Schema());
+    return { sim: new Sim(world).build(), world, prefab: world.prefab([]) };
+  };
+  const a = make();
+  // One slot, used for every generation it has.
+  for (let i = 0; i < 4095; i++) a.world.destroy(a.world.spawn(a.prefab));
+  assert.equal(a.world.retired, 1);
+  const b = make();
+  restore(b.sim, snapshot(a.sim));
+  assert.equal(b.world.retired, 1);
+  assert.equal(hashState(b.sim), hashState(a.sim));
+});
+
 // An older game and a newer one: a field added, one widened, a component renamed and one gone, a resource added.
 function era(newer) {
   const schema = new Schema();
