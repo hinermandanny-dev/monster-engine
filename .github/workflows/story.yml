@@ -1,0 +1,53 @@
+# The story lane: the same brain, its own runner, beside the pass line. It chains itself until story/ is finished.
+name: story
+on:
+  push:
+    branches: [main]
+    paths: ['story/BRIEF.md', '.github/workflows/story.yml']
+  workflow_dispatch:
+concurrency:
+  group: story
+  cancel-in-progress: false
+permissions:
+  contents: write
+  actions: write
+jobs:
+  story:
+    if: github.repository == 'hinermandanny-dev/monster-engine'
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: main, fetch-depth: 0, persist-credentials: false }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - id: ready
+        env: { A: '${{ secrets.CLAUDE_TOKEN }}', B: '${{ secrets.MCLITE_PAT }}' }
+        run: |
+          if [ "$(cat brain/switch)" != on ]; then echo "[brain] switched off"; elif [ -z "$A" ] || [ -z "$B" ]; then echo "[brain] a secret is missing"; else echo "go=1" >> "$GITHUB_OUTPUT"; fi
+      - if: steps.ready.outputs.go
+        run: npm install -g @anthropic-ai/claude-code > "$RUNNER_TEMP/npm.log" 2>&1; echo "[brain] tools $?"
+      - if: steps.ready.outputs.go
+        env: { GIT_TOKEN: '${{ github.token }}' }
+        run: |
+          git config --global user.name monster-engine; git config --global user.email brain@monster-engine.local
+          U="https://github.com/${GITHUB_REPOSITORY}.git"; S="$RUNNER_TEMP/state"
+          if git ls-remote --exit-code -q "$U" refs/heads/brain-state >/dev/null 2>&1; then git clone -q -b brain-state --single-branch "$U" "$S"; else git init -q "$S"; git -C "$S" checkout -q --orphan brain-state; git -C "$S" remote add origin "$U"; fi
+          echo "[brain] state $?"
+      - if: steps.ready.outputs.go
+        run: |
+          # work sessions run as this user: no sudo, and no view of the brain's process or files
+          sudo useradd -m -s /bin/bash worker && sudo chmod 755 /home/runner /home/runner/work && chmod 700 "$RUNNER_TEMP" && git config --global --add safe.directory '*'
+          sudo -u worker -H git config --global user.name monster-engine; sudo -u worker -H git config --global user.email brain@monster-engine.local; sudo -u worker -H git config --global --add safe.directory '*'
+          sudo -u worker sudo -n true 2>/dev/null && echo "[brain] worker is NOT confined" || echo "[brain] worker is confined"
+      - id: shift
+        if: steps.ready.outputs.go
+        env:
+          CLAUDE_TOKEN: ${{ secrets.CLAUDE_TOKEN }}
+          PRIVATE_TOKEN: ${{ secrets.MCLITE_PAT }}
+          GIT_TOKEN: ${{ github.token }}
+          BRAIN_WORKER: worker
+        run: BRAIN_LANE=story STATE_DIR="$RUNNER_TEMP/state" node tools/brain/run.mjs 2> "$RUNNER_TEMP/err.log" || echo "[brain] exit $?"
+      - if: always() && steps.shift.outputs.result == 'again'
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: gh workflow run story.yml --ref main -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; echo "[brain] next $?"

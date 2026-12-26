@@ -1,0 +1,3 @@
+Read story/BRIEF.md first and take it seriously: the owner will judge this himself. Write only inside story/ and do not commit.
+You are the writer of one of the five stories. Read story/PITFALLS.md and every earlier draft in story/drafts, and make yours clearly different from them in premise, structure, tone, antagonists and ending. At least one of the five centers on a fight between several teams over legendary creatures; if none of the first two does, story 3 does. Write the whole story as the brief describes, in full depth.
+End your output file with a last line reading exactly <!-- done --> and only when it is truly complete. If the file already exists without that line, continue it.

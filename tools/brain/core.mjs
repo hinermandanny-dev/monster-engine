@@ -35,7 +35,7 @@ export function mayStart({ usage, ledger, agreement, now, cfg }) {
   if (!usage) return { ok: false, why: 'usage-unknown', until: now + cfg.tickMin * MIN };
   if (usage.week.pct >= cfg.maxWeekPct) return { ok: false, why: 'week-cap', until: usage.week.resetsAt };
   if (usage.window.pct + sessionCost(ledger, cfg) > cfg.maxWindowPct) return { ok: false, why: 'window-cap', until: usage.window.resetsAt };
-  const ours = ledger.filter((x) => x.stage !== 'commander');
+  const ours = ledger.filter((x) => x.stage !== 'commander' && !x.stage?.startsWith('story-'));
   const used = ours.filter((x) => x.at >= agreement.from).length;
   if (used >= agreement.sessions) return { ok: false, why: 'share-used', until: agreement.until };
   const windowStart = usage.window.resetsAt > now ? usage.window.resetsAt - 300 * MIN : now;
