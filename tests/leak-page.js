@@ -1,7 +1,7 @@
 // Run inside a browser (bundled by leak.test.mjs): everything the rhi can make, made and destroyed in a random order, with
 // the browser's own create and delete methods wrapped from outside, so that what is counted does not rest on what the rhi
 // says of itself (plan.md section 14, "Leaks").
-import { SCENES, lacks } from '../src/app/conformance/run.js';
+import { SCENES, lacks, drawScene } from '../src/app/conformance/run.js';
 import { createKit, clearPass, floats } from '../src/app/conformance/kit.js';
 import { BufferUsage as B, TextureUsage as T, ShaderStage as S } from '../src/rhi/types.js';
 import { Rng } from '../src/core/rng.js';
@@ -30,6 +30,18 @@ for (const kind of ['Buffer', 'Texture', 'QuerySet']) {
   wrap(globalThis.GPUDevice?.prototype, `create${kind}`, (device, made) => of(`GPU${kind}`).add(made));
   wrap(globalThis[`GPU${kind}`]?.prototype, 'destroy', (object) => of(`GPU${kind}`).delete(object));
 }
+
+// The devices asked for, and how many the browser still holds: after collecting the garbage, a thrown away one is not.
+const devices = [];
+const request = globalThis.GPUAdapter?.prototype.requestDevice;
+if (request) {
+  globalThis.GPUAdapter.prototype.requestDevice = async function (...args) {
+    const device = await request.apply(this, args);
+    devices.push(new WeakRef(device));
+    return device;
+  };
+}
+export const devicesHeld = () => ({ made: devices.length, held: devices.filter((d) => d.deref()).length });
 
 export const counts = () => Object.fromEntries([...live].filter(([, set]) => set.size).map(([kind, set]) => [kind, set.size]).sort());
 
@@ -134,7 +146,10 @@ async function round(n, turns) {
 }
 
 export async function start(backend) {
-  await open(backend);
+  // No number of forced losses is to end in dead.
+  await open(backend, {}, { lossLimit: { count: 1e9, window: 1 } });
+  // What was made on a lost device is gone with it, and nothing will give it back.
+  rhi.onLost(() => live.clear());
   rng = new Rng('leak', 1);
   lasting = rhi.createShaderModule({ label: 'lasting', wgsl: WGSL, glsl: { vertex: `#version 300 es\n${GLSL.vertex}`,
     fragment: `#version 300 es\nprecision highp float;\n${GLSL.fragment}` }, gl: { blocks: { Tint: [0, 0] }, textures: {}, firstInstance: null } });
@@ -147,6 +162,52 @@ export async function churn(n, turns) {
   for (let i = 0; i < 50 && live.get('Sync')?.size; i++) await new Promise((yes) => setTimeout(yes, 10));
   const report = rhi.report();
   return { ...done, natives: counts(), count: report.count, internal: report.internal, errors: rhi.diag.entries() };
+}
+
+// A long run of drawing with the device taken away, at a random operation of a build or a draw and now and then again while
+// it comes back. A few scenes stay built across the losses and are drawn again. -> { drawn, lost, wrong, count, errors }
+export async function soak(turns) {
+  // The ring keeps the most pages a frame ever took: given more than any scene takes, its number is settled before anything
+  // is measured.
+  for (let n = 0; n < 3; n++) {
+    rhi.beginFrame();
+    for (let i = 0; i < 8; i++) rhi.uniforms.alloc(256 * 1024);
+    rhi.endFrame();
+  }
+  const scenes = SCENES.filter((s) => !lacks(rhi, s).length), alive = [], wrong = [], before = rhi.describe().losses.length;
+  let drawn = 0, left = 0;
+  // Once armed it fires once: a scene of thousands of operations would never end if it were lost every few hundred.
+  const arm = () => { left = 1 + rng.intBelow(60); };
+  rhi.debug.onOp(() => {
+    if (left && !--left) {
+      rhi.debug.lose();
+      if (!rng.intBelow(4)) arm();
+    }
+  });
+  const draw = async ({ scene, built }) => {
+    await rhi.whenReady();
+    // A frame of its own, so that the ring's pages are used again.
+    if (rhi.beginFrame()) rhi.endFrame();
+    arm();
+    const got = await drawScene(rhi, scene, built);
+    drawn++;
+    if (got.wrong.length) wrong.push({ name: scene.name, wrong: got.wrong });
+  };
+  for (let i = 0; i < turns && wrong.length < 3; i++) {
+    const scene = scenes[rng.intBelow(scenes.length)], kit = createKit(rhi);
+    await rhi.whenReady();
+    arm();
+    alive.push({ scene, kit, built: scene.build(kit) });
+    await draw(alive.at(-1));
+    await draw(alive[rng.intBelow(alive.length)]);
+    while (alive.length > 3) alive.splice(rng.intBelow(alive.length), 1)[0].kit.destroy();
+  }
+  left = 0;
+  while (alive.length) alive.pop().kit.destroy();
+  rhi.debug.onOp(null);
+  await rhi.pipelinesReady();
+  await rhi.whenReady();
+  return { drawn, lost: rhi.describe().losses.length - before, wrong, count: rhi.report().count, errors: rhi.diag.entries().filter((e) => e.level === 'error') };
 }
 
 export function dispose() {
