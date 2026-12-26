@@ -72,12 +72,44 @@ test('conflicting systems of one phase must be ordered', () => {
   assert.doesNotThrow(() => built((m) => ({ a: { writes: [m.Pos], before: ['mid'] }, mid: {}, b: { writes: [m.Pos], after: ['mid'] } })));
 });
 
-test('a structural system conflicts with everything that touches entities', () => {
+test('a structural system conflicts with every system of its phase', () => {
   const entities = /both use the set of entities/;
   assert.throws(() => built((m) => ({ a: { structural: true }, b: { reads: [m.Pos] } })), entities);
   assert.throws(() => built((m) => ({ a: { writes: [m.Vel] }, b: { structural: true } })), entities);
   assert.throws(() => built(() => ({ a: { structural: true }, b: { structural: true } })), entities);
-  assert.doesNotThrow(() => built((m) => ({ a: { structural: true }, b: { writes: [m.wind] } })));
+  assert.throws(() => built((m) => ({ a: { structural: true }, b: { writes: [m.wind] } })), entities);
+  assert.throws(() => built(() => ({ a: {}, b: { structural: true } })), entities);
+  assert.doesNotThrow(() => built(() => ({ a: { structural: true }, b: { phase: 'late' } })));
+});
+
+// What a system can see of the entities without declaring a component: a query's counts and whether a handle is alive.
+test('a system that only counts entities cannot depend on a destroying one by its name', () => {
+  for (const name of ['a-census', 'z-census']) {
+    const make = (order) => {
+      const schema = new Schema(), Tag = schema.component('tag');
+      const world = new World(schema), sim = new Sim(world, { verify: true }), at = place();
+      const tagged = world.query({ all: [Tag] }), seen = sim.resource('seen', { count: new Uint32Array(2) });
+      const target = world.spawn(world.prefab([Tag]));
+      world.spawn(world.prefab([Tag]));
+      sim.system({ name: 'kill', phase: 'late', structural: true, run: (ctx) => ctx.commands.destroy(target) });
+      sim.system({
+        name, phase: 'late', writes: [seen], ...order,
+        run(ctx) {
+          const data = ctx.resourceMut(seen).count;
+          data[0] = 0;
+          for (const chunk of tagged.chunks) data[0] += chunk.count;
+          data[1] = ctx.locate(at, target) ? 1 : 0;
+        },
+      });
+      return { sim, count: seen.data.count };
+    };
+    assert.throws(() => make({}).sim.build(), /both use the set of entities/);
+    for (const [order, expected] of [[{ before: ['kill'] }, [2, 1]], [{ after: ['kill'] }, [1, 0]]]) {
+      const s = make(order);
+      s.sim.build().step();
+      assert.deepEqual([...s.count], expected, name);
+    }
+  }
 });
 
 test('an event must be emitted before it is read', () => {

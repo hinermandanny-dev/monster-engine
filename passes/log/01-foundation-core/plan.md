@@ -214,7 +214,8 @@ outbox that presentation drains once per frame (battle staging needs this). Outb
 As built (part 7): `sim/sim.js` holds the world, systems, resources, channels, input, streams and the tick, so the tick is
 state of the simulation, not of the clock. Access goes through `sim/ecs/context.js` (`read write resource resourceMut events
 emitter`); channel columns are `channel.data`. A system that creates, destroys, adds, removes or teleports declares
-`structural: true` and conflicts with every system of its phase that touches entities; `set` through commands needs the
+`structural: true` and conflicts with every system of its phase (which entities exist is seen without declaring anything: a query's
+counts and handles, `locate`, `has`); `set` through commands needs the
 component in `writes`. A consumer of a channel nothing emits, and a system that both emits and reads one, are build errors.
 Verify mode compares copies (no hash, so no collisions). Input is two buffers that change places, not a ring. The guard makes
 `cols` and `world.apply*` private to `sim/ecs`; `sim/ecs/interpolate.js` computes drawn values.

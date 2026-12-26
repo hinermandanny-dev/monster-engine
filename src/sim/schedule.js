@@ -67,9 +67,9 @@ function clash(a, b) {
   const theirs = new Set(all(b.writes));
   const other = all(a.reads).find((thing) => theirs.has(thing));
   if (other) return other.name;
-  // Creating, destroying and reshaping entities changes what every loop over components sees.
-  const entities = (s) => s.structural || s.reads.components.length > 0 || s.writes.components.length > 0;
-  return (a.structural && entities(b)) || (b.structural && entities(a)) ? 'the set of entities' : null;
+  // Which entities exist, and with what, is seen without declaring anything (a query's counts and handles, locate, has), so
+  // a system that creates, destroys or reshapes conflicts with every other.
+  return a.structural || b.structural ? 'the set of entities' : null;
 }
 
 function checkConflicts(systems, reach) {
