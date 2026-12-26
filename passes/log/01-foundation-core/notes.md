@@ -289,3 +289,29 @@ Weak (what a critic may hold against the pass):
 - A recording grows without bound, and the page cannot play a replay.
 - The soak counts Chrome only and would miss a leak under about 30 bytes a tick.
 - The registry has never held a real decoded or GPU asset; its first users are passes 2 and 10.
+
+## Rework after the critique (26 Dec 2026)
+All eight findings and the three smaller points were accepted; none is disputed.
+| Finding | Settled by | Check that would have caught it |
+|---|---|---|
+| 1 recording allocates and grows | keyframe plus input in fixed typed arrays, no hashes between keyframes in the page, replay kept off the fault screen's text box, `npm run replay` | `alloc.test` and `soak.test` with recorder and a command every tick; `replay.test` bounded and mid-run; `app.test` plays a saved report |
+| 2 no lookup by handle | `ctx.locate` / `ctx.has`; `world.get/has/getPrevious` refuse in a tick; the proving scenario follows friends | `schedule.test`, two tests; `alloc.test` runs it |
+| 3 snapshots cannot be migrated | self-describing format 2, `restore(..., {migrate})`, defaults, list and static resources; the interner sentence is struck | `state.test`: older layout, list, static |
+| 4 tick 0 in logs | `createLog({ tick })` | `app.test` reads ticks from the report |
+| 5 counters unread | `app/watch.js`, report line `counters` | same test |
+| 6 self-check takes the game down | caught, shown, logged | `app.test` with a job that does not exist (a rejection, not a throwing job: same path) |
+| 7 guard is a ban list | allow list, scope aware; `structuredClone` excepted for `core/jobs/inline.js` | `layers.test` |
+| 8 unwatched wiring | `npm run build:dev` | `app.test`: visibility reset, dev build refuses an undeclared emit (the finding named a write; same verifier call) |
+| smaller | vec `scale/madd/lerp` take `(t, to)`; `plan.md` section 18 states the three-attempt limit; the built-page soak runs the proving scenario | `alloc.test` refuses an unmeasured vec function |
+
+`npm test` 272 green; `npm run prove` 346 breaks in 33 files. `alloc-probe` warms up 16,000 ticks now: with 9,000, the
+first keyframes' walk still made Chrome recompile the hot loops inside the count.
+This session went past the 40-50 tool calls of plan.md section 0.
+
+Weak:
+- A keyframe walks and copies the whole state once a minute. Its cost in a large world was not measured (the critic's 36 ms at
+  250,000 entities was a hash, which does more). Pass 16 or 29 should measure it, and could spread or lengthen it.
+- A keyframe's size goes with the world, so a saved report of a large world will be large.
+- The page's own path to `restore` with a recorder has no user until pass 29; it is proven in Node.
+- The kernel probe is complete for vec only; other core modules are a chosen set.
+- The earlier weak points on ARM, Firefox memory and the registry's lack of real assets still stand.
