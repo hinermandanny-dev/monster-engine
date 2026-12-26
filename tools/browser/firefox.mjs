@@ -45,6 +45,7 @@ export async function launchFirefox({ bin = process.env.FIREFOX_BIN, flags = [] 
     const navigate = (url) => rpc.call('browsingContext.navigate', { context, url, wait: 'complete' });
     return {
       kind: 'firefox', ...log, eval: evaluate, close: browser.stop,
+      screenshot: async () => Buffer.from((await rpc.call('browsingContext.captureScreenshot', { context })).data, 'base64'),
       async goto(url) {
         await navigate('about:blank');
         for (const list of Object.values(log)) list.length = 0;

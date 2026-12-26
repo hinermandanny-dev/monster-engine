@@ -337,6 +337,12 @@ Test names are flat and unique. "Break" is what `x.breaks.json` must contain at 
 | 11 | Asset handles (11) | `assets/registry.js` | scripted loaders: order, failure chain, cycle, release while loading, double release, 1,000 random acquire/release leaves nothing | skip dependency release; dispose children first; keep a late value; apply completions out of order |
 | 12 | Wiring and closing | panel complete and looked at (screenshot, Read the PNG) in both browsers, `?workers=off`, ten-minute soak of the running page with flat heap, `README`/`ARCHITECTURE` corrected, full prove timed, critic-style self-audit against this file, `status` = complete | `soak.test`: heap after 10 simulated minutes of churn within a stated bound; panel shows match and workers mode | leak one command buffer per tick; show "match" without comparing |
 
+As built (part 12): the built page's world is empty, so `soak.test` has two runs, both ten simulated minutes, counted in
+Chrome with heap and array buffers together: the proving scenario under the real loop, clock and recorder (frames called by
+hand), and the built page itself at speed 8. "Match without comparing" is caught by `app.test`. The drivers gained `memory()`
+(Chrome) and `screenshot()` (both). `hashState` reuses one buffer per simulation. A fault report also says the determinism
+verdict and how jobs run; the panel names its keys.
+
 Part 9 is where "Finished means" is proven; parts 6-8 keep rule 4 so it does not become a rewrite. If part 9 finds allocation in
 earlier code, fix it there, even if it costs a second session.
 Parts 2 and 3 are the tightest. Part 3: fetch netlib sources with curl into a scratch directory, port file by file; if the budget

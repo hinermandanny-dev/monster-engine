@@ -1,6 +1,7 @@
 # Architecture (target)
 
-Status: design only. No engine code exists yet.
+Status: the core of section 2 is built (layers, build, time, randomness, entities, state, jobs, asset handles, math);
+nothing is drawn yet. The rest is design.
 Timings are budgets to measure, not results.
 
 ## 1. Layers and rules

@@ -46,6 +46,8 @@ export async function launchChrome({ bin = process.env.CHROME_BIN, flags = [] } 
     };
     return {
       kind: 'chrome', ...log, eval: evaluate, memory, close: browser.stop,
+      // The visible page as PNG bytes.
+      screenshot: async () => Buffer.from((await call('Page.captureScreenshot', { format: 'png' })).data, 'base64'),
       // Each navigation starts with empty records.
       async goto(url) {
         await call('Page.navigate', { url: 'about:blank' });

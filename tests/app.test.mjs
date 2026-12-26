@@ -26,6 +26,7 @@ for (const kind of BROWSERS) {
     await settle(page, 600);
     assert.ok(await page.eval('ME.sim.tick') > 5, 'the simulation does not advance');
     assert.ok(Number(await page.eval('ME.panel.get("tick")')) > 0);
+    assert.equal(await page.eval('ME.panel.get("keys")'), 'P pause, O one tick while paused, [ slower, ] faster, ` hide this panel');
     await key(page, 'KeyP');
     const paused = await page.eval('ME.sim.tick');
     await settle(page);
@@ -72,6 +73,7 @@ for (const kind of BROWSERS) {
     await settle(page);
     const report = await page.eval('ME.report()');
     assert.ok(report.includes(`state hash: ${await page.eval('ME.hash()')}\n`), report);
+    for (const name of ['determinism', 'workers']) assert.ok(report.includes(`${name}: ${await page.eval(`ME.panel.get("${name}")`)}\n`), report);
     const replay = JSON.parse(/^replay: (.*)$/m.exec(report)[1]);
     assert.equal(replay.build, built.id);
     assert.equal(replay.ticks, await page.eval('ME.sim.tick'));

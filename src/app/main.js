@@ -100,6 +100,7 @@ function boot() {
   const panel = createPanel(document.getElementById('panel'));
   panel.set('build', __BUILD_ID__);
   panel.set('browser', navigator.userAgent);
+  panel.set('keys', 'P pause, O one tick while paused, [ slower, ] faster, ` hide this panel');
   addEventListener('keydown', (e) => { if (e.code === 'Backquote' && !e.repeat) panel.toggle(); });
 
   // The world has nothing in it yet: what later passes add becomes components and systems of this simulation.
@@ -110,6 +111,7 @@ function boot() {
   const loop = runSim(sim, panel, jobs);
   fault.setContext(() => ({
     tick: sim.tick, 'state hash': hashState(sim), replay: JSON.stringify(recorder.replay()),
+    determinism: panel.get('determinism'), workers: panel.get('workers'),
     'last log lines': log.entries(50).map(formatEntry),
   }));
   fault.onFault(() => loop.stop());
