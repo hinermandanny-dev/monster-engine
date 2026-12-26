@@ -280,6 +280,10 @@ no exception. Inline running starts when the last worker slot is gone; one bad w
 running job is answered at once and keeps its worker until the worker replies. `fault.js` ignores `worker-src` violations: a
 refused worker is handled. The determinism self-check is now the first real job, which also tests determinism in a worker.
 `errors.js` is `core/errors.js`. The behaviour suite runs on test-only jobs (`tests/jobs/`), so none are in the game.
+Added at closing: a worker that closes itself or is killed raises no event, and from outside a silent worker cannot be told
+from one busy in a job that never yields, so no heartbeat could be trusted. Each job on a worker has a time limit instead
+(`run(..., {timeLimit})`, default 120 s, `Infinity` for none), counted from dispatch; past it the worker is taken for dead:
+the job fails as `crashed`, and the worker is replaced and counted like any crash.
 
 ## 11. Asset handles (`assets/registry.js`)
 ```

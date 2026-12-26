@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import * as esbuild from 'esbuild';
 import { BROWSERS, settle } from '../tools/browser/launch.mjs';
 import { builtPage, browser, variant } from './pages.mjs';
-import { createScheduler } from '../src/core/jobs/scheduler.js';
+import { createScheduler, JOB_TIME_LIMIT_MS } from '../src/core/jobs/scheduler.js';
 import { createInline } from '../src/core/jobs/inline.js';
 import { PROTOCOL } from '../src/core/jobs/protocol.js';
 import { JOBS } from '../src/app/jobs.js';
@@ -67,7 +67,8 @@ for (const kind of BROWSERS) {
     await page.goto(await suitePage(t));
     const got = await page.eval('runSuite(1, "thread")');
     assert.deepEqual(got.result, { crash: ['crashed', true], behind: 'behind the crash', respawns: 1,
-      hard: 'cancelled', next: 'after the spin', after: ['workers', 1, 1] });
+      hard: 'cancelled', next: 'after the spin', after: ['workers', 1, 1],
+      silent: 'crashed', then: 'after the silence', busy: 'resolved done', respawns2: 2 });
     assert.deepEqual(got.errors, [], 'the crash reached the page');
   });
 
@@ -121,8 +122,11 @@ function faulty() {
     made.push(w);
     return w;
   };
-  return { made, spawn, timers: { set: (fn) => timers.push(fn) - 1, clear: (i) => { timers[i] = null; } },
-    expire: () => timers.forEach((fn, i) => { timers[i] = null; fn?.(); }) };
+  // Ids start at 1, as a browser's do.
+  return { made, spawn,
+    timers: { set: (fn, ms) => timers.push({ fn, ms }), clear: (id) => { timers[id - 1] = null; } },
+    waiting: () => timers.filter(Boolean).map((t) => t.ms),
+    expire: () => timers.forEach((t, i) => { timers[i] = null; t?.fn(); }) };
 }
 function scheduler(options = {}) {
   const net = faulty(), reports = [];
@@ -192,6 +196,39 @@ test('a crash fails the running job, respawns three times, then moves inline', a
   assert.equal(jobs.status().mode, 'inline');
   await drain(jobs);
   assert.deepEqual(await Promise.all(all), ['crashed', 'crashed', 'crashed', 'crashed', 5]);
+});
+
+test('a worker that goes silent fails its job at the time limit and is replaced', async () => {
+  const { jobs, net } = scheduler();
+  net.made[0].ready();
+  assert.deepEqual(net.waiting(), [], 'the ready timeout is over and nothing runs');
+  const lost = outcome(jobs.run('echo', 'lost')), next = outcome(jobs.run('echo', 'next'));
+  assert.deepEqual(net.waiting(), [JOB_TIME_LIMIT_MS]);
+  net.expire();
+  assert.equal(await lost, 'crashed');
+  assert.ok(net.made[0].dead);
+  assert.equal(jobs.status().respawns, 1);
+  net.made[1].ready();
+  net.made[1].ok('served');
+  assert.equal(await next, 'served');
+  assert.deepEqual(net.waiting(), [], 'an answered job leaves no timer');
+});
+
+test('a job sets its own time limit, and a cancelled one is still watched', async () => {
+  const { jobs, net } = scheduler();
+  net.made[0].ready();
+  const short = jobs.run('echo', 1, { timeLimit: 50 });
+  assert.deepEqual(net.waiting(), [50]);
+  short.cancel();
+  assert.equal(await outcome(short), 'cancelled');
+  assert.deepEqual(net.waiting(), [50], 'the worker has not answered yet');
+  net.expire();
+  assert.ok(net.made[0].dead, 'the silent worker was kept');
+  net.made[1].ready();
+  jobs.run('echo', 2, { timeLimit: Infinity });
+  assert.equal(sentTo(net.made[1]).length, 1);
+  assert.deepEqual(net.waiting(), []);
+  assert.throws(() => jobs.run('echo', 3, { timeLimit: 0 }), /timeLimit/);
 });
 
 test('a late or unasked reply is not delivered', async () => {

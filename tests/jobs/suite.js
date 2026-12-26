@@ -86,5 +86,12 @@ export async function threadSuite(jobs) {
   out.hard = await code(spin);
   out.next = await next.promise;
   out.after = [jobs.status().mode, jobs.status().workers, jobs.status().respawns];
+  // A worker that closes itself raises no event anywhere: only the time limit ends the job.
+  const gone = jobs.run('vanish', null, { timeLimit: 1500 }), then = jobs.run('echo', 'after the silence');
+  out.silent = await Promise.race([code(gone), wait(8000).then(() => 'still waiting')]);
+  out.then = await then.promise;
+  // Long and never yielding, but inside its limit: left alone.
+  out.busy = await code(jobs.run('busy', 1500));
+  out.respawns2 = jobs.status().respawns;
   return out;
 }

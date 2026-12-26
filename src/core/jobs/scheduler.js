@@ -1,13 +1,18 @@
 // The caller's end (plan.md section 10): a priority queue, one job in flight per worker so that priority stays real, three
 // kinds of cancel, crash recovery, and the move to inline running when no worker is left. Pure: transports and timers come in.
-//   run(kind, payload, {priority, transfer, signal}) -> { promise, cancel({hard}), setPriority(n) }
+//   run(kind, payload, {priority, transfer, signal, timeLimit}) -> { promise, cancel({hard}), setPriority(n) }
 // A higher priority runs first; equal ones in order of asking. Buffers in transfer leave the caller when the job is sent to
 // a worker, which may be later than run(): the caller must not touch them after run().
+// A worker can die without a word (it closes itself, or is killed for memory), and a silent one cannot be told from one busy
+// in a job that does not yield. So a job on a worker has timeLimit ms to be answered, by default far longer than any job
+// should take; after that the worker is taken for dead. Infinity sets no limit. Inline there is no thread to lose.
 import { JobError, describeError } from '../errors.js';
 import { PROTOCOL } from './protocol.js';
 
 export const READY_TIMEOUT_MS = 5000;
 export const MAX_RESPAWNS = 3;
+export const JOB_TIME_LIMIT_MS = 120000;
+const LONGEST_TIMER_MS = 2147483647;   // a longer setTimeout fires at once
 
 export function createScheduler({ spawn, size, inline, timers, readyTimeout = READY_TIMEOUT_MS, report = () => {}, onChange = () => {} }) {
   const heap = [], slots = [];
@@ -53,6 +58,10 @@ export function createScheduler({ spawn, size, inline, timers, readyTimeout = RE
       catch (e) {
         slot.job = null;
         settle(job, new JobError('clone', describeError(e).message));
+      }
+      // Kept with the slot, not the job: a cancelled job's worker must still be heard from.
+      if (slot.job && slot.transport !== pumped && job.timeLimit <= LONGEST_TIMER_MS) {
+        slot.timer = timers.set(() => crashed(slot, `no answer to a "${job.kind}" job within ${job.timeLimit} ms`), job.timeLimit);
       }
       job.payload = job.transfer = null;
     }
@@ -110,6 +119,7 @@ export function createScheduler({ spawn, size, inline, timers, readyTimeout = RE
     const job = slot.job;
     if (!job || message.id !== job.id) return;
     slot.job = null;
+    timers.clear(slot.timer);
     // A cancelled job was answered already; whatever comes back for it is dropped here.
     if (message.type === 'ok') settle(job, null, message.result);
     else if (message.type === 'err') settle(job, new JobError(message.code, message.message, message.stack));
@@ -147,8 +157,9 @@ export function createScheduler({ spawn, size, inline, timers, readyTimeout = RE
     } else slot.transport.post({ type: 'cancel', id: job.id }, []);
   }
 
-  function run(kind, payload, { priority = 0, transfer = [], signal } = {}) {
-    const job = { id: nextId++, kind, payload, priority, transfer, signal, at: -1, done: false, yes: null, no: null, abort: null };
+  function run(kind, payload, { priority = 0, transfer = [], signal, timeLimit = JOB_TIME_LIMIT_MS } = {}) {
+    if (!(timeLimit > 0)) throw new RangeError(`job "${kind}": timeLimit must be a positive number of ms, not ${timeLimit}`);
+    const job = { id: nextId++, kind, payload, priority, transfer, signal, timeLimit, at: -1, done: false, yes: null, no: null, abort: null };
     const promise = new Promise((yes, no) => { job.yes = yes; job.no = no; });
     const handle = {
       promise,

@@ -28,7 +28,16 @@ export const KINDS = {
     try { for (;;) yield; } finally { finished += 1; }
   },
   finished: () => finished,
-  // These two only make sense on a real worker.
+  // These four only make sense on a real worker.
+  vanish() {
+    self.close();
+    return new Promise(() => {});
+  },
+  busy(ms) {
+    const end = performance.now() + ms;
+    while (performance.now() < end) { /* never yields */ }
+    return 'done';
+  },
   crash() {
     setTimeout(() => { throw new Error('made to crash'); });
     return new Promise(() => {});
