@@ -28,4 +28,31 @@ the button moved and two test helpers changed, and `fault`, `jobs`, `build` and 
 - `tests/build.test.mjs` runs the page against a fake DOM. A new DOM method used at boot (the canvas of part 11) must be
   added there; run the whole `npm test`, not only the files that look related.
 
-NEXT: part 2 (interface and records: plan sections 2-5 and 10).
+## Part 2: interface and records (done)
+**Done**
+- `src/rhi/`: `types formats records cache diag validate rhi`. `createRhi` picks a backend (`auto` falls back with the reason,
+  also when a device offers less than the portable limits). Every portable rule of section 5 that can be checked at creation
+  or at a write is refused by name on both. Shared samplers, layouts and pipelines; owners and dependents counted; report,
+  `describe()`, errors kept under the object's label.
+- Both backends' resource half, earlier than planned (section 16, "As built"): buffers, textures of every format and shape,
+  uploads, samplers, groups, modules, pipelines (WebGL2: epilogue, link, block and sampler places, block size check).
+- `tests/fake/` (recording WebGPU and WebGL2 with real constants, `tools/gl-constants.mjs`); `tests/rhi*.test.mjs`, the last on
+  the three real drivers.
+- The real drivers found what the fakes accepted: no multisampled integers on WebGL2; no BC4/BC5 arrays and only whole-level
+  ASTC writes on Firefox. All three are now rules on both backends (plan sections 5 and 8).
+
+**Times:** `npm test` 356 tests, 2 min 55 s. Full `npm run prove` 456 breaks in 39 files, 15 min 41 s.
+
+**Weak**
+- Nothing is drawn yet, so no upload is verified by its content on a real driver: a wrong row length or a swapped face would
+  only show on the fake. Parts 3 to 5 read the pixels back; until then treat the upload paths as accepted, not proven right.
+- The real-driver test accepts pipelines but never draws with them; the GL epilogue and binding points are unproven there.
+- GL binds buffers, textures and programs directly. Part 4 must send these through the state cache.
+- WebGL2 `compile` links in a microtask, all at once: part 8 adds the one-per-poll and parallel paths and the warm-up.
+- The rules for passes and draws (`baseVertex`, bindings against layouts, sampled-and-drawn, use of destroyed objects at
+  submit) have no code yet: they come with the passes in parts 3 and 4.
+- The largest-index check reads only data as it is written; a `copyBufferToBuffer` into an index buffer is not looked into.
+- Nothing handles a lost device yet (part 10). `rhi` is not wired into the page (part 11).
+
+NEXT: part 3 (WebGPU draw path: plan sections 6 and 14). Start at `src/rhi/webgpu/encode.js`; `tests/fake/rhi.mjs` gives an rhi
+over either fake.
