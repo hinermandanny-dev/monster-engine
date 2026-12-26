@@ -43,6 +43,8 @@ export function open({ token, repo, fetchFn = fetch, branch = 'monster-engine' }
     saveLedger: (l) => write('ledger.json', l.slice(-400)),
     agreement: () => read('agreement.json', branch),
     saveAgreement: (a) => write('agreement.json', a),
+    state: () => read('state.json', branch),
+    saveState: (s) => write('state.json', s),
     /** Mail to us after the cursor, across bus rotations (a comment id only ever grows). */
     mail: async (cursor, now) => {
       const since = new Date(cursor ? now - 3 * 86400e3 : now - 3600e3).toISOString();

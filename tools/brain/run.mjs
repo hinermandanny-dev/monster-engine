@@ -19,6 +19,16 @@ export async function shift({ root, stateDir, env = process.env, priv, now = () 
   const statePath = join(stateDir, 'state.json'), started = now();
   let state = existsSync(statePath) ? JSON.parse(read(statePath)) : { done: [], managerRuns: [], mailCursor: 0 };
   let ledger = null;
+  // This repository is public, so its state branch carries only the fields named here. Everything else (what the commanders and the
+  // owner wrote, timings tied to usage, session output) and the commander's note and order files are kept on the private side.
+  const PUBLIC = ['done', 'gate', 'pass', 'stage', 'sessions', 'rounds', 'idle', 'hardened'], HELD = ['manager-note.md', 'order.json'];
+  const only = (keep) => Object.fromEntries(Object.entries(state).filter(([k]) => keep(k)));
+  const kept = await priv.state();
+  let keptText = JSON.stringify(kept);
+  if (kept) {
+    Object.assign(state, kept.fields);
+    for (const f of HELD) if (kept.files[f] != null) writeFileSync(join(stateDir, f), kept.files[f]);
+  }
 
   const run = (cmd, args, o = {}) => spawnSync(cmd, args, { encoding: 'utf8', maxBuffer: 256 * 1024 * 1024, ...o });
   // Work sessions, and every program they wrote, run as a separate user that cannot read this process, its tokens or the state folder.
@@ -44,11 +54,17 @@ export async function shift({ root, stateDir, env = process.env, priv, now = () 
     const all = existsSync(join(root, 'passes')) ? passes() : [];
     return `# How it is going\n\nUpdated ${new Date(now()).toISOString().slice(0, 16).replace('T', ' ')} UTC.\n\n${state.gate ? `**Waiting for your sign-off: ${state.gate}.**\n\n` : ''}Now: ${state.pass ? `\`${state.pass}\` is ${step[state.stage] || state.stage}.` : 'between passes.'}${state.trouble ? ` The commander is dealing with a problem: ${state.trouble}.` : ''}\n\n${all.map((p) => `- [${state.done.includes(p.id) ? 'x' : ' '}] ${p.id}${p.gate ? ' (your sign-off)' : ''}`).join('\n')}\n`;
   };
-  const save = () => {
-    writeFileSync(join(stateDir, 'STATUS.md'), page());
-    writeFileSync(statePath, JSON.stringify(state, null, 1));
-    git(stateDir, 'add', '-A');
-    if (git(stateDir, 'status', '--porcelain')) { git(stateDir, 'commit', '-q', '-m', 'state'); push(stateDir, 'HEAD:brain-state'); }
+  const save = async () => {
+    const hidden = { fields: only((k) => !PUBLIC.includes(k) && k !== 'mail'), files: Object.fromEntries(HELD.filter((f) => existsSync(join(stateDir, f))).map((f) => [f, read(join(stateDir, f))])) };
+    if (JSON.stringify(hidden) !== keptText) { await priv.saveState(hidden); keptText = JSON.stringify(hidden); }
+    const status = page(), open = JSON.stringify(only((k) => PUBLIC.includes(k)), null, 1);
+    if (leaks(status + open, secrets).length) throw new Error('the public state held a secret');
+    writeFileSync(join(stateDir, 'STATUS.md'), status);
+    writeFileSync(statePath, open);
+    git(stateDir, 'rm', '-q', '--cached', '--ignore-unmatch', ...HELD);
+    git(stateDir, 'add', 'STATUS.md', 'state.json');
+    if (git(stateDir, 'diff', '--cached', '--name-only')) { git(stateDir, 'commit', '-q', '-m', 'state'); push(stateDir, 'HEAD:brain-state'); }
+    writeFileSync(statePath, JSON.stringify(state, null, 1));   // the commander reads the whole state from this local copy
   };
   // tests run without any login in their environment, because they run code a session wrote
   const clean = () => { const e = { ...env }; for (const k of ['CLAUDE_TOKEN', 'PRIVATE_TOKEN', 'GIT_TOKEN', 'PRIVATE_REPO']) delete e[k]; return e; };
@@ -85,7 +101,7 @@ export async function shift({ root, stateDir, env = process.env, priv, now = () 
     // the commander holds the private token, so it only ever stands on the merged main branch, never on a session's work
     git(root, 'checkout', '-q', '-f', 'main'); git(root, 'reset', '-q', '--hard', 'origin/main'); git(root, 'clean', '-ffdxq', '-e', 'node_modules');
     const at = now();
-    state.managerRuns = [...(state.managerRuns || []).filter((t) => at - t < 86400e3), at]; save();
+    state.managerRuns = [...(state.managerRuns || []).filter((t) => at - t < 86400e3), at]; await save();
     const r = claude('commander', `${read(join(HERE, 'stages', 'commander.md'))}\n\nWhy you were woken: ${why}\n`, { PRIVATE_TOKEN: secrets[1], PRIVATE_REPO: env.PRIVATE_REPO, BRAIN_STATE: stateDir });
     await book('commander', usage, at, r);
     if (r.login) await loginLost();
@@ -96,21 +112,21 @@ export async function shift({ root, stateDir, env = process.env, priv, now = () 
       const p = usage.week.pct - (1 - (usage.week.resetsAt - now()) / (7 * 86400e3)) * cfg.maxWeekPct;
       state.offPaceTold = Math.abs(p) >= cfg.offPacePct ? Math.sign(p) : 0;
     }
-    save(); log(`[brain] commander ends ${r.failed ? 'failed' : 'ok'}`);
+    await save(); log(`[brain] commander ends ${r.failed ? 'failed' : 'ok'}`);
   }
   async function loginLost() {
     if (state.loginTold) return;
-    state.loginTold = true; save();
+    state.loginTold = true; await save();
     await priv.say('dan', 'Monster game: the Claude login in the repo secrets was refused, so nothing can run. Make a new one and replace the secret CLAUDE_TOKEN (TURN-ON.cmd).');
   }
 
   /** One work session on the current pass. Returns false when the shift should stop. */
   async function work(usage) {
     const list = passes(), next = nextPass(list, state.done, readdirSync(join(root, 'passes', 'approved')).filter((f) => f !== 'README.md'));
-    if (next.finished) { state.gate = null; state.trouble = 'every pass is done'; save(); return false; }
+    if (next.finished) { state.gate = null; state.trouble = 'every pass is done'; await save(); return false; }
     if (next.gate) {
       if (state.gate !== next.gate) { Object.assign(state, { gate: next.gate, pass: `gate-${next.gate}`, stage: 'harden', hardened: 0, idle: 0, failure: null }); await priv.say('dan', `Monster game: the ${next.gate} gate is built and waits for your eyes. Meanwhile I keep testing everything under it.`); }
-      if (state.hardened >= cfg.maxHardenSessions || state.idle >= 2) { save(); return false; }
+      if (state.hardened >= cfg.maxHardenSessions || state.idle >= 2) { await save(); return false; }
     } else if (state.pass !== next.pass) Object.assign(state, { gate: null, pass: next.pass, stage: 'study', sessions: 0, rounds: 0, idle: 0, hardened: 0, failure: null, trouble: null, troubleTold: null });
 
     const orderFile = join(stateDir, 'order.json'), order = existsSync(orderFile) ? JSON.parse(read(orderFile)) : null;   // the commander sent a fixer or a tester first
@@ -118,7 +134,7 @@ export async function shift({ root, stateDir, env = process.env, priv, now = () 
     git(root, 'checkout', '-q', '-f', 'main'); git(root, 'reset', '-q', '--hard', 'origin/main'); git(root, 'clean', '-fdq', '-e', 'node_modules');
     const there = run('git', ['-c', 'core.hooksPath=/dev/null', ...auth, 'fetch', '-q', 'origin', `${branch}:refs/remotes/origin/${branch}`], { cwd: root }).status === 0;
     git(root, 'checkout', '-q', '-B', branch, there ? `origin/${branch}` : 'origin/main');
-    if (there && run('git', ['-c', 'core.hooksPath=/dev/null', 'merge', '-q', '--no-edit', 'origin/main'], { cwd: root }).status !== 0) { run('git', ['-c', 'core.hooksPath=/dev/null', 'merge', '--abort'], { cwd: root }); state.trouble = `${id}: main moved and does not merge into the pass`; save(); return false; }
+    if (there && run('git', ['-c', 'core.hooksPath=/dev/null', 'merge', '-q', '--no-edit', 'origin/main'], { cwd: root }).status !== 0) { run('git', ['-c', 'core.hooksPath=/dev/null', 'merge', '--abort'], { cwd: root }); state.trouble = `${id}: main moved and does not merge into the pass`; await save(); return false; }
     if (existsSync(join(root, 'package-lock.json'))) lent('npm', ['ci', '--no-audit', '--no-fund'], { cwd: root, env: clean(), timeout: 15 * 60e3 });
     mkdirSync(join(root, folder), { recursive: true });
     const base = git(root, 'rev-parse', 'HEAD'), file = (n) => join(root, folder, n);
@@ -139,12 +155,12 @@ export async function shift({ root, stateDir, env = process.env, priv, now = () 
     const found = leaks(git(root, 'log', '-p', '--no-color', '--format=%B', `${base}..HEAD`), secrets);
     // the check covers forbidden files inside the session's own commits as well, since those would be pushed with their history
     const hidden = forbidden(git(root, 'log', '--name-only', '--format=', `${base}..HEAD`).split('\n').filter(Boolean)).filter((f) => f.startsWith('assets/'));
-    if (found.length || hidden.length) { git(root, 'reset', '-q', '--hard', base); state.trouble = `${id}: a session's work held ${[...found, ...(hidden.length ? ['creature files'] : [])].join(', ')}; it was thrown away before any push`; save(); log(`[brain] ${id} ${stage} blocked by the leak guard`); return false; }
+    if (found.length || hidden.length) { git(root, 'reset', '-q', '--hard', base); state.trouble = `${id}: a session's work held ${[...found, ...(hidden.length ? ['creature files'] : [])].join(', ')}; it was thrown away before any push`; await save(); log(`[brain] ${id} ${stage} blocked by the leak guard`); return false; }
     if (r.failed) {
       if (git(root, 'rev-parse', 'HEAD') !== base) push(root, `${branch}:${branch}`);
       state.errors = r.limit ? 0 : (state.errors || 0) + 1;
-      if (state.errors >= 3) { state.errors = 0; state.trouble = `${id}: three sessions in a row ended with errors`; save(); return false; }
-      save(); log(`[brain] ${id} ${stage} ended ${r.limit ? 'at a usage limit' : 'with an error'}`); return !r.limit;
+      if (state.errors >= 3) { state.errors = 0; state.trouble = `${id}: three sessions in a row ended with errors`; await save(); return false; }
+      await save(); log(`[brain] ${id} ${stage} ended ${r.limit ? 'at a usage limit' : 'with an error'}`); return !r.limit;
     }
     state.errors = 0;
     git(root, 'clean', '-fdq', '-e', 'node_modules');
@@ -164,7 +180,7 @@ export async function shift({ root, stateDir, env = process.env, priv, now = () 
     } else if (!order && stage === 'harden' && !facts.tests && facts.changed) {
       fetchMain(); git(root, 'checkout', '-q', '-B', 'main', 'origin/main'); git(root, 'merge', '-q', '--no-ff', branch, '-m', `Hardening before ${state.gate}`); push(root, 'main:main');
     }
-    save(); log(`[brain] ${id} ${stage} ends, next ${state.pass ? state.stage : 'pass'}`);
+    await save(); log(`[brain] ${id} ${stage} ends, next ${state.pass ? state.stage : 'pass'}`);
     return true;
   }
 
@@ -220,14 +236,14 @@ export async function shift({ root, stateDir, env = process.env, priv, now = () 
     if (!state.mailCursor && !state.mail.length) state.mailCursor = 1;
     // With no usage reading nothing may run, not even the commander, so the owner's mail would sit unanswered. Say so without a session, once per message.
     const asked = !usage && state.mail.filter((m) => field(m.body, 'from').toLowerCase() === 'dan' && m.id > (state.pausedTold || 0)).pop();
-    if (asked) { await priv.say('dan', 'Monster game is paused: the shared usage reading is unavailable (usually an expired Claude login), so no session can start. Your message is kept and will be answered when the reading is back.', asked.id); state.pausedTold = asked.id; save(); }
+    if (asked) { await priv.say('dan', 'Monster game is paused: the shared usage reading is unavailable (usually an expired Claude login), so no session can start. Your message is kept and will be answered when the reading is back.', asked.id); state.pausedTold = asked.id; await save(); }
     const why = managerDue({ mail: state.mail, usage, state, agreement, now: t, cfg });
     if (why) { await commander(why, usage); worked = true; continue; }
     const may = mayStart({ usage, ledger, agreement, now: t, cfg });
     const stuck = state.trouble && state.troubleTold === state.trouble && !existsSync(join(stateDir, 'manager-note.md')) && !existsSync(join(stateDir, 'order.json'));
     if (may.ok && !stuck) { if (state.trouble && !stuck && state.troubleTold === state.trouble) { state.trouble = null; state.troubleTold = null; } if (await work(usage)) { worked = true; continue; } worked = true; }
     else log(`[brain] waiting: ${stuck ? 'needs a decision' : may.why}`);
-    save();
+    await save();
     if (worked && t - started >= cfg.idleShiftMin * 60e3) return 'again';
     await sleep(cfg.tickMin * 60e3);
   }
