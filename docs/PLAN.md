@@ -1,7 +1,7 @@
 # Monster Engine: master plan
 
 Companion files: `ARCHITECTURE.md` (how), `ART-BAR.md` (what finished looks like),
-`RESEARCH.md` (sources), `passes/` (the work, in order), `../RUN.md` (how it runs).
+`RESEARCH.md` (sources), `GITHUB.md` (how GitHub is used), `passes/` (the work, in order), `../RUN.md` (how it runs).
 
 ## 1. The target, stated honestly
 "AAAA" here means: nothing on screen reads as placeholder, the frame holds up in a still and in motion, and every
