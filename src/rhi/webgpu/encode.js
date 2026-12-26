@@ -1,13 +1,17 @@
 // WebGPU command encoding, submission and readback (plan.md sections 6 and 9). Wrappers forward; the pass descriptor handed to
 // WebGPU is kept and refilled, so that only what the API itself returns is made each frame.
 import { RhiError, LIMITS } from '../types.js';
+import { TIMED_PASSES } from '../timing.js';
 
 const ZERO = Object.freeze([0, 0, 0, 0]);
-const COPY_DST = 0x8, MAP_READ = 0x1, MAP_MODE_READ = 1;
+const COPY_DST = 0x8, COPY_SRC = 0x4, QUERY_RESOLVE = 0x200, MAP_READ = 0x1, MAP_MODE_READ = 1;
+// Two timestamps of eight bytes for each pass.
+const TIMES = TIMED_PASSES * 16;
 const align = (n, to) => Math.ceil(n / to) * to;
 
 // context(): the canvas context, for the surface's view of this frame.
-export function createEncoding(device, scoped, context, validate) {
+export function createEncoding(device, scoped, context, validate, timings) {
+  const timed = device.features.has('timestamp-query');
   const lists = [];   // one array per count, so that submit makes none
   // The canvas gives a new texture every frame; its view is asked for when a pass uses it.
   const viewOf = (view) => (view.surface ? context().getCurrentTexture().createView() : view.native);
@@ -20,12 +24,37 @@ export function createEncoding(device, scoped, context, validate) {
   const checkedFinish = (label, encoder) => scoped(label, () => encoder.finish());
   const checkedSubmit = (label, list) => scoped(label, () => device.queue.submit(list));
 
+  // What one command buffer's timed passes are written into: queries, a buffer they are resolved into, and one to read.
+  const timerNative = () => ({
+    querySet: device.createQuerySet({ label: 'timers', type: 'timestamp', count: TIMED_PASSES * 2 }),
+    resolve: device.createBuffer({ label: 'timers resolved', size: TIMES, usage: QUERY_RESOLVE | COPY_SRC }),
+    read: device.createBuffer({ label: 'timers read', size: TIMES, usage: MAP_READ | COPY_DST }),
+  });
+
+  // Answers some frames later; the batch is free again then. Apart from submit, so that its closures cost untimed frames nothing.
+  function collect(batch) {
+    const { read } = batch.native;
+    read.mapAsync(MAP_MODE_READ).then(() => {
+      // Read as halves: a 64 bit view would make a BigInt of every number.
+      const words = new Uint32Array(read.getMappedRange());
+      for (let i = 0; i < batch.count; i++) {
+        const at = i * 4;
+        batch.ns[i] = (words[at + 3] - words[at + 1]) * 4294967296 + (words[at + 2] - words[at]);
+      }
+      read.unmap();
+      timings.publish(batch);
+      timings.give(batch);
+    }, () => timings.give(batch));
+  }
+
   class Encoder {
     constructor() {
       this.label = '';
       this.encoder = null;
       this.pass = null;
       this.commands = null;
+      this.batch = null;
+      this.writes = { querySet: null, beginningOfPassWriteIndex: 0, endOfPassWriteIndex: 1 };
       this.descriptor = { label: '' };
       this.colors = [];
       for (let n = 0; n <= LIMITS.colorTargets; n++) {
@@ -33,13 +62,35 @@ export function createEncoding(device, scoped, context, validate) {
       }
       this.depth = { view: null, depthClearValue: 0, depthLoadOp: undefined, depthStoreOp: undefined, stencilClearValue: 0,
         stencilLoadOp: undefined, stencilStoreOp: undefined };
-      this.passDesc = { label: '', colorAttachments: this.colors[0], depthStencilAttachment: undefined };
+      this.passDesc = { label: '', colorAttachments: this.colors[0], depthStencilAttachment: undefined, timestampWrites: undefined };
+      this.computeDesc = { label: '', timestampWrites: undefined };
     }
 
     begin(label) {
       this.label = label;
       this.descriptor.label = label;
       this.encoder = device.createCommandEncoder(this.descriptor);
+    }
+
+    // -> where this pass writes its two times, or undefined where it is not timed.
+    timer(name) {
+      if (!name || !timed) return undefined;
+      this.batch ??= timings.take();
+      if (!this.batch) return undefined;
+      this.batch.native ??= timerNative();
+      const slot = timings.add(this.batch, name);
+      if (slot < 0) return undefined;
+      const writes = this.writes;
+      writes.querySet = this.batch.native.querySet;
+      writes.beginningOfPassWriteIndex = slot * 2;
+      writes.endOfPassWriteIndex = slot * 2 + 1;
+      return writes;
+    }
+
+    beginComputePass(desc) {
+      this.computeDesc.label = desc.label;
+      this.computeDesc.timestampWrites = this.timer(desc.timer);
+      this.pass = this.encoder.beginComputePass(this.computeDesc);
     }
 
     beginPass(desc) {
@@ -68,6 +119,7 @@ export function createEncoding(device, scoped, context, validate) {
         to.stencilStoreOp = d.stencilStoreOp;
       }
       out.depthStencilAttachment = d ? this.depth : undefined;
+      out.timestampWrites = this.timer(desc.timer);
       this.pass = this.encoder.beginRenderPass(out);
     }
 
@@ -84,6 +136,10 @@ export function createEncoding(device, scoped, context, validate) {
     setStencilReference(reference) { this.pass.setStencilReference(reference); }
     draw(vertices, instances, firstVertex, firstInstance) { this.pass.draw(vertices, instances, firstVertex, firstInstance); }
     drawIndexed(indices, instances, firstIndex, baseVertex, firstInstance) { this.pass.drawIndexed(indices, instances, firstIndex, baseVertex, firstInstance); }
+    drawIndirect(record, offset) { this.pass.drawIndirect(record.native, offset); }
+    drawIndexedIndirect(record, offset) { this.pass.drawIndexedIndirect(record.native, offset); }
+    dispatchWorkgroups(x, y, z) { this.pass.dispatchWorkgroups(x, y, z); }
+    dispatchWorkgroupsIndirect(record, offset) { this.pass.dispatchWorkgroupsIndirect(record.native, offset); }
     endPass() {
       this.pass.end();
       this.pass = null;
@@ -96,6 +152,12 @@ export function createEncoding(device, scoped, context, validate) {
     copyTextureToTexture(from, to) { this.encoder.copyTextureToTexture(box(from), box(to), [from.width, from.height, from.depth]); }
     // WebGPU reports what was wrong in a pass here.
     finish() {
+      const batch = this.batch;
+      if (batch?.count) {
+        const { querySet, resolve, read } = batch.native;
+        this.encoder.resolveQuerySet(querySet, 0, batch.count * 2, resolve, 0);
+        this.encoder.copyBufferToBuffer(resolve, 0, read, 0, batch.count * 16);
+      }
       this.commands = validate ? checkedFinish(this.label, this.encoder) : this.encoder.finish();
       this.encoder = null;
     }
@@ -129,6 +191,13 @@ export function createEncoding(device, scoped, context, validate) {
       }
       if (validate) checkedSubmit(count ? encoders[0].label : 'submit', list);
       else device.queue.submit(list);
+      for (let i = 0; i < count; i++) {
+        const batch = encoders[i].batch;
+        if (!batch) continue;
+        encoders[i].batch = null;
+        if (batch.count) collect(batch);
+        else timings.give(batch);
+      }
     },
 
     // region: checkReadTexture's. `native` is the texture to copy from. -> tight rows, row 0 first, layer after layer.

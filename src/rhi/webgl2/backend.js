@@ -13,6 +13,7 @@ import { createReplay } from './replay.js';
 import { createPresent } from './present.js';
 import { createReadback } from './readback.js';
 import { createCopies } from './copy.js';
+import { createTimer } from './timer.js';
 
 export const CONTEXT_ATTRIBUTES = { alpha: false, antialias: false, depth: false, stencil: false, preserveDrawingBuffer: false,
   powerPreference: 'high-performance' };
@@ -22,7 +23,7 @@ export const EXTENSIONS = ['EXT_color_buffer_float', 'OES_texture_float_linear',
 // For tests and diagnosis: behave as a driver without the extension.
 const FORCED = { noClipControl: 'EXT_clip_control', noParallelCompile: 'KHR_parallel_shader_compile', noDrawBuffersIndexed: 'OES_draw_buffers_indexed' };
 
-export async function openWebGL2({ canvas, diag, validate, force, timers, stats }) {
+export async function openWebGL2({ canvas, diag, validate, force, timers, stats, timings }) {
   const gl = canvas?.getContext('webgl2', CONTEXT_ATTRIBUTES);
   if (!gl) throw new RhiError('no-webgl2', 'this browser gives no WebGL2 context');
   const hidden = new Set(Object.entries(FORCED).filter(([name]) => force[name]).map(([, extension]) => extension));
@@ -80,7 +81,8 @@ export async function openWebGL2({ canvas, diag, validate, force, timers, stats 
   const copies = createCopies(gl, glc, state, targets, textures);
   // fresh: no pass has touched the surface since beginFrame.
   const frame = { fresh: false };
-  const replay = createReplay({ gl, state, targets, vertex, copies, fallback, check, frame });
+  const timer = createTimer(gl, ext.get('EXT_disjoint_timer_query_webgl2') ?? null, timings, timers);
+  const replay = createReplay({ gl, state, targets, vertex, copies, fallback, check, frame, timer });
 
   // An index buffer lives on the one target WebGL2 lets it, which is part of the bound vertex array.
   function bindBuffer(usage, buffer) {
@@ -187,6 +189,7 @@ export async function openWebGL2({ canvas, diag, validate, force, timers, stats 
       present?.dispose();
       readback.dispose();
       copies.dispose();
+      timer.dispose();
       if (nearest) gl.deleteSampler(nearest);
       textures.dispose();
     },

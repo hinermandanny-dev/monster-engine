@@ -18,6 +18,7 @@ import { cacheKey } from './cache.js';
 import { createMipmaps } from './mipmap.js';
 import { createRing, UNIFORM_RING } from './ring.js';
 import { createUploads } from './uploads.js';
+import { createTimings } from './timing.js';
 import { openWebGPU } from './webgpu/backend.js';
 import { openWebGL2 } from './webgl2/backend.js';
 
@@ -58,10 +59,10 @@ function checkLimits(limits) {
   }
 }
 
-async function openBackend({ backend, gpu, canvas, diag, validate, force, readableSurface, timers, stats }) {
+async function openBackend({ backend, gpu, canvas, diag, validate, force, readableSurface, timers, stats, timings }) {
   const backends = {
-    webgpu: () => openWebGPU({ gpu, diag, validate }),
-    webgl2: () => openWebGL2({ canvas, diag, validate, force, timers, stats }),
+    webgpu: () => openWebGPU({ gpu, diag, validate, timings }),
+    webgl2: () => openWebGL2({ canvas, diag, validate, force, timers, stats, timings }),
   };
   // A backend whose driver offers too little is one that could not be opened.
   const open = async (name) => {
@@ -88,8 +89,9 @@ async function openBackend({ backend, gpu, canvas, diag, validate, force, readab
 export async function createRhi({ canvas, gpu, backend = 'auto', validate = false, log = null, force = {}, readableSurface = false,
   timers = globalThis } = {}) {
   const diag = createDiag(log);
-  const stats = { submits: 0, skippedDraws: 0, streamGrowths: 0, ringPages: 0 };
-  const { device, reason } = await openBackend({ backend, gpu, canvas, diag, validate, force, readableSurface, timers, stats });
+  const stats = { submits: 0, skippedDraws: 0, skippedDispatches: 0, streamGrowths: 0, ringPages: 0, untimedPasses: 0 };
+  const timings = createTimings(stats);
+  const { device, reason } = await openBackend({ backend, gpu, canvas, diag, validate, force, readableSurface, timers, stats, timings });
   const support = formatSupport(device.name, device.features);
   const cache = new Map(), pending = new Set();
   // Pipelines ever asked for and ever answered, so that progress only goes forward, also when more are asked for meanwhile.
@@ -203,6 +205,9 @@ export async function createRhi({ canvas, gpu, backend = 'auto', validate = fals
     backend: device.name,
     surface,
     stats,
+    // Milliseconds of the GPU's time by the name a pass gave as `timer`, the latest measured, some frames late. Empty, never
+    // zero, where caps.timestamps is false.
+    timings: timings.values,
     createCommandEncoder(label) {
       if (disposed) throw new RhiError('disposed', 'the rhi was disposed');
       return encoding.createCommandEncoder(label);
@@ -379,7 +384,7 @@ export async function createRhi({ canvas, gpu, backend = 'auto', validate = fals
         else if (r.wrapper.state) pipelines[r.wrapper.state]++;
       }
       return { backend: device.name, reason, internalResources: totals.internal, info: { ...device.info }, features: [...device.features].sort(), limits: { ...device.limits },
-        caps: { ...device.caps }, formats: [...support.keys()], errorCount: diag.errors, log: diag.entries(),
+        caps: { ...device.caps }, formats: [...support.keys()], errorCount: diag.errors, log: diag.entries(), timings: { ...timings.values },
         resources: { count: totals.count, bytes: totals.bytes, byKind: totals.byKind }, pipelines, stats: { ...stats },
         surface: surface && { format: surface.format, width: canvas.width, height: canvas.height } };
     },

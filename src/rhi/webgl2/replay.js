@@ -5,8 +5,9 @@ import { formatInfo, mipSize } from '../formats.js';
 import { OP, CLEAR, DISCARD, STENCIL_CLEAR, STENCIL_DISCARD } from './stream.js';
 import { applyPipeline } from './pipeline.js';
 
-// deps: { gl, state, targets, vertex, copies, fallback (the sampler of a pair without one), check(label), frame: { fresh } }
-export function createReplay({ gl, state, targets, vertex, copies, fallback, check, frame }) {
+// deps: { gl, state, targets, vertex, copies, fallback (the sampler of a pair without one), check(label), frame: { fresh },
+// timer: timer.js }
+export function createReplay({ gl, state, targets, vertex, copies, fallback, check, frame, timer }) {
   // The two sides of the copy being run, kept so that replaying one makes nothing.
   const newSide = () => ({ record: null, mipLevel: 0, x: 0, y: 0, z: 0, offset: 0, bytesPerRow: 0, rowsPerImage: 0, width: 0, height: 0, depth: 0 });
   const from = newSide(), to = newSide();
@@ -53,6 +54,8 @@ export function createReplay({ gl, state, targets, vertex, copies, fallback, che
   function beginPass(s, at) {
     const words = s.words;
     label = s.refs[s.at++];
+    // Around the whole pass, its clears and its resolve included, as WebGPU's timestamps are.
+    timer.begin(s.refs[s.at++]);
     count = words[at++];
     let width = 0, height = 0;
     const clears = at;
@@ -152,6 +155,7 @@ export function createReplay({ gl, state, targets, vertex, copies, fallback, che
     colors.fill(null);
     resolves.fill(null);
     depth = null;
+    timer.end();
     check(label);
   }
 
@@ -284,6 +288,7 @@ export function createReplay({ gl, state, targets, vertex, copies, fallback, che
         default: throw new Error(`rhi: no command ${words[at - 1]}`);
       }
     }
+    timer.flush();
     return drewSurface;
   };
 }

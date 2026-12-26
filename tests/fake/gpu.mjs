@@ -4,7 +4,8 @@ const DEFAULT_LIMITS = { maxBindGroups: 4, maxUniformBufferBindingSize: 65536, m
   maxDynamicUniformBuffersPerPipelineLayout: 8, maxUniformBuffersPerShaderStage: 12, maxSampledTexturesPerShaderStage: 16,
   maxSamplersPerShaderStage: 16, maxVertexBuffers: 8, maxVertexAttributes: 16, maxVertexBufferArrayStride: 2048, maxColorAttachments: 8,
   maxColorAttachmentBytesPerSample: 32, maxInterStageShaderVariables: 16, maxTextureDimension2D: 8192, maxTextureDimension3D: 2048,
-  maxTextureArrayLayers: 256 };
+  maxTextureArrayLayers: 256, maxStorageBuffersPerShaderStage: 8, maxStorageTexturesPerShaderStage: 4,
+  maxStorageBufferBindingSize: 134217728, maxComputeWorkgroupsPerDimension: 65535 };
 export const ALL_FEATURES = ['texture-compression-bc', 'texture-compression-etc2', 'texture-compression-astc', 'float32-filterable',
   'float32-blendable', 'rg11b10ufloat-renderable', 'depth32float-stencil8', 'timestamp-query', 'indirect-first-instance'];
 
@@ -12,6 +13,7 @@ export function fakeGpu({ features = ALL_FEATURES, limits = {}, adapter = true, 
   const calls = [], uncaptured = [], failing = new Map(), scopes = [];
   const live = new Set();
   let requested = null;
+  const clock = { now: 5_000_000_000, passTime: 2_000_000 };
 
   function report(message) {
     const scope = scopes.at(-1);
@@ -33,7 +35,11 @@ export function fakeGpu({ features = ALL_FEATURES, limits = {}, adapter = true, 
       failing.delete('mapAsync');
       if (message) throw Object.assign(new Error(message), { name: message.split(':')[0] });
     };
-    object.getMappedRange = () => Uint8Array.from({ length: object.desc.size }, (_, i) => pattern(i)).buffer;
+    object.getMappedRange = () => {
+      const out = Uint8Array.from({ length: object.desc.size }, (_, i) => pattern(i));
+      if (object.bytes) out.set(object.bytes);
+      return out.buffer;
+    };
     object.unmap = () => calls.push(['unmap', object.label]);
   }
   // A command encoder remembers what it was given, so that submit can refuse what was destroyed since.
@@ -41,25 +47,56 @@ export function fakeGpu({ features = ALL_FEATURES, limits = {}, adapter = true, 
     const used = [];
     const use = (...objects) => used.push(...objects.filter(Boolean));
     const record = (name) => (...args) => { call(name, ...args); };
+    const bound = (index, group) => { for (const { resource } of group.desc.entries) use(resource.buffer ?? resource.texture); };
+    // A timed pass writes the clock at its two ends; each pass takes `passTime` nanoseconds of it.
+    const stamp = (writes) => {
+      if (!writes) return;
+      const { querySet, beginningOfPassWriteIndex: from, endOfPassWriteIndex: to } = writes;
+      querySet.times[from] = clock.now;
+      clock.now += clock.passTime;
+      querySet.times[to] = clock.now;
+    };
     return {
       label: desc.label,
       // The descriptor is the caller's to refill, so the fake keeps a copy of what it said.
+      beginComputePass(d) {
+        call('beginComputePass', { label: d.label, timestampWrites: d.timestampWrites && { ...d.timestampWrites } });
+        stamp(d.timestampWrites);
+        return {
+          setPipeline: record('setPipeline'), end: record('end'), dispatchWorkgroups: record('dispatchWorkgroups'),
+          setBindGroup(index, group, ...rest) { call('setBindGroup', index, group, ...rest); bound(index, group); },
+          dispatchWorkgroupsIndirect(buffer, offset) { call('dispatchWorkgroupsIndirect', buffer, offset); use(buffer); },
+        };
+      },
+      resolveQuerySet(querySet, first, count, buffer, offset) {
+        call('resolveQuerySet', querySet, first, count, buffer, offset);
+        buffer.bytes = new Uint8Array(BigUint64Array.from(querySet.times.slice(first, first + count), (t) => BigInt(t ?? 0)).buffer);
+        use(buffer);
+      },
       beginRenderPass(d) {
         const colors = d.colorAttachments.map((a) => ({ ...a }));
-        call('beginRenderPass', { label: d.label, colorAttachments: colors, depthStencilAttachment: d.depthStencilAttachment && { ...d.depthStencilAttachment } });
+        call('beginRenderPass', { label: d.label, colorAttachments: colors, depthStencilAttachment: d.depthStencilAttachment && { ...d.depthStencilAttachment },
+          timestampWrites: d.timestampWrites && { ...d.timestampWrites } });
+        stamp(d.timestampWrites);
         for (const a of colors) use(a.view.texture, a.resolveTarget?.texture);
         use(d.depthStencilAttachment?.view.texture);
         return {
           setPipeline: record('setPipeline'), setViewport: record('setViewport'), setScissorRect: record('setScissorRect'),
           setBlendConstant: record('setBlendConstant'), setStencilReference: record('setStencilReference'),
           draw: record('draw'), drawIndexed: record('drawIndexed'), end: record('end'),
-          setBindGroup(index, group, ...rest) { call('setBindGroup', index, group, ...rest); for (const { resource } of group.desc.entries) use(resource.buffer ?? resource.texture); },
+          drawIndirect(buffer, offset) { call('drawIndirect', buffer, offset); use(buffer); },
+          drawIndexedIndirect(buffer, offset) { call('drawIndexedIndirect', buffer, offset); use(buffer); },
+          setBindGroup(index, group, ...rest) { call('setBindGroup', index, group, ...rest); bound(index, group); },
           setVertexBuffer(slot, buffer, offset, size) { call('setVertexBuffer', slot, buffer, offset, size); use(buffer); },
           setIndexBuffer(buffer, format, offset, size) { call('setIndexBuffer', buffer, format, offset, size); use(buffer); },
         };
       },
       copyTextureToBuffer(from, to, size) { call('copyTextureToBuffer', from, to, size); use(from.texture, to.buffer); },
-      copyBufferToBuffer(from, at, to, toAt, size) { call('copyBufferToBuffer', from, at, to, toAt, size); use(from, to); },
+      copyBufferToBuffer(from, at, to, toAt, size) {
+        call('copyBufferToBuffer', from, at, to, toAt, size);
+        if (from.bytes) to.bytes = from.bytes.slice(at, at + size);
+        use(from, to);
+      },
       // The descriptors are the caller's to refill, so copies of what they said are kept.
       copyBufferToTexture(from, to, size) { call('copyBufferToTexture', { ...from }, { ...to }, [...size]); use(from.buffer, to.texture); },
       copyTextureToTexture(from, to, size) { call('copyTextureToTexture', { ...from }, { ...to }, [...size]); use(from.texture, to.texture); },
@@ -104,6 +141,7 @@ export function fakeGpu({ features = ALL_FEATURES, limits = {}, adapter = true, 
       texture.createView = (view) => { call('createView', view); alive(texture); return { type: 'view', label: view.label, texture, desc: view }; };
       return texture;
     },
+    createQuerySet(desc) { call('createQuerySet', desc); return { ...thing('query-set', desc), times: new Array(desc.count) }; },
     createSampler(desc) { call('createSampler', desc); return thing('sampler', desc); },
     createBindGroupLayout(desc) { call('createBindGroupLayout', desc); return thing('bind-group-layout', desc); },
     createPipelineLayout(desc) { call('createPipelineLayout', desc); return thing('pipeline-layout', desc); },
@@ -141,7 +179,7 @@ export function fakeGpu({ features = ALL_FEATURES, limits = {}, adapter = true, 
       requestDevice: async (desc) => { requested = desc; return Object.assign(device, { features: new Set(desc.requiredFeatures) }); },
     } : null),
   };
-  return { gpu, device, calls, canvas, pattern, live: () => live.size, requested: () => requested,
+  return { gpu, device, calls, canvas, pattern, clock, live: () => live.size, requested: () => requested,
     fail: (name, message) => failing.set(name, message),
     named: (name) => calls.filter((c) => c[0] === name) };
 }

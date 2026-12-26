@@ -86,6 +86,7 @@ export function createRecorder(counters) {
       const colors = desc.colorAttachments, count = colors?.length ?? 0, d = desc.depthStencilAttachment;
       op(OP.PASS, 4 + count * 6);
       s.ref(desc.label);
+      s.ref(desc.timer ?? null);
       s.word(count);
       for (let i = 0; i < count; i++) {
         const a = colors[i], uint = !a.view.surface && formatInfo(a.view.texture.format).sample === 'uint';

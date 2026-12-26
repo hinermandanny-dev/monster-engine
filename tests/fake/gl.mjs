@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { fakeState } from './gl-state.mjs';
 
 const REAL = JSON.parse(readFileSync(new URL('./gl-constants.json', import.meta.url), 'utf8'));
-const KINDS = ['Buffer', 'Texture', 'Renderbuffer', 'Sampler', 'Shader', 'Program', 'VertexArray', 'Framebuffer'];
+const KINDS = ['Buffer', 'Texture', 'Renderbuffer', 'Sampler', 'Shader', 'Program', 'VertexArray', 'Framebuffer', 'Query'];
 const PARAMETERS = { MAX_SAMPLES: 4, MAX_UNIFORM_BLOCK_SIZE: 65536, UNIFORM_BUFFER_OFFSET_ALIGNMENT: 256, MAX_VERTEX_UNIFORM_BLOCKS: 12,
   MAX_FRAGMENT_UNIFORM_BLOCKS: 12, MAX_TEXTURE_IMAGE_UNITS: 16, MAX_VERTEX_TEXTURE_IMAGE_UNITS: 16, MAX_COMBINED_TEXTURE_IMAGE_UNITS: 32,
   MAX_VERTEX_ATTRIBS: 16, MAX_COLOR_ATTACHMENTS: 8, MAX_DRAW_BUFFERS: 8, MAX_VARYING_VECTORS: 15, MAX_TEXTURE_SIZE: 8192,
@@ -44,6 +44,19 @@ export function fakeGl({ extensions = ALL_EXTENSIONS, parameters = {}, context =
   for (const name of ['bindRenderbuffer', 'pixelStorei', 'texStorage2D', 'texStorage3D', 'renderbufferStorageMultisample', 'texSubImage2D',
     'texSubImage3D', 'compressedTexSubImage2D', 'compressedTexSubImage3D', 'samplerParameteri', 'samplerParameterf', 'compileShader',
     'uniform1i', 'uniformBlockBinding']) method(name);
+  // A timer query: each takes `passTime` nanoseconds, and is answered once the test has set `answered`. Reading the disjoint
+  // flag clears it, as a driver does.
+  const timing = { passTime: 2_000_000, answered: true, disjoint: false, running: null };
+  method('beginQuery', (target, query) => {
+    if (timing.running) errors.push(gl.INVALID_OPERATION);
+    timing.running = query;
+    query.ns = timing.passTime;
+  });
+  method('endQuery', () => {
+    if (!timing.running) errors.push(gl.INVALID_OPERATION);
+    timing.running = null;
+  });
+  method('getQueryParameter', (query, what) => (what === gl.QUERY_RESULT_AVAILABLE ? timing.answered : query.ns));
   method('attachShader', (program, shader) => { (program.shaders ??= []).push(shader); });
   method('linkProgram', (program) => { program.queries = 0; });
   const extended = {};
@@ -73,7 +86,15 @@ export function fakeGl({ extensions = ALL_EXTENSIONS, parameters = {}, context =
   method('getActiveUniformBlockParameter', (program, index) => blockSizes[program.blocks[index]] ?? 16);
   method('getUniformLocation', (program, name) => (name.startsWith('unused') ? null : { name }));
 
-  gl.getParameter = (value) => (model.answer(value) ? model.answer(value)() : values.get(value));
+  const DISJOINT = REAL.extensions.EXT_disjoint_timer_query_webgl2.GPU_DISJOINT_EXT;
+  gl.getParameter = (value) => {
+    if (value === DISJOINT) {
+      const was = timing.disjoint;
+      timing.disjoint = false;
+      return was;
+    }
+    return model.answer(value) ? model.answer(value)() : values.get(value);
+  };
   gl.isEnabled = model.isEnabled;
   gl.getIndexedParameter = model.indexed;
   gl.getError = () => errors.shift() ?? gl.NO_ERROR;
@@ -90,7 +111,7 @@ export function fakeGl({ extensions = ALL_EXTENSIONS, parameters = {}, context =
   };
 
   const canvas = { width: 16, height: 16, getContext(type, attributes) { calls.push(['getContext', type, attributes]); return context && type === 'webgl2' ? gl : null; } };
-  return { gl, canvas, calls, errors, live: () => live.size, objects: live, model, lose: () => { lost = true; },
+  return { gl, canvas, calls, errors, timing, live: () => live.size, objects: live, model, lose: () => { lost = true; },
     fail: (name, error = gl.INVALID_OPERATION) => failing.set(name, error),
     named: (name) => calls.filter((c) => c[0] === name), clear: () => { calls.length = 0; } };
 }

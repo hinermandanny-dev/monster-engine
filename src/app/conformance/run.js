@@ -1,7 +1,7 @@
 // The conformance suite (plan.md section 14): small scenes drawn through the rhi, their pictures read back. A scene is
 // { name, probes: [[output, x, y, [r, g, b, a], tolerance?]], tolerance?: { output: of the comparison }, build(kit) -> { outputs: { name: texture,
 // or { texture, mipLevel } }, render(encoder) } }. An output of several layers is one picture, layer under layer.
-// Probes hold bytes for 8-bit outputs and values for float ones; they catch what two equally wrong backends would agree on.
+// `needs` names capability flags (WebGPU only). Probes hold bytes for 8-bit outputs and values for float ones; they catch what two equally wrong backends would agree on.
 import { createKit } from './kit.js';
 import clear from './scenes/clear.js';
 import orientation from './scenes/orientation.js';
@@ -29,9 +29,10 @@ import vertex from './scenes/vertex.js';
 import instances from './scenes/instances.js';
 import ring from './scenes/ring.js';
 import uploads from './scenes/uploads.js';
+import compute from './scenes/compute.js';
 
 export const SCENES = [clear, orientation, winding, position, depth, offsets, groups, state, msaa, formats, samplers, shapes, updates, compressed, copies,
-  targets, blending, srgb, stencil, bias, coverage, mips, vertex, instances, ring, uploads];
+  targets, blending, srgb, stencil, bias, coverage, mips, vertex, instances, ring, uploads, compute];
 
 const half = (h) => {
   const sign = h & 0x8000 ? -1 : 1, exponent = (h >> 10) & 31, rest = h & 1023;
@@ -70,6 +71,9 @@ export function probe(pictures, probes) {
   }
   return wrong;
 }
+
+// The capability flags a scene needs and this device has not: a scene with any is not run there.
+export const lacks = (rhi, scene) => (scene.needs ?? []).filter((flag) => !rhi.caps[flag]);
 
 // Builds, draws once, reads and frees one scene. -> { pictures, wrong }
 export async function runScene(rhi, scene) {

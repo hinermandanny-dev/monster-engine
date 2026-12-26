@@ -2,7 +2,9 @@
 // re-pointed, so a warmed frame allocates nothing here. An encoder is its own command buffer: finish() returns it, and once
 // submitted it may be handed out again by createCommandEncoder().
 //
-// A backend's encoder is { begin(label), beginPass(desc), setPipeline(record), setBindGroup(i, record, offsets, start, count),
+// A backend's encoder is { begin(label), beginPass(desc), beginComputePass(desc)*, dispatchWorkgroups*(x, y, z),
+// dispatchWorkgroupsIndirect*(record, offset), drawIndirect*(record, offset), drawIndexedIndirect*(record, offset) (* only where
+// its caps say so: the front refuses the calls elsewhere), setPipeline(record), setBindGroup(i, record, offsets, start, count),
 // setVertexBuffer(slot, record, offset, size), setIndexBuffer(record, format, offset, size), setViewport, setScissorRect,
 // setBlendConstant, setStencilReference, draw, drawIndexed, endPass(), copyBufferToBuffer(source, offset, destination, offset,
 // size), copyBufferToTexture(layout, box), copyTextureToBuffer(box, layout), copyTextureToTexture(box, box), finish() }, where
@@ -32,7 +34,7 @@ class RenderPass {
 
   open() {
     const e = this.encoder;
-    if (e.state !== 'pass') e.shared.refuse('pass-ended', this.label, 'the pass has ended');
+    if (e.state !== 'pass' || e.current !== this) e.shared.refuse('pass-ended', this.label, 'the pass has ended');
     return e.shared;
   }
 
@@ -128,12 +130,74 @@ class RenderPass {
     this.encoder.native.drawIndexed(indexCount, instanceCount, firstIndex, baseVertex, firstInstance);
   }
 
+  drawIndirect(buffer, offset = 0) { this.indirect(buffer, offset, false); }
+  drawIndexedIndirect(buffer, offset = 0) { this.indirect(buffer, offset, true); }
+
+  indirect(buffer, offset, indexed) {
+    const shared = this.open();
+    shared.need('indirect', this.label, indexed ? 'drawIndexedIndirect' : 'drawIndirect');
+    if (shared.check) {
+      try { shared.check.drawIndirect(this.state, buffer, offset, indexed); } catch (e) { shared.caught(e); }
+      this.encoder.use(buffer);
+    }
+    if (!this.ready) { shared.stats.skippedDraws++; return; }
+    if (indexed) this.encoder.native.drawIndexedIndirect(buffer.record, offset);
+    else this.encoder.native.drawIndirect(buffer.record, offset);
+  }
+
   end() {
     this.open();
     this.encoder.state = 'recording';
     this.encoder.native.endPass();
   }
 }
+
+// WebGPU only: the front refuses to open one where caps.compute is false.
+class ComputePass {
+  constructor(encoder) {
+    this.encoder = encoder;
+    this.label = '';
+    this.state = { pipeline: null, groups: new Array(LIMITS.bindGroups).fill(null), target: newTarget() };
+    this.ready = false;
+  }
+
+  reset() {
+    this.state.pipeline = null;
+    this.state.groups.fill(null);
+    this.ready = false;
+  }
+
+  setPipeline(pipeline) {
+    const shared = this.open();
+    if (shared.check) {
+      try { shared.check.computePipeline(pipeline, this.label); } catch (e) { shared.caught(e); }
+      this.encoder.use(pipeline);
+    }
+    this.state.pipeline = pipeline;
+    this.ready = pipeline.state === 'ready';
+    if (this.ready) this.encoder.native.setPipeline(pipeline.record);
+  }
+
+  dispatchWorkgroups(x, y = 1, z = 1) {
+    const shared = this.open();
+    if (shared.check) try { shared.check.dispatch(this.state, x, y, z); } catch (e) { shared.caught(e); }
+    if (!this.ready) { shared.stats.skippedDispatches++; return; }
+    this.encoder.native.dispatchWorkgroups(x, y, z);
+  }
+
+  dispatchWorkgroupsIndirect(buffer, offset = 0) {
+    const shared = this.open();
+    shared.need('indirect', this.label, 'dispatchWorkgroupsIndirect');
+    if (shared.check) {
+      try { shared.check.dispatchIndirect(this.state, buffer, offset); } catch (e) { shared.caught(e); }
+      this.encoder.use(buffer);
+    }
+    if (!this.ready) { shared.stats.skippedDispatches++; return; }
+    this.encoder.native.dispatchWorkgroupsIndirect(buffer.record, offset);
+  }
+}
+// What the two kinds of pass share.
+for (const name of ['open', 'setBindGroup', 'end']) ComputePass.prototype[name] = RenderPass.prototype[name];
 
 class CommandEncoder {
   constructor(shared, native) {
@@ -142,6 +206,9 @@ class CommandEncoder {
     this.label = '';
     this.state = 'free';
     this.pass = new RenderPass(this);
+    this.computePass = new ComputePass(this);
+    // The pass that is open, while state is 'pass'.
+    this.current = null;
     // What was referred to, to see at submit that it still exists. Only when validating.
     this.used = [];
     this.uses = 0;
@@ -205,6 +272,20 @@ class CommandEncoder {
     }
     this.native.beginPass(desc);
     this.state = 'pass';
+    this.current = pass;
+    return pass;
+  }
+
+  beginComputePass(desc) {
+    const shared = this.shared, pass = this.computePass;
+    shared.need('compute', desc?.label ?? '', 'beginComputePass');
+    if (this.state !== 'recording') shared.refuse('encoder-state', this.label, `beginComputePass while ${this.state}`);
+    pass.reset();
+    pass.label = desc.label;
+    if (shared.check) try { shared.check.computePass(desc, pass.state.target); } catch (e) { shared.caught(e); }
+    this.native.beginComputePass(desc);
+    this.state = 'pass';
+    this.current = pass;
     return pass;
   }
 
@@ -231,6 +312,10 @@ export function createEncoding({ device, isLive, surface, validate, diag, stats,
       throw e;
     },
     refuse(code, label, message) { shared.caught(new RhiError(code, message, label)); },
+    // Asked always, validating or not: a backend without the thing has no method to call.
+    need(flag, label, what) {
+      if (!device.caps[flag]) shared.refuse('unsupported', label, `${what} needs caps.${flag}, which ${device.name} here does not have`);
+    },
   };
 
   // Destroying between recording and submitting leaves the driver with nothing to draw with.

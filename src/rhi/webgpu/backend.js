@@ -14,9 +14,11 @@ const LIMIT_NAMES = {
   vertexAttributes: 'maxVertexAttributes', vertexStride: 'maxVertexBufferArrayStride', colorTargets: 'maxColorAttachments',
   colorBytesPerSample: 'maxColorAttachmentBytesPerSample', interStageVariables: 'maxInterStageShaderVariables',
   textureSize2d: 'maxTextureDimension2D', textureSize3d: 'maxTextureDimension3D', textureLayers: 'maxTextureArrayLayers',
+  storageBuffersPerStage: 'maxStorageBuffersPerShaderStage', storageTexturesPerStage: 'maxStorageTexturesPerShaderStage',
+  storageBindingSize: 'maxStorageBufferBindingSize', dispatchSize: 'maxComputeWorkgroupsPerDimension',
 };
 
-export async function openWebGPU({ gpu, diag, validate }) {
+export async function openWebGPU({ gpu, diag, validate, timings }) {
   if (!gpu) throw new RhiError('no-webgpu', 'this browser has no WebGPU');
   const adapter = await gpu.requestAdapter({ powerPreference: 'high-performance' });
   if (!adapter) throw new RhiError('no-webgpu', 'WebGPU offers no adapter');
@@ -67,7 +69,7 @@ export async function openWebGPU({ gpu, diag, validate }) {
   const { vendor = '', architecture = '', device: model = '', description = '' } = adapter.info ?? {};
 
   let context = null;
-  const encoding = createEncoding(device, scoped, () => context, validate);
+  const encoding = createEncoding(device, scoped, () => context, validate, timings);
   // What writeTexture is told, kept and refilled.
   const to = { texture: null, mipLevel: 0, origin: [0, 0, 0], aspect: 'all' };
   const layout = { offset: 0, bytesPerRow: 0, rowsPerImage: 0 }, size = [0, 0, 0];

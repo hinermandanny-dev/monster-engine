@@ -47,7 +47,9 @@ export function createKit(rhi, format = 'rgba8unorm') {
       const texture = keep(rhi.createTexture({ label, size: [width, height], format, usage: T.RENDER_ATTACHMENT | T.COPY_SRC, ...more }));
       return { texture, view: texture.createView() };
     },
+    // Without GLSL the module is for WebGPU alone: a compute kernel, or a scene that needs one.
     shader(label, { wgsl, vertex, fragment, blocks = {}, textures = {}, firstInstance = null, usesVertexIndex = false }) {
+      if (!vertex) return keep(rhi.createShaderModule({ label, wgsl }));
       return keep(rhi.createShaderModule({ label, wgsl, glsl: { vertex: GLSL + vertex, fragment: GLSL + fragment },
         gl: { blocks, textures, firstInstance }, usesVertexIndex }));
     },
@@ -58,6 +60,10 @@ export function createKit(rhi, format = 'rgba8unorm') {
       const layout = keep(rhi.createPipelineLayout({ label: `${label} layout`, bindGroupLayouts: groups }));
       return keep(rhi.createRenderPipeline({ label, layout, vertex: { module, buffers },
         fragment: { module, targets: targets.map((t) => (typeof t === 'string' ? { format: t } : t)) }, ...more }));
+    },
+    computePipeline(label, module, groups = []) {
+      const layout = keep(rhi.createPipelineLayout({ label: `${label} layout`, bindGroupLayouts: groups }));
+      return keep(rhi.createComputePipeline({ label, layout, compute: { module } }));
     },
     destroy() {
       for (let i = made.length - 1; i >= 0; i--) made[i].destroy();

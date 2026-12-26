@@ -17,18 +17,23 @@ const bundled = await esbuild.build({ entryPoints: [fileURLToPath(new URL('./con
   format: 'iife', globalName: 'CF', charset: 'utf8' });
 const PAGE = `<!doctype html><meta charset="utf-8"><body style="margin:0"><script>${bundled.outputFiles[0].text}</script>`;
 
+// What each configuration must be able to do is written here: a flag that goes missing fails, it does not skip a scene.
+const WEBGL2_LACKS = { compute: ['compute', 'storageBuffers', 'storageTextures', 'indirect', 'indirectFirstInstance'] };
 // Three drivers, and the twin once more without EXT_clip_control, as some drivers are.
 const CONFIGURATIONS = [
-  { name: 'chrome-webgpu', kind: 'chrome', backend: 'webgpu', force: {},
+  { name: 'chrome-webgpu', kind: 'chrome', backend: 'webgpu', force: {}, lacks: {}, timestamps: true,
+    times: 'a timed pass gives the time it took in chrome on webgpu',
     scenes: 'every scene gives its probed pictures in chrome on webgpu', screen: 'the orientation scene stays on the screen in chrome on webgpu',
     fresh: 'the surface starts a frame empty in chrome on webgpu' },
-  { name: 'chrome-webgl2', kind: 'chrome', backend: 'webgl2', force: {},
+  { name: 'chrome-webgl2', kind: 'chrome', backend: 'webgl2', force: {}, lacks: WEBGL2_LACKS, timestamps: true,
+    times: 'a timed pass gives the time it took in chrome on webgl2',
     scenes: 'every scene gives its probed pictures in chrome on webgl2', screen: 'the orientation scene stays on the screen in chrome on webgl2',
     fresh: 'the surface starts a frame empty in chrome on webgl2' },
-  { name: 'firefox-webgl2', kind: 'firefox', backend: 'webgl2', force: {},
+  { name: 'firefox-webgl2', kind: 'firefox', backend: 'webgl2', force: {}, lacks: WEBGL2_LACKS, timestamps: false,
+    times: 'a timed pass gives no time in firefox on webgl2, which has no timer',
     scenes: 'every scene gives its probed pictures in firefox on webgl2', screen: 'the orientation scene stays on the screen in firefox on webgl2',
     fresh: 'the surface starts a frame empty in firefox on webgl2' },
-  { name: 'chrome-webgl2-no-clip-control', kind: 'chrome', backend: 'webgl2', force: { noClipControl: true },
+  { name: 'chrome-webgl2-no-clip-control', kind: 'chrome', backend: 'webgl2', force: { noClipControl: true }, lacks: WEBGL2_LACKS,
     scenes: 'every scene gives its probed pictures in chrome on webgl2 without clip control' },
 ];
 
@@ -88,7 +93,7 @@ function pictures(t, { name, kind, backend, force }) {
       const names = await page.eval('CF.names()'), scenes = new Map();
       for (const scene of names) {
         const got = await page.eval(`CF.scene('${scene}')`);
-        for (const [output, p] of Object.entries(got.pictures)) save(name, `${scene}-${output}`, p);
+        for (const [output, p] of Object.entries(got.pictures ?? {})) save(name, `${scene}-${output}`, p);
         scenes.set(scene, got);
       }
       return { scenes, errors: [...page.errors] };
@@ -101,9 +106,11 @@ for (const configuration of CONFIGURATIONS) {
   test(configuration.scenes, async (t) => {
     const { scenes, errors } = await pictures(t, configuration);
     assert.deepEqual([...scenes.keys()], SCENES.map((s) => s.name));
-    assert.ok(scenes.size >= 26, `only ${scenes.size} scenes`);
+    assert.ok(scenes.size >= 27, `only ${scenes.size} scenes`);
+    assert.deepEqual(Object.fromEntries([...scenes].filter(([, got]) => got.missing).map(([name, got]) => [name, got.missing])), configuration.lacks);
     const wrong = [];
-    for (const [name, got] of scenes) if (got.wrong.length || got.errors.length || got.skipped || got.left) wrong.push({ name, ...got, pictures: undefined });
+    for (const [name, got] of scenes) if (got.missing) continue;
+    else if (got.wrong.length || got.errors.length || got.skipped || got.left) wrong.push({ name, ...got, pictures: undefined });
     assert.deepEqual(wrong, []);
     assert.deepEqual(errors, []);
   });
@@ -142,6 +149,8 @@ test('every configuration draws the same pictures as chrome on webgpu', async (t
     const other = await pictures(t, configuration);
     for (const scene of SCENES) {
       const a = first.scenes.get(scene.name).pictures, b = other.scenes.get(scene.name).pictures;
+      // A scene for WebGPU alone has no twin: its probes are what holds it.
+      if (configuration.lacks[scene.name]) continue;
       assert.deepEqual(Object.keys(b), Object.keys(a));
       for (const output of Object.keys(a)) {
         const d = differences(a[output], b[output], scene.tolerance?.[output]);
@@ -176,5 +185,18 @@ for (const { kind, backend, screen } of CONFIGURATIONS.filter((c) => c.screen)) 
         `on the screen after ${frames} frames`);
     }
     assert.deepEqual(page.errors, []);
+  });
+}
+
+// Software drivers: the numbers prove the path, not the speed of anything.
+for (const { kind, backend, timestamps, times } of CONFIGURATIONS.filter((c) => c.times)) {
+  test(times, async (t) => {
+    const page = await opened(t, kind, backend);
+    const got = await page.eval('CF.timings()');
+    assert.deepEqual([got.flag, got.errors, page.errors], [timestamps, [], []]);
+    assert.deepEqual(Object.keys(got.timings).sort(), !timestamps ? [] : backend === 'webgpu' ? ['fill', 'spin'] : ['fill']);
+    for (const ms of Object.values(got.timings)) assert.ok(ms >= 0 && ms < 60_000, `${ms} ms`);
+    // Eighty million steps of a loop take milliseconds, and not minutes: the unit is right.
+    if (backend === 'webgpu') assert.ok(got.timings.spin > 1 && got.timings.fill > 0, JSON.stringify(got.timings));
   });
 }

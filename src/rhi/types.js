@@ -26,6 +26,11 @@ export const LIMITS = Object.freeze({
   textureSize2d: 4096,
   textureSize3d: 256,
   textureLayers: 256,
+  // Compute and storage: WebGPU only (caps), so WebGL2 is asked nothing about them.
+  storageBuffersPerStage: 8,
+  storageTexturesPerStage: 4,
+  storageBindingSize: 134217728,
+  dispatchSize: 65535,
 });
 
 // code: what a caller can act on. label: the object the mistake is about.

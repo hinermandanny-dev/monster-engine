@@ -177,7 +177,11 @@ export function createValidator({ backend, caps, support, isLive, surfaceFormat 
       fields(e.buffer, label, 'buffer', ['type', 'hasDynamicOffset', 'minBindingSize']);
       const type = oneOf(e.buffer.type ?? 'uniform', ['uniform', 'storage', 'read-only-storage'], label, 'buffer type');
       const minBindingSize = e.buffer.minBindingSize ?? 0;
-      if (type !== 'uniform') need('storageBuffers', label, 'a storage binding');
+      if (type !== 'uniform') {
+        need('storageBuffers', label, 'a storage binding');
+        if (!whole(minBindingSize, 0, LIMITS.storageBindingSize) || minBindingSize % 4) fail('storage-size', label, `binding ${e.binding}: minBindingSize ${minBindingSize} is not a multiple of 4`);
+        if (type === 'storage' && (e.visibility & ShaderStage.VERTEX)) fail('storage-in-vertex', label, `binding ${e.binding}: a vertex shader only reads storage (read-only-storage)`);
+      }
       // WebGL2 compares the block's size with this at link time, so a uniform binding states it.
       else if (!whole(minBindingSize, 16, LIMITS.uniformBindingSize) || minBindingSize % 16) {
         fail('uniform-size', label, `binding ${e.binding}: minBindingSize must be a multiple of 16 from 16 to ${LIMITS.uniformBindingSize}`);
@@ -197,6 +201,7 @@ export function createValidator({ backend, caps, support, isLive, surfaceFormat 
       if (!format(e.storageTexture.format, label).can.storage) fail('not-storage', label, `${e.storageTexture.format} cannot be a storage texture`);
       out.storageTexture = { access: oneOf(e.storageTexture.access ?? 'write-only', ['write-only', 'read-only', 'read-write'], label, 'access'),
         format: e.storageTexture.format, viewDimension: oneOf(e.storageTexture.viewDimension ?? '2d', ['2d', '2d-array', '3d'], label, 'viewDimension') };
+      if (out.storageTexture.access !== 'read-only' && (e.visibility & ShaderStage.VERTEX)) fail('storage-in-vertex', label, `binding ${e.binding}: a vertex shader writes no storage texture`);
     }
     return out;
   }
@@ -223,6 +228,8 @@ export function createValidator({ backend, caps, support, isLive, surfaceFormat 
       over(count((e) => e.buffer?.type === 'uniform'), LIMITS.uniformBuffersPerStage, 'uniform-blocks', 'uniform buffers');
       over(count((e) => e.texture), LIMITS.texturesPerStage, 'textures', 'textures');
       over(count((e) => e.sampler), LIMITS.samplersPerStage, 'samplers', 'samplers');
+      over(count((e) => e.buffer && e.buffer.type !== 'uniform'), LIMITS.storageBuffersPerStage, 'storage-buffers', 'storage buffers');
+      over(count((e) => e.storageTexture), LIMITS.storageTexturesPerStage, 'storage-textures', 'storage textures');
     }
     return { label, bindGroupLayouts: layouts };
   }
@@ -236,6 +243,7 @@ export function createValidator({ backend, caps, support, isLive, surfaceFormat 
     const offset = r.offset ?? 0, size = r.size ?? b.size - offset;
     if (!whole(offset, 0) || offset % LIMITS.uniformOffsetAlignment) fail('offset-alignment', label, `${at}: offset ${offset} is not a multiple of ${LIMITS.uniformOffsetAlignment}`);
     if (!whole(size, 1) || offset + size > b.size) fail('range', label, `${at}: ${size} bytes at ${offset} leave ${b.label}`);
+    if (!uniform && (size % 4 || size > LIMITS.storageBindingSize)) fail('storage-size', label, `${at}: size ${size} must be a multiple of 4 of at most ${LIMITS.storageBindingSize}`);
     if (uniform && (size > LIMITS.uniformBindingSize || size % 16)) fail('uniform-size', label, `${at}: size ${size} must be a multiple of 16 of at most ${LIMITS.uniformBindingSize}`);
     if (size < entry.buffer.minBindingSize) fail('binding-size', label, `${at}: ${size} bytes, the layout needs ${entry.buffer.minBindingSize}`);
     return { buffer: r.buffer, offset, size };

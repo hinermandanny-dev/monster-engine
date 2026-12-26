@@ -6,7 +6,8 @@ import { formatInfo, mipSize, VERTEX_FORMATS } from './formats.js';
 
 const fail = (code, label, message) => { throw new RhiError(code, message, label); };
 const whole = (v, min = 0, max = 0xffffffff) => Number.isInteger(v) && v >= min && v <= max;
-const PASS_FIELDS = ['label', 'colorAttachments', 'depthStencilAttachment'];
+const PASS_FIELDS = ['label', 'colorAttachments', 'depthStencilAttachment', 'timer'];
+const COMPUTE_PASS_FIELDS = ['label', 'timer'];
 const COLOR_FIELDS = ['view', 'depthSlice', 'resolveTarget', 'clearValue', 'loadOp', 'storeOp'];
 const DEPTH_FIELDS = ['view', 'depthClearValue', 'depthLoadOp', 'depthStoreOp', 'stencilClearValue', 'stencilLoadOp', 'stencilStoreOp'];
 const LOAD = ['load', 'clear'];
@@ -15,6 +16,10 @@ const STORE = ['store', 'discard'];
 function fields(value, label, what, names) {
   if (!value || typeof value !== 'object') fail('descriptor', label, `${what} must be an object`);
   for (const name in value) if (!names.includes(name)) fail('unknown-field', label, `${what} has no field "${name}"`);
+}
+// The name under which rhi.timings gives a pass's milliseconds.
+function timerName(desc, label) {
+  if (desc.timer !== undefined && (typeof desc.timer !== 'string' || !desc.timer)) fail('timer', label, 'timer is a name');
 }
 function op(value, list, label, what) {
   if (!list.includes(value)) fail('enum', label, `${what} "${value}" is not one of ${list.join(', ')}`);
@@ -65,6 +70,7 @@ export function createPassValidator({ isLive, surface }) {
     const label = typeof desc?.label === 'string' ? desc.label : '';
     if (!label) fail('label', '', 'a render pass needs a label');
     fields(desc, label, 'render pass', PASS_FIELDS);
+    timerName(desc, label);
     target.label = label;
     target.samples = 0;
     target.depth = '';
@@ -120,6 +126,22 @@ export function createPassValidator({ isLive, surface }) {
       target.levels.push(to.baseMipLevel);
       target.layers.push(to.baseArrayLayer);
     }
+  }
+
+  // A compute pass has no attachments: what its draws are checked against stays empty.
+  function computePass(desc, target) {
+    const label = typeof desc?.label === 'string' ? desc.label : '';
+    if (!label) fail('label', '', 'a compute pass needs a label');
+    fields(desc, label, 'compute pass', COMPUTE_PASS_FIELDS);
+    timerName(desc, label);
+    target.label = label;
+    target.textures.length = 0;
+    target.levels.length = 0;
+    target.layers.length = 0;
+  }
+
+  function computePipeline(p, label) {
+    if (!isLive(p, 'compute-pipeline')) fail('destroyed', label, 'setPipeline: not a live compute pipeline of this rhi');
   }
 
   function pipeline(p, target) {
@@ -188,19 +210,75 @@ export function createPassValidator({ isLive, surface }) {
   // A WebGL2 view is its texture's level range: one texture cannot be seen through two ranges in one draw.
   function oneRange(groups, upTo, group) {
     const entries = group.record.desc.entries;
+    const layout = group.record.desc.layout.record.desc.entries;
     for (let i = 0; i < entries.length; i++) {
       const view = entries[i].resource;
-      if (!view.texture) continue;
+      // A storage binding does not exist on WebGL2, so the rule says nothing about one.
+      if (!view.texture || layout[i].storageTexture) continue;
       for (let g = 0; g <= upTo; g++) {
         const others = groups[g].record.desc.entries;
         for (let j = 0; j < others.length; j++) {
           const other = others[j].resource;
-          if (other.texture === view.texture && (other.baseMipLevel !== view.baseMipLevel || other.mipLevelCount !== view.mipLevelCount)) {
+          if (other.texture === view.texture && !groups[g].record.desc.layout.record.desc.entries[j].storageTexture && (other.baseMipLevel !== view.baseMipLevel || other.mipLevelCount !== view.mipLevelCount)) {
             fail('two-ranges', group.label, `${view.texture.label} is bound with two different level ranges in one draw (WebGL2)`);
           }
         }
       }
     }
+  }
+
+  // Every group of the pipeline's layout is set, with that layout, and what is in it still exists. oneView: WebGL2's rule.
+  function boundGroups(state, d, label, oneView) {
+    const groups = d.layout.record.desc.bindGroupLayouts;
+    for (let i = 0; i < groups.length; i++) {
+      const group = state.groups[i];
+      if (!group) fail('no-bind-group', label, `bind group ${i} is not set`);
+      if (group.record.desc.layout !== groups[i]) fail('layout-mismatch', label, `bind group ${i} (${group.label}) has another layout`);
+      sampled(group, state.target);
+      if (oneView) oneRange(state.groups, i, group);
+    }
+  }
+  function indexSet(state, label) {
+    if (!state.index) fail('no-index-buffer', label, 'an indexed draw before setIndexBuffer');
+    if (!isLive(state.index, 'buffer')) fail('destroyed', label, 'the index buffer was destroyed');
+  }
+  function vertexSet(state, slot, label) {
+    const buffer = state.vertex[slot];
+    if (!buffer) fail('no-vertex-buffer', label, `vertex buffer ${slot} is not set`);
+    if (!isLive(buffer, 'buffer')) fail('destroyed', label, `vertex buffer ${slot} was destroyed`);
+    return buffer;
+  }
+
+  // Arguments the GPU reads from a buffer: `words` numbers of four bytes at `offset`.
+  function indirectArguments(buffer, offset, words, label) {
+    if (!isLive(buffer, 'buffer')) fail('destroyed', label, 'the indirect buffer is not a live buffer of this rhi');
+    if (!(buffer.usage & BufferUsage.INDIRECT)) fail('usage', buffer.label, 'was not made to hold indirect arguments');
+    if (!whole(offset) || offset % 4 || offset + words * 4 > buffer.size) fail('range', buffer.label, `${words * 4} bytes of arguments at ${offset} leave ${buffer.size}, or are not aligned to 4`);
+  }
+
+  // What the GPU will read (counts, ranges) is not known here: only that everything a draw needs is there.
+  function drawIndirect(state, buffer, offset, indexed) {
+    const { pipeline: p, target } = state;
+    if (!p) fail('no-pipeline', target.label, 'a draw before setPipeline');
+    const d = p.record.desc, label = d.label;
+    boundGroups(state, d, label, true);
+    if (indexed) indexSet(state, label);
+    for (let slot = 0; slot < d.vertex.buffers.length; slot++) vertexSet(state, slot, label);
+    indirectArguments(buffer, offset, indexed ? 5 : 4, label);
+  }
+
+  function dispatching(state) {
+    const { pipeline: p, target } = state;
+    if (!p) fail('no-pipeline', target.label, 'a dispatch before setPipeline');
+    boundGroups(state, p.record.desc, p.record.desc.label, false);
+    return p.record.desc.label;
+  }
+  function dispatch(state, x, y, z) {
+    const label = dispatching(state), most = LIMITS.dispatchSize;
+    if (!whole(x, 0, most) || !whole(y, 0, most) || !whole(z, 0, most)) fail('dispatch', label, `dispatch ${x}, ${y}, ${z}: whole numbers from 0 to ${most}`);
+  }
+  function dispatchIndirect(state, buffer, offset) {
+    indirectArguments(buffer, offset, 3, dispatching(state));
   }
 
   // state: { pipeline, groups[], vertex[], vertexSize[], index, indexSize, target }. first and count are of vertices, or of
@@ -215,17 +293,9 @@ export function createPassValidator({ isLive, surface }) {
     if (baseVertex && d.vertex.module.record.desc.usesVertexIndex) fail('base-vertex', label, 'baseVertex must be 0 for a shader that reads the vertex index (WebGL2)');
     // WebGL2 has no base vertex: the attributes are pointed further on, and a pointer cannot go before its buffer.
     if (baseVertex < 0) fail('base-vertex', label, 'baseVertex cannot be negative (WebGL2)');
-    const groups = d.layout.record.desc.bindGroupLayouts;
-    for (let i = 0; i < groups.length; i++) {
-      const group = state.groups[i];
-      if (!group) fail('no-bind-group', label, `bind group ${i} is not set`);
-      if (group.record.desc.layout !== groups[i]) fail('layout-mismatch', label, `bind group ${i} (${group.label}) has another layout`);
-      sampled(group, target);
-      oneRange(state.groups, i, group);
-    }
+    boundGroups(state, d, label, true);
     if (indexed) {
-      if (!state.index) fail('no-index-buffer', label, 'an indexed draw before setIndexBuffer');
-      if (!isLive(state.index, 'buffer')) fail('destroyed', label, 'the index buffer was destroyed');
+      indexSet(state, label);
       const format = state.index.record.desc.indexFormat;
       if ((first + count) * (format === 'uint16' ? 2 : 4) > state.indexSize) fail('range', label, `${count} indices from ${first} leave the index buffer`);
       const strip = d.primitive.topology.endsWith('-strip');
@@ -233,9 +303,7 @@ export function createPassValidator({ isLive, surface }) {
     }
     const buffers = d.vertex.buffers;
     for (let slot = 0; slot < buffers.length; slot++) {
-      const buffer = state.vertex[slot], layout = buffers[slot];
-      if (!buffer) fail('no-vertex-buffer', label, `vertex buffer ${slot} is not set`);
-      if (!isLive(buffer, 'buffer')) fail('destroyed', label, `vertex buffer ${slot} was destroyed`);
+      const layout = buffers[slot], buffer = vertexSet(state, slot, label);
       // Which vertices an indexed draw reads is in the indices; only the instances can be checked.
       const perInstance = layout.stepMode === 'instance';
       if (!count || !instances || (indexed && !perInstance)) continue;
@@ -246,7 +314,7 @@ export function createPassValidator({ isLive, surface }) {
     }
   }
 
-  return { renderPass, pipeline, bindGroup, vertexBuffer, indexBuffer, draw };
+  return { renderPass, computePass, pipeline, computePipeline, bindGroup, vertexBuffer, indexBuffer, draw, drawIndirect, dispatch, dispatchIndirect };
 }
 
 // Readback: what both backends can give in the texture's own bytes. -> the region with every default filled in.
