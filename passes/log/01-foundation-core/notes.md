@@ -250,3 +250,25 @@ Weak:
 - No "dispose all" for shutting down.
 
 NEXT: part 12 (wiring and closing), plan.md section 14.
+
+## Part 12: wiring and closing (26 Dec 2026)
+Done: `tests/soak.test.mjs` (ten simulated minutes, the scenario under the loop and the built page; Chrome heap plus array
+buffers grow about 0.1 MB, bound 1 MB); `hashState` keeps one buffer per simulation (it took about 260 KB per call; 0.14 ms for
+the proving scenario here, software machine); panel row "keys"; fault reports say determinism and workers; `screenshot()` and
+`memory()` in the harness; README and ARCHITECTURE. Panel (both browsers, `?workers=off`) and fault screen looked at.
+`npm test` 251 green in 2 min 10 s; full `npm run prove` 307 breaks in 33 files, 10 min 13 s.
+All twelve parts are built, and the three "Finished means" are tested: `determinism.test`, `alloc.test`, `file.test`.
+`status` is deliberately not `complete`: the self-audit below found things this pass can still do better.
+Weak:
+- The soak counts Chrome only. Its bound would miss a leak under about 30 bytes a tick.
+- The soak adds about 90 s to `npm test`, mostly waiting on the page.
+- Items from earlier parts that still stand: ARM unmeasured; a recording grows without bound; replay cannot be played in the page.
+
+NEXT (closing, second session; nothing else is owed), in this order:
+1. A worker that dies silently (`self.close()`, killed for memory) leaves its job waiting for ever (part 10). The pass owns
+   "errors that reach the caller": give the scheduler a heartbeat or an optional per-job time limit that ends in `crashed`
+   and respawns, tested with the fault-injecting transport. A long, non-yielding job must not be killed by mistake.
+2. Queued input allocates about 100 bytes a command inside a running scenario (part 9), cause unknown. Find it, or state in
+   plan.md section 18 what was tried and what pass 24 must measure.
+3. A stopped fault loop also stops the inline job pump (part 10): pump from a timer, or reject the jobs that wait.
+Then write `complete` to `status`.
