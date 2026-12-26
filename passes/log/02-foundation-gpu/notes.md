@@ -263,3 +263,43 @@ NEXT: part 9 (compute and timing: plan section 9): compute, storage, indirect dr
 - `describe()`'s `pipelines` counts compute pipelines with the render ones.
 
 NEXT: part 10 (loss and restore: plan section 12).
+
+## Part 10: loss and restore (done; notes written by the next session)
+**Times:** full `npm run prove` of the tree at the end of part 10: 710 breaks in 51 files, 40 min 45 s, all proven.
+**Done** (see the plan, "as built, part 10"): `rhi/loss.js` (a loss throws the backend away and opens a new one; a stand-in
+takes the calls meanwhile), `assets/gpu.js`, the loss suite (`tests/loss.test.mjs`: every scene, four configurations, a
+spread of eight operations each, the moments between operations, a real GPU process crash), `tests/rhi-loss.test.mjs`.
+
+## Part 11: boot, diagnosis, page (done)
+**Times:** `npm test` 572 tests, 6 min 20 s to 8 min here. `boot` and `rhi-boot` proven (28 breaks, 7 min), `surface` proven.
+**Done**
+- `rhi/boot.js` and `rhi/probe.js`: each backend draws a clear, an indexed textured pair of quads with a dynamic offset and a
+  depth test, offscreen and onto the canvas, and both are read back (`rhi.readCanvas()` is new). WebGPU that fails is given up
+  for WebGL2 on a fresh canvas, with the step, expected and got. No backend: fault screen with every step and log.
+- `app/graphics.js`: the page's canvas, asset registry and frame; sizes from `platform/surface.js`; the simulation pauses
+  while graphics are lost; given up: fault screen with reload links. `?backend ?validate ?conformance`; report and panel rows.
+- `tests/boot.test.mjs` on the built page in three configurations; `tests/rhi-boot.test.mjs` on the fakes.
+- Two faults the tests found. (1) The page's `body` had a background, painted over the canvas behind it: the game's picture
+  would never have been seen, and looked right because both were one colour. (2) Dynamic offsets as a plain array: only
+  `validate` refuses it, WebGL2 draws with it, WebGPU throws. The self-check found it in its own first run.
+
+**Weak**
+- That second one is a class: a per-draw mistake behaves differently on the two backends when `validate` is off, which is the
+  shipped page. It is how section 10 was designed (checks cost time); run new drawing code with `?validate` or the dev build
+  on both. The WebGPU fake accepted the plain array.
+- The self-check covers little: no compressed, float or multisampled formats, no instancing. It catches a driver that draws
+  nothing, turns the picture or ignores depth or offsets; not one that is wrong in one format.
+- It reads the canvas in the task that drew it. A picture lost between that and the screen (Chrome's blit trap) is caught only
+  by the screenshot tests, not on a player's machine.
+- Its 30 s timeout is a guess. A very slow first shader compile would give up a good backend.
+- `rhi.createRhi`'s own `auto` (no self-check) is still there for tests; the game goes through `bootRhi`.
+- A resize is tried by changing the canvas's CSS size, not the real window; `devicePixelRatio` other than 1 is tried only on
+  the stand-in window of `surface.test.mjs`. Where a browser cannot say device pixels, a change of the ratio alone is not seen.
+- `?conformance` runs while the game loop clears the screen; on a slow machine it is slow and says only "running".
+- The bundle now carries the conformance scenes, whose tables are made at load (tens of ms in Node) on every start.
+
+**Proof time is a risk:** the brain gives `prove.mjs` 60 minutes (`tools/brain/run.mjs`); it is now about 48. Part 12 and later
+passes must give breaks a `"test"` field where they can, and keep new browser tests with many breaks short.
+
+NEXT: part 12 (stress and closing: plan section 16): browser leak run counted from outside, soak with rendering and losses,
+ARCHITECTURE section 3's sentence on loss corrected, `npm test` and `prove` timed, self-audit, `status`.
