@@ -1,8 +1,8 @@
 # How it is going
 
-Updated 2026-12-26 07:16 UTC.
+Updated 2026-12-26 07:31 UTC.
 
-Now: between passes.
+Now: `02-foundation-gpu` is being built.
 
 - [x] 01-foundation-core
 - [ ] 02-foundation-gpu
