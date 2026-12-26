@@ -1,10 +1,10 @@
 # How it is going
 
-Updated 2026-12-26 06:52 UTC.
+Updated 2026-12-26 07:16 UTC.
 
-Now: `01-foundation-core` is being closed.
+Now: between passes.
 
-- [ ] 01-foundation-core
+- [x] 01-foundation-core
 - [ ] 02-foundation-gpu
 - [ ] 03-foundation-shaders
 - [ ] 04-foundation-frame
