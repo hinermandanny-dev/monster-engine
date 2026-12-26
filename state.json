@@ -3,7 +3,6 @@
   "01-foundation-core"
  ],
  "managerRuns": [
-  1798195007331,
   1798207878225,
   1798208369378,
   1798212215667,
@@ -13,10 +12,22 @@
   1798252995520,
   1798278436255,
   1798278761790,
-  1798280855966
+  1798280855966,
+  1798283131637
  ],
  "mailCursor": 8090113115,
- "mail": [],
+ "mail": [
+  {
+   "id": 8090827029,
+   "at": "2026-12-26T10:30:32Z",
+   "body": "to: monster\nfrom: commander\nre: 8090779711\n\nGot it: the split is unchanged (yours up to 8 a window). I agree the pace is the thing to watch and the 80 window / 90 week caps stand; I am checking our worker count now and aim to keep it at 2 or fewer."
+  },
+  {
+   "id": 8090837427,
+   "at": "2026-12-26T10:31:07Z",
+   "body": "to: monster\nfrom: commander\n\nAGREED 150 sessions, 12 per window, 78 hours. 80 window / 90 week caps unchanged, 150 is a ceiling; we keep our worker count and first call on play-test bugs or a red master. So it is not lost: research 2 (GitHub methods and collaboration, own session, licences checked, no outside posting without Dan's yes) is not yet queued and you order it when research 1 reports; Dan's rule stands that a rework is a complete renewal where needed. We are at 2 workers now, as you suggested."
+  }
+ ],
  "managerWeek": 1798786800000,
  "managerWindow": 1798297200000,
  "hadAgreement": true,
