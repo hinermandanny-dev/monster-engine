@@ -140,6 +140,7 @@ test('a draw with something missing or wrong is refused by name', async () => {
   refused(rhi, 'draw', 'main', () => pass.draw(-1));
   refused(rhi, 'draw', 'main', () => pass.drawIndexed(3, 1.5));
   refused(rhi, 'viewport', 'main pass', () => pass.setViewport(0, 0, 17, 16));
+  refused(rhi, 'viewport', 'main pass', () => pass.setViewport(0, 0.5, 16, 8));
   refused(rhi, 'viewport', 'main pass', () => pass.setViewport(0, 0, 16, 16, 0.5, 0.25));
   refused(rhi, 'scissor', 'main pass', () => pass.setScissorRect(8, 8, 9, 8));
   refused(rhi, 'scissor', 'main pass', () => pass.setScissorRect(0.5, 0, 4, 4));
@@ -159,6 +160,7 @@ test('a draw with something missing or wrong is refused by name', async () => {
   other.pass.setPipeline(p);
   other.pass.drawIndexed(3);
   refused(rhi, 'base-vertex', 'indexing', () => other.pass.drawIndexed(3, 1, 0, 1));
+  refused(rhi, 'base-vertex', 'main', () => { other.pass.setPipeline(pipeline); other.pass.drawIndexed(3, 1, 0, -1); });
   other.pass.setPipeline(strip);
   refused(rhi, 'strip', 'strip', () => other.pass.drawIndexed(3));
 });
@@ -188,6 +190,24 @@ test('what is sampled may not be drawn into in the same pass', async () => {
   refused(rhi, 'feedback', 'level 0', () => draw(s.begin(into(0)).pass, one));
   // Another level of the same texture is allowed.
   draw(s.begin(into(1)).pass, one);
+  // One texture through two level ranges in one draw: a WebGL2 view is the texture's own range.
+  const texture = (binding) => ({ binding, visibility: S.FRAGMENT, texture: {} });
+  const two = rhi.createBindGroupLayout({ label: 'two', entries: [texture(0), texture(1)] });
+  const layout = rhi.createPipelineLayout({ label: 'two', bindGroupLayouts: [s.l0, two] });
+  const pipeline = rhi.createRenderPipeline({ ...s.desc, label: 'two', layout });
+  await rhi.pipelinesReady();
+  const pair = (label, a, b) => rhi.createBindGroup({ label, layout: two, entries: [{ binding: 0, resource: a }, { binding: 1, resource: b }] });
+  const drawTwo = (group) => {
+    const { pass } = s.begin();
+    pass.setPipeline(pipeline);
+    pass.setBindGroup(0, s.g0, new Uint32Array(1));
+    pass.setBindGroup(1, group);
+    pass.setVertexBuffer(0, s.vertices);
+    pass.setVertexBuffer(1, s.instances);
+    pass.draw(3);
+  };
+  drawTwo(pair('same range', level(0), level(0)));
+  refused(rhi, 'two-ranges', 'two ranges', () => drawTwo(pair('two ranges', level(0), level(1))));
 });
 
 test('encoders are used in order and submitted once, and nothing destroyed reaches the driver', async () => {
@@ -355,6 +375,7 @@ test('a readback that cannot be done is refused, and one cut off by a lost devic
     ['usage', 'image', () => rhi.readTexture(s.image)],
     ['usage', 'm', () => rhi.readTexture(msaa)],
     ['compressed-read', 'bc', () => rhi.readTexture(made('bc', { format: 'bc1-rgba-unorm' }))],
+    ['snorm-read', 'sn', () => rhi.readTexture(made('sn', { format: 'rgba8snorm' }))],
     ['depth-read', 'd24', () => rhi.readTexture(made('d24', { format: 'depth24plus' }))],
     ['range', 'r', () => rhi.readTexture(made('r'), { size: [17, 1] })],
     ['range', 'r2', () => rhi.readTexture(made('r2'), { mipLevel: 1 })],

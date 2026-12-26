@@ -1,5 +1,8 @@
 [
   {"file": "src/rhi/webgpu/backend.js", "find": "sampleCount: d.sampleCount, usage: d.usage }),", "replace": "sampleCount: d.sampleCount, usage: 4 }),", "why": "WebGPU textures are made with another usage"},
   {"file": "src/rhi/formats.js", "find": "r16float: [2, 'float', 'R16F', 'RED', 'HALF_FLOAT'", "replace": "r16float: [2, 'float', 'R16F', 'RED', 'UNSIGNED_BYTE'", "why": "a GL triple the driver refuses"},
-  {"file": "tests/fake/gl-constants.json", "find": "\"ARRAY_BUFFER\":34962,", "replace": "\"ARRAY_BUFFER\":34961,", "why": "the fake invents a constant"}
+  {"file": "tests/fake/gl-constants.json", "find": "\"ARRAY_BUFFER\":34962,", "replace": "\"ARRAY_BUFFER\":34961,", "why": "the fake invents a constant"},
+  {"file": "src/rhi/webgl2/readback.js", "find": "kind === gl.ELEMENT_ARRAY_BUFFER ? gl.STATIC_DRAW : gl.STREAM_READ", "replace": "gl.STREAM_READ", "why": "Chrome errors on a read of index data", "test": "every object is made, filled and freed without a driver error in chrome on webgl2"},
+  {"file": "src/rhi/webgl2/readback.js", "find": "| (small(from[i * 4 + 2], 5) << 22);", "replace": "| (small(from[i * 4 + 2], 4) << 22);", "why": "rg11b10 comes back changed", "test": "every object is made, filled and freed without a driver error in firefox on webgl2"},
+  {"file": "src/rhi/webgl2/readback.js", "find": "return { format: gl.RGBA, type: gl.UNSIGNED_INT_2_10_10_10_REV,", "replace": "return { format: gl.RGBA, type: gl.UNSIGNED_BYTE,", "why": "rgb10a2 is read as bytes", "test": "every object is made, filled and freed without a driver error in chrome on webgl2"}
 ]

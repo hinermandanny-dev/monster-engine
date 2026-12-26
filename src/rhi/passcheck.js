@@ -179,6 +179,24 @@ export function createPassValidator({ isLive, surface }) {
     }
   }
 
+  // A WebGL2 view is its texture's level range: one texture cannot be seen through two ranges in one draw.
+  function oneRange(groups, upTo, group) {
+    const entries = group.record.desc.entries;
+    for (let i = 0; i < entries.length; i++) {
+      const view = entries[i].resource;
+      if (!view.texture) continue;
+      for (let g = 0; g <= upTo; g++) {
+        const others = groups[g].record.desc.entries;
+        for (let j = 0; j < others.length; j++) {
+          const other = others[j].resource;
+          if (other.texture === view.texture && (other.baseMipLevel !== view.baseMipLevel || other.mipLevelCount !== view.mipLevelCount)) {
+            fail('two-ranges', group.label, `${view.texture.label} is bound with two different level ranges in one draw (WebGL2)`);
+          }
+        }
+      }
+    }
+  }
+
   // state: { pipeline, groups[], vertex[], vertexSize[], index, indexSize, target }. first and count are of vertices, or of
   // indices when indexed.
   function draw(state, count, instances, first, baseVertex, firstInstance, indexed) {
@@ -189,12 +207,15 @@ export function createPassValidator({ isLive, surface }) {
       fail('draw', label, `draw ${count}, ${instances}, ${first}, ${baseVertex}, ${firstInstance}: whole numbers in range`);
     }
     if (baseVertex && d.vertex.module.record.desc.usesVertexIndex) fail('base-vertex', label, 'baseVertex must be 0 for a shader that reads the vertex index (WebGL2)');
+    // WebGL2 has no base vertex: the attributes are pointed further on, and a pointer cannot go before its buffer.
+    if (baseVertex < 0) fail('base-vertex', label, 'baseVertex cannot be negative (WebGL2)');
     const groups = d.layout.record.desc.bindGroupLayouts;
     for (let i = 0; i < groups.length; i++) {
       const group = state.groups[i];
       if (!group) fail('no-bind-group', label, `bind group ${i} is not set`);
       if (group.record.desc.layout !== groups[i]) fail('layout-mismatch', label, `bind group ${i} (${group.label}) has another layout`);
       sampled(group, target);
+      oneRange(state.groups, i, group);
     }
     if (indexed) {
       if (!state.index) fail('no-index-buffer', label, 'an indexed draw before setIndexBuffer');
@@ -231,6 +252,7 @@ export function checkReadTexture(texture, options, { isLive, surface }) {
   if (texture.sampleCount !== 1) fail('msaa-read', label, 'a multisampled texture cannot be read');
   const info = formatInfo(texture.format);
   if (info?.compressed) fail('compressed-read', label, 'a compressed texture cannot be read back (WebGL2)');
+  if (texture.format === 'rgba8snorm') fail('snorm-read', label, 'a signed normalised texture cannot be read back (WebGL2 draws into none)');
   // 24 bit depth has no bytes of its own that a copy could give.
   if (info?.depth && texture.format !== 'depth32float' && texture.format !== 'depth16unorm') {
     fail('depth-read', label, `${texture.format} is not read back; depth32float and depth16unorm are`);

@@ -136,8 +136,7 @@ test('an index buffer is only ever bound as one, outside any vertex array', asyn
   fake.clear();
   const indices = rhi.createBuffer({ label: 'i', size: 64, usage: B.INDEX | B.COPY_DST, indexFormat: 'uint16' });
   rhi.queue.writeBuffer(indices, 8, new Uint16Array([1, 2]));
-  const binds = fake.calls.filter((c) => c[0] === 'bindBuffer' || c[0] === 'bindVertexArray');
-  assert.deepEqual(binds.map((c) => [c[0], c[1]]), [['bindVertexArray', null], ['bindBuffer', gl.ELEMENT_ARRAY_BUFFER], ['bindVertexArray', null], ['bindBuffer', gl.ELEMENT_ARRAY_BUFFER]]);
+  assert.deepEqual(fake.named('bindBuffer').map((c) => c[1]), [gl.ELEMENT_ARRAY_BUFFER, gl.ELEMENT_ARRAY_BUFFER]);
   assert.equal(fake.named('bufferSubData')[0][2], 8);
   fake.clear();
   rhi.createBuffer({ label: 'u', size: 64, usage: B.UNIFORM });
@@ -182,7 +181,7 @@ test('one program serves every pipeline of a module and layout, and goes with th
   const first = linked(rhi, {}), other = rhi.createRenderPipeline({ ...first.desc, primitive: { cullMode: 'back' } });
   await rhi.pipelinesReady();
   assert.equal(fake.named('linkProgram').length, 1);
-  assert.equal(other.record.native, first.pipeline.record.native);
+  assert.equal(other.record.native.linked, first.pipeline.record.native.linked);
   assert.equal(fake.named('deleteShader').length, 2, 'the shaders go as soon as the program is linked');
   first.module.destroy();
   first.pipeline.destroy();

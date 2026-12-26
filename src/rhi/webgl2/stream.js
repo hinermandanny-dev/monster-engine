@@ -1,0 +1,114 @@
+// A recorded command buffer (plan.md section 7.2): WebGL2 has none, and WebGPU promises that what is written to a buffer
+// before submit is seen by every command recorded, so commands are kept as words and replayed by submit. Numbers are copied
+// as they are recorded; objects go into `refs`. Both arrays grow by doubling and are kept.
+import { formatInfo } from '../formats.js';
+
+export const OP = Object.freeze({ PASS: 1, PIPELINE: 2, BIND_GROUP: 3, VERTEX: 4, INDEX: 5, VIEWPORT: 6, SCISSOR: 7, BLEND_CONSTANT: 8,
+  STENCIL_REFERENCE: 9, DRAW: 10, DRAW_INDEXED: 11, END_PASS: 12 });
+export const CLEAR = 1, DISCARD = 2, STENCIL_CLEAR = 4, STENCIL_DISCARD = 8;
+
+// counters: { streamGrowths }, the rhi's.
+export function createStream(counters) {
+  const stream = {
+    words: new Uint32Array(1024), floats: null, ints: null, length: 0,
+    refs: new Array(128).fill(null), count: 0,
+
+    reset() {
+      stream.refs.fill(null, 0, stream.count);
+      stream.length = 0;
+      stream.count = 0;
+    },
+    // Room for n more words.
+    room(n) {
+      if (stream.length + n <= stream.words.length) return;
+      let size = stream.words.length * 2;
+      while (size < stream.length + n) size *= 2;
+      const words = new Uint32Array(size);
+      words.set(stream.words.subarray(0, stream.length));
+      view(words);
+      counters.streamGrowths++;
+    },
+    word(v) { stream.words[stream.length++] = v; },
+    int(v) { stream.ints[stream.length++] = v; },
+    float(v) { stream.floats[stream.length++] = v; },
+    ref(object) {
+      if (stream.count === stream.refs.length) {
+        for (let i = stream.count; i > 0; i--) stream.refs.push(null);
+        counters.streamGrowths++;
+      }
+      stream.refs[stream.count++] = object;
+    },
+  };
+  function view(words) {
+    stream.words = words;
+    stream.floats = new Float32Array(words.buffer);
+    stream.ints = new Int32Array(words.buffer);
+  }
+  view(stream.words);
+  return stream;
+}
+
+// The backend's encoder, in the shape rhi/encoder.js states.
+export function createRecorder(counters) {
+  const s = createStream(counters);
+  const flags = (load, store) => (load === 'clear' ? CLEAR : 0) | (store === 'discard' ? DISCARD : 0);
+  const colorValue = (c, i) => (!c ? 0 : Array.isArray(c) ? c[i] : i === 0 ? c.r : i === 1 ? c.g : i === 2 ? c.b : c.a);
+  const op = (code, words) => { s.room(words + 1); s.word(code); };
+
+  return {
+    label: '',
+    stream: s,
+    begin(label) {
+      this.label = label;
+      s.reset();
+    },
+    beginPass(desc) {
+      const colors = desc.colorAttachments, count = colors?.length ?? 0, d = desc.depthStencilAttachment;
+      op(OP.PASS, 4 + count * 5);
+      s.ref(desc.label);
+      s.word(count);
+      for (let i = 0; i < count; i++) {
+        const a = colors[i], uint = !a.view.surface && formatInfo(a.view.texture.format).sample === 'uint';
+        s.ref(a.view);
+        s.ref(a.resolveTarget ?? null);
+        s.word(flags(a.loadOp, a.storeOp));
+        for (let k = 0; k < 4; k++) if (uint) s.word(colorValue(a.clearValue, k)); else s.float(colorValue(a.clearValue, k));
+      }
+      s.ref(d?.view ?? null);
+      if (!d) return;
+      s.word(flags(d.depthLoadOp, d.depthStoreOp) | (d.stencilLoadOp === 'clear' ? STENCIL_CLEAR : 0) | (d.stencilStoreOp === 'discard' ? STENCIL_DISCARD : 0));
+      s.float(d.depthClearValue ?? 0);
+      s.word(d.stencilClearValue ?? 0);
+    },
+    setPipeline(record) { op(OP.PIPELINE, 0); s.ref(record); },
+    setBindGroup(index, record, offsets, start, count) {
+      op(OP.BIND_GROUP, 2 + count);
+      s.ref(record);
+      s.word(index);
+      s.word(count);
+      for (let i = 0; i < count; i++) s.word(offsets[start + i]);
+    },
+    setVertexBuffer(slot, record, offset) { op(OP.VERTEX, 2); s.ref(record); s.word(slot); s.word(offset); },
+    setIndexBuffer(record, format, offset) { op(OP.INDEX, 2); s.ref(record); s.word(format === 'uint16' ? 2 : 4); s.word(offset); },
+    setViewport(x, y, width, height, minDepth, maxDepth) {
+      op(OP.VIEWPORT, 6);
+      s.float(x); s.float(y); s.float(width); s.float(height); s.float(minDepth); s.float(maxDepth);
+    },
+    setScissorRect(x, y, width, height) { op(OP.SCISSOR, 4); s.word(x); s.word(y); s.word(width); s.word(height); },
+    setBlendConstant(color) {
+      op(OP.BLEND_CONSTANT, 4);
+      for (let k = 0; k < 4; k++) s.float(colorValue(color, k));
+    },
+    setStencilReference(reference) { op(OP.STENCIL_REFERENCE, 1); s.word(reference); },
+    draw(vertices, instances, firstVertex, firstInstance) {
+      op(OP.DRAW, 4);
+      s.word(vertices); s.word(instances); s.word(firstVertex); s.word(firstInstance);
+    },
+    drawIndexed(indices, instances, firstIndex, baseVertex, firstInstance) {
+      op(OP.DRAW_INDEXED, 5);
+      s.word(indices); s.word(instances); s.word(firstIndex); s.int(baseVertex); s.word(firstInstance);
+    },
+    endPass() { op(OP.END_PASS, 0); },
+    finish() {},
+  };
+}

@@ -9,12 +9,12 @@ const COMPARE = { never: 'NEVER', less: 'LESS', equal: 'EQUAL', 'less-equal': 'L
   'greater-equal': 'GEQUAL', always: 'ALWAYS' };
 
 // glc: a GL constant by name, of the context or of an enabled extension. ext: the enabled extensions by name.
-export function createTextures(gl, glc, ext) {
+export function createTextures(gl, glc, ext, state) {
   let staging = null, scratch = new Uint8Array(0);
 
   function bind(target, texture) {
-    gl.activeTexture(gl.TEXTURE0 + UPLOAD_UNIT);
-    gl.bindTexture(target, texture);
+    state.texture(UPLOAD_UNIT, target, texture);
+    state.activate(UPLOAD_UNIT);
   }
 
   function create(d) {
@@ -31,18 +31,22 @@ export function createTextures(gl, glc, ext) {
     bind(target, texture);
     if (binding === '3d' || binding === '2d-array') gl.texStorage3D(target, d.mipLevelCount, internal, d.width, d.height, d.depthOrArrayLayers);
     else gl.texStorage2D(target, d.mipLevelCount, internal, d.width, d.height);
-    return { renderbuffer: null, texture, target };
+    // base and max: the level range last set, GL's own until a view narrows it.
+    return { renderbuffer: null, texture, target, base: 0, max: 1000 };
   }
 
   function destroy(native) {
     if (native?.renderbuffer) gl.deleteRenderbuffer(native.renderbuffer);
-    if (native?.texture) gl.deleteTexture(native.texture);
+    if (native?.texture) {
+      state.forget(native.texture);
+      gl.deleteTexture(native.texture);
+    }
   }
 
   // Puts bytes [from, from + length) into the staging buffer, which stays bound as the source of the next upload.
   function stage(bytes, from, length) {
     staging ??= gl.createBuffer();
-    gl.bindBuffer(gl.PIXEL_UNPACK_BUFFER, staging);
+    state.buffer(gl.PIXEL_UNPACK_BUFFER, staging);
     gl.bufferData(gl.PIXEL_UNPACK_BUFFER, bytes, gl.STREAM_DRAW, from, length);
   }
 
@@ -93,7 +97,7 @@ export function createTextures(gl, glc, ext) {
         }
       }
     }
-    gl.bindBuffer(gl.PIXEL_UNPACK_BUFFER, null);
+    state.buffer(gl.PIXEL_UNPACK_BUFFER, null);
   }
 
   function createSampler(d) {

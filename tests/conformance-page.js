@@ -5,10 +5,10 @@ import { createKit } from '../src/app/conformance/kit.js';
 
 let rhi = null;
 
-export async function open(backend) {
+export async function open(backend, force = {}) {
   const canvas = document.body.appendChild(document.createElement('canvas'));
   canvas.width = canvas.height = 64;
-  rhi = await createRhi({ backend, canvas, gpu: navigator.gpu, validate: true, readableSurface: true });
+  rhi = await createRhi({ backend, canvas, gpu: navigator.gpu, validate: true, readableSurface: true, force });
 }
 
 export const names = () => SCENES.map((s) => s.name);
@@ -17,21 +17,6 @@ export async function scene(name) {
   const before = rhi.diag.errors;
   const got = await runScene(rhi, SCENES.find((s) => s.name === name));
   return { ...got, errors: rhi.diag.errors === before ? [] : rhi.diag.entries(), skipped: rhi.stats.skippedDraws, left: rhi.report().count };
-}
-
-// Builds every scene and waits for its pipelines: the hand-written GLSL compiles and links. -> what failed
-export async function links() {
-  const failed = [];
-  let pipelines = 0;
-  for (const s of SCENES) {
-    const kit = createKit(rhi);
-    s.build(kit);
-    const got = await rhi.pipelinesReady();
-    pipelines += got.ready;
-    failed.push(...rhi.describe().pipelines.failed);
-    kit.destroy();
-  }
-  return { failed, pipelines, errors: rhi.diag.entries(), left: rhi.report().count };
 }
 
 // Draws the orientation scene to the screen on `frames` successive frames, and reads the surface in the task of the last.

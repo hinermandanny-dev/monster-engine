@@ -1,6 +1,7 @@
 // A WebGL2 context that draws nothing. Its constants are a real context's (gl-constants.json), it records calls, counts
 // objects, refuses deleted ones with an error as a driver does, and fails where a test says.
 import { readFileSync } from 'node:fs';
+import { fakeState } from './gl-state.mjs';
 
 const REAL = JSON.parse(readFileSync(new URL('./gl-constants.json', import.meta.url), 'utf8'));
 const KINDS = ['Buffer', 'Texture', 'Renderbuffer', 'Sampler', 'Shader', 'Program', 'VertexArray', 'Framebuffer'];
@@ -12,7 +13,7 @@ export const ALL_EXTENSIONS = [...Object.keys(REAL.extensions), 'KHR_parallel_sh
 
 export function fakeGl({ extensions = ALL_EXTENSIONS, parameters = {}, context = true, blockSizes = {} } = {}) {
   const calls = [], errors = [], failing = new Map(), live = new Set(), bound = new Map();
-  let lost = false;
+  let lost = false, ids = 0, model = null;
   const gl = { ...REAL.context };
   const names = new Map(Object.entries(REAL.context).map(([name, value]) => [name, value]));
   const values = new Map();
@@ -22,34 +23,24 @@ export function fakeGl({ extensions = ALL_EXTENSIONS, parameters = {}, context =
   values.set(debug.UNMASKED_VENDOR_WEBGL, values.get(names.get('VENDOR')));
 
   function call(name, args) {
-    calls.push([name, ...args]);
+    // A list is copied, as a driver takes what it holds at the call.
+    calls.push([name, ...args.map((a) => (Array.isArray(a) ? [...a] : a))]);
     if (failing.has(name)) { errors.push(failing.get(name)); failing.delete(name); }
     for (const a of args) if (a?.dead) errors.push(gl.INVALID_OPERATION);
   }
   const method = (name, fn = () => {}) => { gl[name] = (...args) => { call(name, args); return fn(...args); }; };
 
+  const track = (object) => { object.id = ++ids; object.dead = false; live.add(object); return object; };
+  const untrack = (object) => { if (object) { object.dead = true; live.delete(object); model.forget(object); } };
   for (const kind of KINDS) {
-    method(`create${kind}`, (type) => {
-      if (lost) return null;
-      const object = { kind, type, dead: false };
-      live.add(object);
-      return object;
-    });
-    method(`delete${kind}`, (object) => { if (object) { object.dead = true; live.delete(object); } });
+    method(`create${kind}`, (type) => (lost ? null : track({ kind, type })));
+    gl[`delete${kind}`] = (object) => { calls.push([`delete${kind}`, object]); untrack(object); };
   }
-  gl.deleteBuffer = (object) => { calls.push(['deleteBuffer', object]); if (object) { object.dead = true; live.delete(object); } };
-  for (const name of ['deleteTexture', 'deleteRenderbuffer', 'deleteSampler', 'deleteShader', 'deleteProgram', 'deleteVertexArray', 'deleteFramebuffer']) {
-    const kind = name.slice(6);
-    gl[name] = (object) => { calls.push([`delete${kind}`, object]); if (object) { object.dead = true; live.delete(object); } };
-  }
-  for (const name of ['activeTexture', 'bindTexture', 'bindRenderbuffer', 'bindVertexArray', 'bufferSubData', 'pixelStorei', 'texStorage2D',
-    'texStorage3D', 'renderbufferStorageMultisample', 'texSubImage2D', 'texSubImage3D', 'compressedTexSubImage2D', 'compressedTexSubImage3D',
-    'samplerParameteri', 'samplerParameterf', 'compileShader', 'attachShader', 'linkProgram', 'useProgram', 'uniform1i', 'uniformBlockBinding']) method(name);
-  method('bindBuffer', (target, buffer) => { bound.set(target, buffer); });
-  method('bufferData', (target, data, usage, from, length) => {
-    const buffer = bound.get(target);
-    if (buffer && typeof data !== 'number') buffer.data = data.slice(from ?? 0, length === undefined ? undefined : from + length);
-  });
+  for (const name of ['bindRenderbuffer', 'pixelStorei', 'texStorage2D', 'texStorage3D', 'renderbufferStorageMultisample', 'texSubImage2D',
+    'texSubImage3D', 'compressedTexSubImage2D', 'compressedTexSubImage3D', 'samplerParameteri', 'samplerParameterf', 'compileShader',
+    'attachShader', 'linkProgram', 'uniform1i', 'uniformBlockBinding']) method(name);
+  const extended = {};
+  model = fakeState(gl, { method, extensions: extended, track, untrack });
   method('shaderSource', (shader, source) => { shader.source = source; });
   method('getShaderParameter', (shader) => !shader.source.includes('#error'));
   method('getShaderInfoLog', () => '0:1: the fake compiler found #error');
@@ -59,7 +50,9 @@ export function fakeGl({ extensions = ALL_EXTENSIONS, parameters = {}, context =
   method('getActiveUniformBlockParameter', (program, index) => blockSizes[program.blocks[index]] ?? 16);
   method('getUniformLocation', (program, name) => (name.startsWith('unused') ? null : { name }));
 
-  gl.getParameter = (value) => values.get(value);
+  gl.getParameter = (value) => (model.answer(value) ? model.answer(value)() : values.get(value));
+  gl.isEnabled = model.isEnabled;
+  gl.getIndexedParameter = model.indexed;
   gl.getError = () => errors.shift() ?? gl.NO_ERROR;
   gl.isContextLost = () => lost;
   gl.getSupportedExtensions = () => [...extensions];
@@ -68,11 +61,12 @@ export function fakeGl({ extensions = ALL_EXTENSIONS, parameters = {}, context =
     calls.push(['getExtension', name]);
     const extension = { ...(REAL.extensions[name] ?? {}) };
     if (name === 'EXT_clip_control') extension.clipControlEXT = (...args) => call('clipControlEXT', args);
+    for (const [fn, real] of Object.entries(extended[name] ?? {})) extension[fn] = (...args) => { call(fn, args); return real(...args); };
     return extension;
   };
 
-  const canvas = { getContext(type, attributes) { calls.push(['getContext', type, attributes]); return context && type === 'webgl2' ? gl : null; } };
-  return { gl, canvas, calls, errors, live: () => live.size, lose: () => { lost = true; },
+  const canvas = { width: 16, height: 16, getContext(type, attributes) { calls.push(['getContext', type, attributes]); return context && type === 'webgl2' ? gl : null; } };
+  return { gl, canvas, calls, errors, live: () => live.size, objects: live, model, lose: () => { lost = true; },
     fail: (name, error = gl.INVALID_OPERATION) => failing.set(name, error),
     named: (name) => calls.filter((c) => c[0] === name), clear: () => { calls.length = 0; } };
 }

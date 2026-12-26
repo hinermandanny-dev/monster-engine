@@ -38,6 +38,59 @@ function fill(rhi, texture) {
   if (!info.wholeLevels) rhi.queue.writeTexture({ texture, origin: [info.block, info.block] }, new Uint8Array(info.bytes), {}, [info.block, info.block, 1]);
 }
 
+// Texels whose bytes must come back exactly as written: no NaN among the floats.
+function texels(format, count) {
+  const info = formatInfo(format), bytes = new Uint8Array(count * info.bytes);
+  for (let i = 0; i < bytes.length; i++) bytes[i] = (i * 37 + 11) & 255;
+  if (/32float$/.test(format)) new Float32Array(bytes.buffer).forEach((_, i, a) => { a[i] = (i % 2 ? -1 : 1) * (i + 0.5) / 7; });
+  // Halves with an exponent below all ones; rg11b10's three fields likewise.
+  else if (/16float$/.test(format)) new Uint16Array(bytes.buffer).forEach((v, i, a) => { a[i] = v & 0xbfff; });
+  else if (format === 'rg11b10ufloat') new Uint32Array(bytes.buffer).forEach((v, i, a) => { a[i] = v & ~((1 << 10) | (1 << 21) | (1 << 31)); });
+  return bytes;
+}
+
+// Writes and reads back every colour format that can be drawn into, a layer of every shape, a small mip, two depths and two
+// buffers. -> what did not come back
+async function readBack(rhi, keep) {
+  const wrong = [];
+  let count = 0;
+  const same = (what, got, want) => {
+    count++;
+    if (got.length !== want.length || got.some((v, i) => v !== want[i])) wrong.push(`${what}: ${got.slice(0, 12)} not ${want.slice(0, 12)}`);
+  };
+  for (const [format, can] of rhi.formats) {
+    const info = formatInfo(format);
+    if (info.depth || info.compressed || !can.renderable) continue;
+    const texture = keep(rhi.createTexture({ label: `read ${format}`, size: [3, 2], format, usage: T.COPY_DST | T.COPY_SRC | T.RENDER_ATTACHMENT }));
+    const data = texels(format, 6);
+    rhi.queue.writeTexture({ texture }, data, { bytesPerRow: 3 * info.bytes }, [3, 2]);
+    same(format, (await rhi.readTexture(texture)).data, data);
+  }
+  for (const [shape, size] of [['2d-array', [4, 4, 3]], ['cube', [4, 4, 6]], ['3d', [4, 4, 4]]]) {
+    const texture = keep(rhi.createTexture({ label: `read ${shape}`, size, format: 'rgba8unorm', usage: T.COPY_DST | T.COPY_SRC,
+      dimension: shape === '3d' ? '3d' : '2d', textureBindingViewDimension: shape, mipLevelCount: 2 }));
+    const deep = shape === '3d' ? 2 : size[2];
+    const data = texels('rgba8unorm', 4 * deep);
+    rhi.queue.writeTexture({ texture, mipLevel: 1 }, data, { bytesPerRow: 8, rowsPerImage: 2 }, [2, 2, deep]);
+    same(`${shape} whole`, (await rhi.readTexture(texture, { mipLevel: 1 })).data, data);
+    same(`${shape} part`, (await rhi.readTexture(texture, { mipLevel: 1, origin: [1, 1, 1], size: [1, 1, 1] })).data, data.slice(28, 32));
+  }
+  for (const [format, Type, cleared] of [['depth32float', Float32Array, 0.5], ['depth16unorm', Uint16Array, 32768]]) {
+    const depth = keep(rhi.createTexture({ label: `read ${format}`, size: [2, 2], format, usage: T.COPY_SRC | T.RENDER_ATTACHMENT }));
+    const encoder = rhi.createCommandEncoder('depth');
+    encoder.beginRenderPass({ label: 'depth', depthStencilAttachment: { view: depth.createView(), depthLoadOp: 'clear', depthStoreOp: 'store', depthClearValue: 0.5 } }).end();
+    rhi.queue.submit([encoder.finish()]);
+    same(format, new Type((await rhi.readTexture(depth)).data.buffer), [cleared, cleared, cleared, cleared]);
+  }
+  for (const [usage, more] of [[B.VERTEX, {}], [B.INDEX, { indexFormat: 'uint32' }]]) {
+    const buffer = keep(rhi.createBuffer({ label: `read buffer ${usage}`, size: 32, usage: usage | B.COPY_SRC | B.COPY_DST, ...more }));
+    const data = texels('rgba8unorm', 8);
+    rhi.queue.writeBuffer(buffer, 0, data);
+    same(`buffer ${usage}`, await rhi.readBuffer(buffer, 8, 16), data.slice(8, 24));
+  }
+  return { wrong, count };
+}
+
 export async function run(backend) {
   const canvas = document.createElement('canvas');
   const rhi = await createRhi({ backend, canvas, gpu: navigator.gpu, validate: true });
@@ -90,9 +143,10 @@ export async function run(backend) {
   const bad = keep(rhi.createRenderPipeline({ label: 'bad', ...desc, vertex: { module: broken, buffers }, fragment: { module: broken, targets: [{ format: 'rgba8unorm' }] } }));
   const compiled = await rhi.pipelinesReady();
 
+  const readbacks = await readBack(rhi, keep);
   const gl = backend === 'webgl2' ? canvas.getContext('webgl2') : null;
   const out = { formats: [...rhi.formats.keys()], software: rhi.info.software, compiled, clean, good: good.state, bad: bad.state,
-    badError: bad.error?.message, blockSizeWrong: null, glError: gl?.getError() ?? 0,
+    badError: bad.error?.message, readbacks, blockSizeWrong: null, glError: gl?.getError() ?? 0,
     errors: rhi.diag.entries().filter((e) => !/broken|bad/.test(e.label)), report: rhi.report().count };
 
   // A block that does not fit its layout is found by the real driver too.

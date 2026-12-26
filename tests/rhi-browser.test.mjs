@@ -14,9 +14,13 @@ const bundled = await esbuild.build({ entryPoints: [fileURLToPath(new URL('./rhi
 const PAGE = `<!doctype html><meta charset="utf-8"><body><script>${bundled.outputFiles[0].text}</script>`;
 
 // Every configuration has every format of the table: a driver that stops having one is a failure, not a skipped case.
-const CONFIGURATIONS = [['chrome', 'webgpu'], ['chrome', 'webgl2'], ['firefox', 'webgl2']];
-for (const [kind, backend] of CONFIGURATIONS) {
-  test(`every object is made, filled and freed without a driver error in ${kind} on ${backend}`, async (t) => {
+const CONFIGURATIONS = [
+  ['chrome', 'webgpu', 'every object is made, filled and freed without a driver error in chrome on webgpu'],
+  ['chrome', 'webgl2', 'every object is made, filled and freed without a driver error in chrome on webgl2'],
+  ['firefox', 'webgl2', 'every object is made, filled and freed without a driver error in firefox on webgl2'],
+];
+for (const [kind, backend, name] of CONFIGURATIONS) {
+  test(name, async (t) => {
     const page = await browser(kind);
     await page.goto(variant(t, PAGE));
     const got = await page.eval(`RHI.run('${backend}')`);
@@ -32,6 +36,8 @@ for (const [kind, backend] of CONFIGURATIONS) {
       assert.match(got.blockSizeWrong, /block Color_block of wide is 32 bytes, the layout says 16/);
     }
     assert.ok(got.report > 150, `only ${got.report} objects were made`);
+    assert.deepEqual(got.readbacks.wrong, []);
+    assert.ok(got.readbacks.count >= 28, `only ${got.readbacks.count} readbacks`);
     assert.equal(got.left, 0);
     assert.deepEqual(page.errors, []);
   });

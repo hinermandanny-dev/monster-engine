@@ -13,10 +13,22 @@ const bundled = await esbuild.build({ entryPoints: [fileURLToPath(new URL('./con
   format: 'iife', globalName: 'CF', charset: 'utf8' });
 const PAGE = `<!doctype html><meta charset="utf-8"><body style="margin:0"><script>${bundled.outputFiles[0].text}</script>`;
 
-async function opened(t, kind, backend) {
+// Three drivers, and the twin once more without EXT_clip_control, as some drivers are.
+const CONFIGURATIONS = [
+  { name: 'chrome-webgpu', kind: 'chrome', backend: 'webgpu', force: {},
+    scenes: 'every scene gives its probed pictures in chrome on webgpu', screen: 'the orientation scene stays on the screen in chrome on webgpu' },
+  { name: 'chrome-webgl2', kind: 'chrome', backend: 'webgl2', force: {},
+    scenes: 'every scene gives its probed pictures in chrome on webgl2', screen: 'the orientation scene stays on the screen in chrome on webgl2' },
+  { name: 'firefox-webgl2', kind: 'firefox', backend: 'webgl2', force: {},
+    scenes: 'every scene gives its probed pictures in firefox on webgl2', screen: 'the orientation scene stays on the screen in firefox on webgl2' },
+  { name: 'chrome-webgl2-no-clip-control', kind: 'chrome', backend: 'webgl2', force: { noClipControl: true },
+    scenes: 'every scene gives its probed pictures in chrome on webgl2 without clip control' },
+];
+
+async function opened(t, kind, backend, force = {}) {
   const page = await browser(kind);
   await page.goto(variant(t, PAGE));
-  await page.eval(`CF.open('${backend}')`);
+  await page.eval(`CF.open('${backend}', ${JSON.stringify(force)})`);
   return page;
 }
 
@@ -44,40 +56,95 @@ test('a picture is read in its own format and a probe that misses is reported', 
   assert.throws(() => picture({ data: new Uint8Array(4), width: 1, height: 1, format: 'r32uint' }), /no picture/);
 });
 
-test('every scene gives its probed pictures in chrome on webgpu', async (t) => {
-  const page = await opened(t, 'chrome', 'webgpu');
-  const names = await page.eval('CF.names()');
-  assert.deepEqual(names, SCENES.map((s) => s.name));
-  assert.ok(names.length >= 7, `only ${names.length} scenes`);
-  const wrong = [];
-  for (const name of names) {
-    const got = await page.eval(`CF.scene('${name}')`);
-    for (const [output, p] of Object.entries(got.pictures)) save('chrome-webgpu', `${name}-${output}`, p);
-    if (got.wrong.length || got.errors.length || got.skipped || got.left) wrong.push({ name, ...got, pictures: undefined });
+// The pictures of each configuration that has run, for the comparison. A scene is asked for once per configuration.
+const taken = new Map();
+function pictures(t, { name, kind, backend, force }) {
+  if (!taken.has(name)) {
+    taken.set(name, (async () => {
+      const page = await opened(t, kind, backend, force);
+      const names = await page.eval('CF.names()'), scenes = new Map();
+      for (const scene of names) {
+        const got = await page.eval(`CF.scene('${scene}')`);
+        for (const [output, p] of Object.entries(got.pictures)) save(name, `${scene}-${output}`, p);
+        scenes.set(scene, got);
+      }
+      return { scenes, errors: [...page.errors] };
+    })());
+  }
+  return taken.get(name);
+}
+
+for (const configuration of CONFIGURATIONS) {
+  test(configuration.scenes, async (t) => {
+    const { scenes, errors } = await pictures(t, configuration);
+    assert.deepEqual([...scenes.keys()], SCENES.map((s) => s.name));
+    assert.ok(scenes.size >= 9, `only ${scenes.size} scenes`);
+    const wrong = [];
+    for (const [name, got] of scenes) if (got.wrong.length || got.errors.length || got.skipped || got.left) wrong.push({ name, ...got, pictures: undefined });
+    assert.deepEqual(wrong, []);
+    assert.deepEqual(errors, []);
+  });
+}
+
+// No channel may differ by more than 2 in 8 bits (by 1/255 in a float picture) unless the scene says otherwise. What differs
+// is written out: the difference, made visible.
+export function differences(a, b, tolerance) {
+  if (a.width !== b.width || a.height !== b.height || a.float !== b.float) return { count: Infinity, worst: Infinity, image: null };
+  const limit = tolerance ?? (a.float ? 1 / 255 : 2), image = { width: a.width, height: a.height, float: false, values: [] };
+  let count = 0, worst = 0;
+  a.values.forEach((v, i) => {
+    const d = Math.abs(v - b.values[i]);
+    if (!(d <= limit)) count++;
+    worst = Math.max(worst, d);
+    image.values.push(d <= limit ? 0 : 255);
+  });
+  return { count, worst, image };
+}
+
+test('a difference beyond the tolerance is counted and shown', () => {
+  const of = (values, float = false) => ({ width: 1, height: 1, float, values });
+  assert.equal(differences(of([1, 2, 3, 4]), of([3, 2, 1, 4])).count, 0);
+  const far = differences(of([1, 2, 3, 4]), of([1, 5, 3, 4]));
+  assert.deepEqual([far.count, far.worst, far.image.values], [1, 3, [0, 255, 0, 0]]);
+  assert.equal(differences(of([1, 0, 0, 0], true), of([1.01, 0, 0, 0], true)).count, 1);
+  assert.equal(differences(of([1, 0, 0, 0], true), of([1.01, 0, 0, 0], true), 0.02).count, 0);
+  assert.equal(differences(of([1, 0, 0, 0]), of([1, 0, 0, 0], true)).count, Infinity);
+  assert.equal(differences(of([NaN, 0, 0, 0], true), of([0, 0, 0, 0], true)).count, 1);
+});
+
+test('every configuration draws the same pictures as chrome on webgpu', async (t) => {
+  const first = await pictures(t, CONFIGURATIONS[0]), wrong = [];
+  let compared = 0;
+  for (const configuration of CONFIGURATIONS.slice(1)) {
+    const other = await pictures(t, configuration);
+    for (const scene of SCENES) {
+      const a = first.scenes.get(scene.name).pictures, b = other.scenes.get(scene.name).pictures;
+      assert.deepEqual(Object.keys(b), Object.keys(a));
+      for (const output of Object.keys(a)) {
+        const d = differences(a[output], b[output], scene.tolerance?.[output]);
+        compared++;
+        if (!d.count) continue;
+        wrong.push(`${scene.name} ${output} in ${configuration.name}: ${d.count} channels differ, by up to ${d.worst}`);
+        if (d.image) save(configuration.name, `${scene.name}-${output}-difference`, d.image);
+      }
+    }
   }
   assert.deepEqual(wrong, []);
-  assert.deepEqual(page.errors, []);
+  assert.ok(compared >= 27, `only ${compared} pictures compared`);
 });
 
 // A canvas can be drawn to well and show nothing: the screen itself is read, after few frames and after many.
-test('the orientation scene stays on the screen in chrome on webgpu', async (t) => {
-  const page = await opened(t, 'chrome', 'webgpu');
-  for (const frames of [3, 30]) {
-    const got = await page.eval(`CF.screen(${frames})`);
-    assert.deepEqual([got.wrong, got.errors], [[], []], `read from the surface after ${frames} frames`);
-    const shot = decodePng(await page.screenshot());
-    assert.deepEqual(probe({ out: { width: shot.width, height: shot.height, float: false, values: Array.from(shot.data) } }, orientation.probes), [],
-      `on the screen after ${frames} frames`);
-  }
-  assert.deepEqual(page.errors, []);
-});
-
-// Nothing is drawn with them until the WebGL2 backend records commands; a driver must already take them.
-for (const kind of ['chrome', 'firefox']) {
-  test(`every scene's shaders link in ${kind} on webgl2`, async (t) => {
-    const page = await opened(t, kind, 'webgl2');
-    const got = await page.eval('CF.links()');
-    assert.deepEqual([got.failed, got.errors, got.left], [[], [], 0]);
-    assert.ok(got.pipelines >= 16, `only ${got.pipelines} pipelines`);
+for (const { kind, backend, screen } of CONFIGURATIONS.filter((c) => c.screen)) {
+  test(screen, async (t) => {
+    const page = await opened(t, kind, backend);
+    for (const frames of [3, 30]) {
+      const got = await page.eval(`CF.screen(${frames})`);
+      assert.deepEqual([got.wrong, got.errors], [[], []], `read from the surface after ${frames} frames`);
+      const shot = decodePng(await page.screenshot());
+      writeFileSync(fileURLToPath(new URL(`../dist/conformance/screen-${kind}-${backend}.png`, import.meta.url)), encodePng(shot.width, shot.height, shot.data));
+      assert.deepEqual(probe({ out: { width: shot.width, height: shot.height, float: false, values: Array.from(shot.data) } }, orientation.probes), [],
+        `on the screen after ${frames} frames`);
+    }
+    assert.deepEqual(page.errors, []);
   });
 }

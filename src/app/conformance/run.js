@@ -1,5 +1,5 @@
 // The conformance suite (plan.md section 14): small scenes drawn through the rhi, their pictures read back. A scene is
-// { name, probes: [[output, x, y, [r, g, b, a], tolerance?]], build(kit) -> { outputs: { name: texture }, render(encoder) } }.
+// { name, probes: [[output, x, y, [r, g, b, a], tolerance?]], tolerance?: { output: of the comparison }, build(kit) -> { outputs: { name: texture }, render(encoder) } }.
 // Probes hold bytes for 8-bit outputs and values for float ones; they catch what two equally wrong backends would agree on.
 import { createKit } from './kit.js';
 import clear from './scenes/clear.js';
@@ -9,8 +9,10 @@ import position from './scenes/position.js';
 import depth from './scenes/depth.js';
 import offsets from './scenes/offsets.js';
 import groups from './scenes/groups.js';
+import state from './scenes/state.js';
+import msaa from './scenes/msaa.js';
 
-export const SCENES = [clear, orientation, winding, position, depth, offsets, groups];
+export const SCENES = [clear, orientation, winding, position, depth, offsets, groups, state, msaa];
 
 const half = (h) => {
   const sign = h & 0x8000 ? -1 : 1, exponent = (h >> 10) & 31, rest = h & 1023;
@@ -22,6 +24,10 @@ export function picture({ data, width, height, format }) {
   if (format === 'rgba16float') {
     const halves = new Uint16Array(data.buffer, data.byteOffset, data.byteLength / 2);
     return { width, height, float: true, values: Array.from(halves, half) };
+  }
+  if (format === 'depth32float') {
+    const depths = new Float32Array(data.buffer, data.byteOffset, data.byteLength / 4);
+    return { width, height, float: true, values: Array.from(depths, (d) => [d, d, d, 1]).flat() };
   }
   if (!/^(rgba|bgra)8unorm/.test(format)) throw new Error(`conformance: no picture from ${format}`);
   const values = Array.from(data);

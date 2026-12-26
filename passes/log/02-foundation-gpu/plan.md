@@ -21,7 +21,7 @@ Node 22.24.0, Chrome 159, Firefox 162, x86-64, 4 cores, no GPU. Measured with th
 | Firefox headless: no WebGL2. Firefox on an Xvfb display: WebGL2 on Mesa llvmpipe, a second driver independent of ANGLE. No WebGPU adapter even with prefs (no Vulkan driver installed). `Xvfb -displayfd` starts as an ordinary user. | The harness starts its own Xvfb. Three test configurations: Chrome WebGPU, Chrome WebGL2, Firefox WebGL2. |
 | Vertex epilogue `gl_Position.y = -gl_Position.y` with `frontFace` swapped: a triangle CCW in NDC is front facing, its top lands in the first texture rows, `gl_FragCoord.y` is the row index, `dFdy` of it is positive. Same in both drivers. | Section 7.1: WebGPU's conventions hold everywhere with one rewrite. |
 | Rendering into mip 1 while sampling mip 0 of one texture, with `BASE_LEVEL = MAX_LEVEL = 0`: correct, no feedback error, both drivers. | Mip generation needs no scratch texture. |
-| **Chrome/ANGLE: `blitFramebuffer` to the canvas after a task boundary leaves the canvas black** (no GL error). The same blit in the task that made the context works, as does a draw, as does a clear before the blit. Firefox is unaffected. | Present is a draw, never a blit. The present test reads the screen after several frames; a one-shot test would have passed. |
+| Chrome/ANGLE: the planning probe saw `blitFramebuffer` to the canvas after a task boundary leave it black. **Part 4 could not reproduce it** (flipped or not, several kinds of task boundary; the canvas showed the picture). | Present stays a draw: it costs the same and the report is unexplained. No test can tell a blit from a draw here, so the break "present by blit" is replaced by "present never happens" and a Node check that present draws. The screen is still read after several frames. |
 | A blit with `antialias: true` on the canvas is `INVALID_OPERATION`. | Context attributes are fixed (7.6). |
 | `loseContext()`: `isContextLost()` true at once, the event later, `createBuffer()` returns **null**, framebuffer status "unsupported". After restore old objects are invalid. | The GL backend must tolerate null from every create while lost. |
 | A `GPUAdapter` cannot make a second device. After `destroy()`: `lost` = `destroyed`, a pending `mapAsync` rejects `AbortError`, an async pipeline started before it may still resolve, calls on the dead device are silent. | Section 12. |
@@ -73,7 +73,8 @@ src/rhi/      rhi.js (createRhi, selection, frame, submit)   types.js (usage fla
               encoder.js (the pooled encoders and passes in front of both backends)   passcheck.js (pass, draw and read rules)
 src/rhi/webgpu/  backend.js   encode.js
 src/rhi/webgl2/  backend.js   stream.js (record)   replay.js   state.js (cache)   programs.js   epilogue.js   textures.js
-                 targets.js (framebuffers)   vertex.js (vertex arrays)   present.js
+                 pipeline.js (pipeline state)   targets.js (framebuffers)   vertex.js (vertex arrays)   idcache.js (both)
+                 present.js   readback.js
 src/platform/    surface.js (canvas size from ResizeObserver, device pixels)
 src/assets/      gpu.js (the registry's loaders for GPU buffers and textures)
 src/app/         graphics.js (wires rhi, registry, loop)   conformance/{run.js, scenes/*.js}
@@ -160,6 +161,9 @@ Portable rules WebGL2 forces (each a named validation error):
 - Depth textures sampled without a comparison sampler use nearest filtering.
 - `baseVertex != 0` is refused for a module with `usesVertexIndex` (GL's vertex id would differ).
 - Buffer writes and copies are multiples of 4 bytes.
+- Found in part 4: `baseVertex` is not negative (GL has none: attributes are pointed further on); one texture is not bound
+  with two level ranges in one draw (a GL view is the texture's own range); a viewport is whole texels (GL truncates);
+  `rgba8snorm` is not read back (GL cannot draw into it, and it has no other way out).
 - An `INDEX` buffer declares `indexFormat` (ours, not WebGPU's): the largest-index check needs the width when data is written,
   and `setIndexBuffer` must name the same one.
 - Integer formats are never multisampled (WebGL2 has no such renderbuffer; found on both real drivers in part 2).
@@ -396,7 +400,7 @@ library or a pixel-diff package: a dependency for forty lines. Running GL tests 
 | 1 | Debts and harness (13, 14) | the five findings; report without a fault; `CHROME_GPU`, Xvfb, `png.mjs`; all page tests on them | busy-start and cancel tests in both browsers; harness test: each configuration really has its API and Firefox-on-Xvfb says llvmpipe | one 5 s timer again; drop the cancelled rule; keep the payload reference; remove a zeroing; allocate in `update`; drop `--use-angle` |
 | 2 | Interface and records (2-5, 10) | `types formats records validate cache diag`, `rhi.js` against a backend contract, both fakes, constants harvest | Node: each portable rule refused by name on both; leak report; 1,000 create/destroy leave nothing; sampler and layout dedupe | drop one rule; reuse an id; destroy leaves the record; key ignores a descriptor field; fake lets a dead resource through |
 | 3 | WebGPU draw path (6, 14) | buffers, textures, groups, pipelines, passes, submit, readback, surface; conformance runner; scenes: clear, orientation, winding, position, depth, dynamic offsets, groups | probes in Chrome WebGPU; screenshot of the canvas; errors land in the log with names | cull the wrong face; forget `bytesPerRow` padding on readback; clear depth 1; ignore dynamic offsets; no error scope |
-| 4 | The WebGL2 twin (7) | stream, replay, state cache, epilogue, present, vertex arrays, targets, PBO readback; the same scenes, compared | probes and twin compare in all three; suite again with `noClipControl`; screenshot after 30 frames; `verify()` | no y flip; no front-face swap; present by blit; clear obeys a mask; cache says "bound" without binding; replay at record time (late `writeBuffer`) |
+| 4 | The WebGL2 twin (7) | stream, replay, state cache, epilogue, present, vertex arrays, targets, PBO readback; the same scenes, compared | probes and twin compare in all three; suite again with `noClipControl`; screenshot after 30 frames; `verify()` | no y flip; no front-face swap; no present; clear obeys a mask; cache says "bound" without binding; replay at record time (late `writeBuffer`) |
 | 5 | Textures and samplers (5, 7.6, 9) | every format, arrays, cubes, 3D, compressed, partial updates, the four copies, samplers | their scenes, three configurations; support list asserted | wrong `UNPACK_ROW_LENGTH`; cube faces swapped; repack skipped; linear for nearest; compare sampler without compare |
 | 6 | Targets and mips (7.5, 9) | MRT, blending, masks, MSAA resolve, alpha to coverage, stencil, depth formats, mip generation, sRGB, HDR, depth readback | their scenes | box weights for odd sizes replaced by 2x2; no resolve; blend in sRGB space; level range not narrowed; second target's mask ignored |
 | 7 | Geometry, ring, uploads (7.5, 8) | every vertex format, instancing, base vertex and instance, ring pages, streams, upload queue; allocation proof | scenes; Node: ordering, budget, starvation, page chaining; zero bytes on both | re-point forgotten; `firstInstance` uniform unset; budget ignored; later high priority overtakes its own target; an array literal in replay |
@@ -411,6 +415,11 @@ As built (part 2): the resource half of both backends is written too (`webgpu/ba
 paths are right; `tests/rhi-browser.test.mjs` runs them on the three real drivers and found three rules the fakes could not
 (section 5). Part 3 adds encoders, passes, submit, readback and the surface to WebGPU; part 4 the same to WebGL2 with the state
 cache and vertex arrays, and routes part 2's direct binds through the cache;
+(as built, part 4: the drawn readback path of section 9 exists on WebGL2 for depth32float and depth16unorm, which WebGPU
+already copied, so part 6 has only the 24 bit formats left, if it wants them; MSAA resolve is built and has a scene;
+stencil, depth bias and per-target blend are set by the twin but have no scene on a real driver until part 6. Chrome raises
+INVALID_OPERATION at the next fence for an index-type buffer made with a READ usage hint, so index readback stages with
+STATIC_DRAW.)
 (as built, part 3: the checks of passes and draws live in the front, so part 4 writes no rule, only a backend encoder of the
 shape `encoder.js` states, plus `configure`, `surfaceTexture`, `readTexture` and `readBuffer`; every scene's GLSL is written and
 links on both real drivers already. Readback of 24 bit and stencil depth is refused until part 6 adds the drawn path of

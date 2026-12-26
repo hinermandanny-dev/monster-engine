@@ -1,8 +1,16 @@
 // The WebGL2 twin (plan.md section 7).
-import { BufferUsage, RhiError } from '../types.js';
+import { BufferUsage, TextureUsage, RhiError } from '../types.js';
 import { FAMILIES } from '../formats.js';
 import { createTextures } from './textures.js';
 import { bindingPoints, linkProgram } from './programs.js';
+import { createState } from './state.js';
+import { createTargets, SURFACE_ID } from './targets.js';
+import { createVertexArrays } from './vertex.js';
+import { glPipeline } from './pipeline.js';
+import { createRecorder } from './stream.js';
+import { createReplay } from './replay.js';
+import { createPresent } from './present.js';
+import { createReadback } from './readback.js';
 
 export const CONTEXT_ATTRIBUTES = { alpha: false, antialias: false, depth: false, stencil: false, preserveDrawingBuffer: false,
   powerPreference: 'high-performance' };
@@ -12,7 +20,7 @@ export const EXTENSIONS = ['EXT_color_buffer_float', 'OES_texture_float_linear',
 // For tests and diagnosis: behave as a driver without the extension.
 const FORCED = { noClipControl: 'EXT_clip_control', noParallelCompile: 'KHR_parallel_shader_compile', noDrawBuffersIndexed: 'OES_draw_buffers_indexed' };
 
-export async function openWebGL2({ canvas, diag, validate, force }) {
+export async function openWebGL2({ canvas, diag, validate, force, timers, stats }) {
   const gl = canvas?.getContext('webgl2', CONTEXT_ATTRIBUTES);
   if (!gl) throw new RhiError('no-webgl2', 'this browser gives no WebGL2 context');
   const hidden = new Set(Object.entries(FORCED).filter(([name]) => force[name]).map(([, extension]) => extension));
@@ -47,7 +55,16 @@ export async function openWebGL2({ canvas, diag, validate, force }) {
   // Zero to one depth, as WebGPU has it.
   const clip = ext.get('EXT_clip_control');
   if (clip) clip.clipControlEXT(clip.LOWER_LEFT_EXT, clip.ZERO_TO_ONE_EXT);
-  const textures = createTextures(gl, glc, ext);
+  const state = createState(gl, ext);
+  const textures = createTextures(gl, glc, ext, state);
+  // For a texture a shader only fetches from: a pair without a sampler must still be complete.
+  let nearest = null;
+  const fallback = () => (nearest ??= textures.createSampler({ addressModeU: 'clamp-to-edge', addressModeV: 'clamp-to-edge',
+    addressModeW: 'clamp-to-edge', magFilter: 'nearest', minFilter: 'nearest', mipmapFilter: 'nearest', lodMinClamp: 0, lodMaxClamp: 32, maxAnisotropy: 1 }));
+  let present = null;
+  const targets = createTargets(gl, state, () => present.surface());
+  const vertex = createVertexArrays(gl, state);
+  const readback = createReadback(gl, glc, state, targets, fallback, timers);
 
   // The driver's own check of what was just asked, so that an error names the object.
   function check(label) {
@@ -56,11 +73,13 @@ export async function openWebGL2({ canvas, diag, validate, force }) {
     if (error !== gl.NO_ERROR && error !== gl.CONTEXT_LOST_WEBGL) diag.error('driver', `GL error 0x${error.toString(16)}`, label);
   }
 
+  const replay = createReplay({ gl, state, targets, vertex, fallback, check });
+
   // An index buffer lives on the one target WebGL2 lets it, which is part of the bound vertex array.
   function bindBuffer(usage, buffer) {
     const target = usage & BufferUsage.INDEX ? gl.ELEMENT_ARRAY_BUFFER : gl.ARRAY_BUFFER;
-    if (target === gl.ELEMENT_ARRAY_BUFFER) gl.bindVertexArray(null);
-    gl.bindBuffer(target, buffer);
+    if (target === gl.ELEMENT_ARRAY_BUFFER) state.vertexArray(null);
+    state.buffer(target, buffer);
     return target;
   }
 
@@ -80,10 +99,26 @@ export async function openWebGL2({ canvas, diag, validate, force }) {
     'shader-module': () => ({ programs: new Map() }),
   };
   const free = {
-    buffer: (native) => gl.deleteBuffer(native),
-    texture: textures.destroy,
-    sampler: (native) => gl.deleteSampler(native),
-    'shader-module': (native) => { for (const p of native.programs.values()) gl.deleteProgram(p.program); native.programs.clear(); },
+    buffer(native, record) {
+      vertex.drop(record.id);
+      state.forget(native);
+      gl.deleteBuffer(native);
+    },
+    texture(native, record) {
+      targets.drop(record.id);
+      textures.destroy(native);
+    },
+    sampler(native) {
+      state.forget(native);
+      gl.deleteSampler(native);
+    },
+    'shader-module'(native) {
+      for (const p of native.programs.values()) {
+        state.forget(p.program);
+        gl.deleteProgram(p.program);
+      }
+      native.programs.clear();
+    },
   };
 
   const debug = gl.getExtension('WEBGL_debug_renderer_info');
@@ -105,7 +140,7 @@ export async function openWebGL2({ canvas, diag, validate, force }) {
       return native;
     },
     destroy(record) {
-      if (record.native) free[record.kind]?.(record.native);
+      if (record.native) free[record.kind]?.(record.native, record);
     },
     createView: () => null,   // a GL view is the texture with a level range, set when it is bound
     async compile({ label, desc }) {
@@ -114,11 +149,11 @@ export async function openWebGL2({ canvas, diag, validate, force }) {
       if (!module.native) throw new RhiError('destroyed', 'the module is gone', label);
       let program = module.native.programs.get(layout.id);
       if (!program) {
-        program = linkProgram(gl, label, module.desc, layout.native, !!clip);
+        program = linkProgram(gl, state, label, module.desc, layout.native, !!clip);
         module.native.programs.set(layout.id, program);
         check(label);
       }
-      return program;
+      return glPipeline(gl, desc, program, layout.native, vertex.layout(desc.vertex.buffers));
     },
     writeBuffer(record, offset, bytes) {
       if (!record.native) return;
@@ -130,7 +165,34 @@ export async function openWebGL2({ canvas, diag, validate, force }) {
       textures.write(record.desc, record.native, region, bytes);
       check(record.label);
     },
+    // The surface is a texture of ours, which present.js shows.
+    configure(canvas, readable) {
+      present = createPresent(gl, state, canvas, fallback, () => targets.drop(SURFACE_ID));
+      return { format: 'rgba8unorm', usage: TextureUsage.RENDER_ATTACHMENT | (readable ? TextureUsage.COPY_SRC : 0) };
+    },
+    surfaceTexture: () => present.surface(),
+    createEncoder: () => createRecorder(stats),
+    submit(encoders, count) {
+      let shown = false;
+      for (let i = 0; i < count; i++) {
+        if (replay(encoders[i].stream)) shown = true;
+        check(encoders[i].label);
+        encoders[i].stream.reset();
+      }
+      if (shown) {
+        present.present();
+        check('surface');
+      }
+      if (validate) for (const wrong of state.verify()) diag.error('state-cache', wrong, count ? encoders[0].label : 'submit');
+    },
+    readTexture: readback.readTexture,
+    readBuffer: (label, native, offset, size, usage) => readback.readBuffer(label, native, usage, offset, size),
     async checked() {},
-    dispose: () => textures.dispose(),
+    dispose() {
+      present?.dispose();
+      readback.dispose();
+      if (nearest) gl.deleteSampler(nearest);
+      textures.dispose();
+    },
   };
 }

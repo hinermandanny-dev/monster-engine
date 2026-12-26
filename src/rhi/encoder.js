@@ -78,9 +78,11 @@ class RenderPass {
 
   setViewport(x, y, width, height, minDepth = 0, maxDepth = 1) {
     const shared = this.open(), t = this.state.target;
-    if (shared.check && !(x >= 0 && y >= 0 && width >= 0 && height >= 0 && x + width <= t.width && y + height <= t.height &&
+    // Whole texels, because WebGL2 takes no others.
+    if (shared.check && !(Number.isInteger(x) && Number.isInteger(y) && Number.isInteger(width) && Number.isInteger(height) &&
+        x >= 0 && y >= 0 && width >= 0 && height >= 0 && x + width <= t.width && y + height <= t.height &&
         minDepth >= 0 && maxDepth <= 1 && minDepth <= maxDepth)) {
-      shared.refuse('viewport', this.label, `viewport ${x},${y} ${width}x${height} depth ${minDepth}..${maxDepth} leaves ${t.width}x${t.height} or 0..1`);
+      shared.refuse('viewport', this.label, `viewport ${x},${y} ${width}x${height} depth ${minDepth}..${maxDepth} is not whole texels inside ${t.width}x${t.height} and 0..1`);
     }
     this.encoder.native.setViewport(x, y, width, height, minDepth, maxDepth);
   }

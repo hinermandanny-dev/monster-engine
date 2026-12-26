@@ -54,10 +54,10 @@ function checkLimits(limits) {
   }
 }
 
-async function openBackend({ backend, gpu, canvas, diag, validate, force, readableSurface }) {
+async function openBackend({ backend, gpu, canvas, diag, validate, force, readableSurface, timers, stats }) {
   const backends = {
     webgpu: () => openWebGPU({ gpu, diag, validate }),
-    webgl2: () => openWebGL2({ canvas, diag, validate, force }),
+    webgl2: () => openWebGL2({ canvas, diag, validate, force, timers, stats }),
   };
   // A backend whose driver offers too little is one that could not be opened.
   const open = async (name) => {
@@ -80,10 +80,12 @@ async function openBackend({ backend, gpu, canvas, diag, validate, force, readab
   catch (e) { throw new RhiError('no-graphics', `WebGPU: ${why}; WebGL2: ${e.message}`); }
 }
 
-// canvas, gpu (navigator.gpu) and log are handed in, so this runs against fakes in Node.
-export async function createRhi({ canvas, gpu, backend = 'auto', validate = false, log = null, force = {}, readableSurface = false } = {}) {
+// canvas, gpu (navigator.gpu), log and timers are handed in, so this runs against fakes in Node.
+export async function createRhi({ canvas, gpu, backend = 'auto', validate = false, log = null, force = {}, readableSurface = false,
+  timers = globalThis } = {}) {
   const diag = createDiag(log);
-  const { device, reason } = await openBackend({ backend, gpu, canvas, diag, validate, force, readableSurface });
+  const stats = { submits: 0, skippedDraws: 0, streamGrowths: 0 };
+  const { device, reason } = await openBackend({ backend, gpu, canvas, diag, validate, force, readableSurface, timers, stats });
   const support = formatSupport(device.name, device.features);
   const cache = new Map(), pending = new Set();
   let disposed = false;
@@ -118,7 +120,6 @@ export async function createRhi({ canvas, gpu, backend = 'auto', validate = fals
     });
   }
   const check = createValidator({ backend: device.name, caps: device.caps, support, isLive, surfaceFormat: surface?.format });
-  const stats = { submits: 0, skippedDraws: 0 };
   const encoding = createEncoding({ device, isLive: (object, kind) => isLive(object, kind), surface: () => surfaceView, validate, diag, stats });
 
   // Every mistake is kept for the report before it is thrown where it was made.
@@ -205,7 +206,7 @@ export async function createRhi({ canvas, gpu, backend = 'auto', validate = fals
     readBuffer(buffer, offset = 0, size = (buffer?.size ?? 0) - offset) {
       return read(() => {
         checkReadBuffer(buffer, offset, size, { isLive });
-        return device.readBuffer(buffer.label, buffer.record.native, offset, size);
+        return device.readBuffer(buffer.label, buffer.record.native, offset, size, buffer.usage);
       });
     },
     reason,

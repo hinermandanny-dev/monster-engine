@@ -13,7 +13,7 @@ export function bindingPoints(groups) {
   return points;
 }
 
-export function linkProgram(gl, label, module, points, clipControl) {
+export function linkProgram(gl, state, label, module, points, clipControl) {
   const compile = (type, source, stage) => {
     const shader = gl.createShader(type);
     gl.shaderSource(shader, source);
@@ -42,15 +42,17 @@ export function linkProgram(gl, label, module, points, clipControl) {
       if (real > size) throw new RhiError('block-size', `block ${name} of ${module.label} is ${real} bytes, the layout says ${size}`, label);
       gl.uniformBlockBinding(program, index, point);
     }
-    gl.useProgram(program);
+    state.program(program);
     const textures = Object.entries(module.gl.textures).map(([name, pair], unit) => {
       const location = gl.getUniformLocation(program, name);
       if (location) gl.uniform1i(location, unit);
       return { unit, texture: pair.texture, sampler: pair.sampler };
     });
     const firstInstance = module.gl.firstInstance && gl.getUniformLocation(program, module.gl.firstInstance);
-    return { program, textures, firstInstance };
+    // instance: the value the first-instance uniform holds.
+    return { program, textures, firstInstance, instance: 0 };
   } catch (e) {
+    state.forget(program);
     gl.deleteProgram(program);
     throw e;
   } finally {

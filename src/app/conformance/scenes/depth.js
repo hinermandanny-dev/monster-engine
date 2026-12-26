@@ -5,12 +5,18 @@ import { coloured } from './common.js';
 
 const RED = [1, 0, 0, 1], GREEN = [0, 1, 0, 1], BLUE = [0, 0, 1, 1], YELLOW = [1, 1, 0, 1], MAGENTA = [1, 0, 1, 1];
 const bytes = (c) => c.map((v) => v * 255);
+const at = (d) => [d, d, d, 1];
+// Without EXT_clip_control WebGL2 rebuilds window depth around 0.5, where 32 bit floats are 6e-8 apart (plan.md 7.1).
+const FINE = 7e-8;
 // Cells of 28 texels with a gap of 8 between: [x, y] of each.
 const CELLS = [[0, 0], [36, 0], [0, 36], [36, 36]];
 
 export default {
   name: 'depth',
+  tolerance: { depth: FINE },
   probes: [
+    ['depth', 14, 14, at(0.9), 1e-6], ['depth', 50, 14, at(0.9), 1e-6], ['depth', 31, 31, at(0), 0], ['depth', 57, 57, at(0.5), 1e-6],
+    ['depth', 7, 50, at(2e-7), FINE], ['depth', 21, 50, at(2e-7), FINE],
     ['out', 14, 14, bytes(RED)],         // near, then far
     ['out', 50, 14, bytes(BLUE)],        // far, then near
     ['out', 7, 50, bytes(RED)],          // 2e-7, then 1e-7 behind it
@@ -48,7 +54,7 @@ export default {
     const vertices = kit.vertices('depth rects', numbers);
     const attach = (depthLoadOp) => ({ view: depth.view, depthLoadOp, depthStoreOp: 'store', depthClearValue: 0 });
     return {
-      outputs: { out: out.texture },
+      outputs: { out: out.texture, depth: depth.texture },
       render(encoder) {
         const pass = encoder.beginRenderPass({ ...clearPass('depth', out.view), depthStencilAttachment: attach('clear') });
         pass.setVertexBuffer(0, vertices);
