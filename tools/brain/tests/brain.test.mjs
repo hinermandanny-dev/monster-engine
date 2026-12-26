@@ -182,6 +182,7 @@ test('the story lane writes all its steps, can only change story/, and leaves th
   assert.equal(await w.run({ BRAIN_LANE: 'story' }), 'done');
   assert.equal(w.calls().length, 22); assert.equal(w.main('story/5.md').status, 0); assert.equal(w.main('story/README.md').status, 0);
   assert.equal(w.main('story/BRIEF.md').stdout, 'brief'); assert.notEqual(w.main('outside.txt').status, 0);
+  assert.equal(spawnSync('git', ['show', 'story:story/BRIEF.md'], { cwd: w.origin, encoding: 'utf8' }).stdout, 'brief', 'a session changed the brief on the story branch');
   assert.equal(core.mayStart({ usage: { week: { pct: 1 }, window: { pct: 1, resetsAt: NOW + H } }, ledger: w.ledger.map((x) => ({ ...x, at: NOW })), agreement: { sessions: 1, perWindow: 1, from: 0 }, now: NOW, cfg }).ok, true);
 });
 test('switched off means nothing runs', async () => {
