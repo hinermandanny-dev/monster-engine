@@ -2,10 +2,14 @@
 // and ten of the built page, counted in Chrome after collecting the garbage. Firefox offers no count.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { cpSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { build } from '../tools/build.mjs';
+import { tree } from './fixture.mjs';
 import * as esbuild from 'esbuild';
 import { settle } from '../tools/browser/launch.mjs';
-import { builtPage, browser, variant } from './pages.mjs';
+import { browser, variant } from './pages.mjs';
 
 const MINUTE = 3600;
 // Growth allowed from the end of the second minute to the end of the tenth, heap and array buffers together. The recording
@@ -13,6 +17,22 @@ const MINUTE = 3600;
 // this.
 const BOUND = 1_000_000;
 const total = (m) => m.heap + m.buffers;
+
+// The built page with the proving scenario in the place of its empty world, told something in every tick.
+const BUSY = `import { proving, PUFF } from '../sim/proving/scenario.js';
+export function makeSimulation(seed, { verify = false } = {}) {
+  const sim = proving({ seed, verify }).sim, stick = new Float64Array(3), step = sim.step.bind(sim);
+  sim.step = () => { stick[0] = (sim.tick & 7) * 0.125 - 0.5; sim.input.pushAt(PUFF, 0, 0, stick, 0); step(); sim.channels[0].outbox.drain(() => {}); };
+  return sim;
+}
+`;
+async function busyPage(t) {
+  const root = tree(t);
+  cpSync(fileURLToPath(new URL('../src', import.meta.url)), join(root, 'src'), { recursive: true });
+  writeFileSync(join(root, 'src/app/simulation.js'), BUSY);
+  const r = await build({ root, out: join(root, 'index.html') });
+  return { url: pathToFileURL(r.out).href };
+}
 
 test('ten simulated minutes of churn under the game loop leave the memory flat', async (t) => {
   const bundle = await esbuild.build({ entryPoints: [fileURLToPath(new URL('golden/soak-probe.js', import.meta.url))],
@@ -34,7 +54,7 @@ test('ten simulated minutes of churn under the game loop leave the memory flat',
 });
 
 test('ten simulated minutes of the built page leave the memory flat', async (t) => {
-  const built = await builtPage(t), page = await browser('chrome');
+  const built = await busyPage(t), page = await browser('chrome');
   await page.goto(built.url);
   // Eight times the speed: ten minutes of ticks in 75 s of looking on.
   for (let i = 0; i < 3; i++) await page.eval('dispatchEvent(new KeyboardEvent("keydown", { code: "BracketRight" }))');
@@ -51,6 +71,8 @@ test('ten simulated minutes of the built page leave the memory flat', async (t) 
   const end = await page.memory();
   t.diagnostic(`heap ${start.heap} -> ${end.heap}, buffers ${start.buffers} -> ${end.buffers}`);
   assert.ok(total(end) - total(start) < BOUND, `grew from ${JSON.stringify(start)} to ${JSON.stringify(end)}`);
+  assert.ok(await page.eval('ME.sim.world.live') > 900, 'the world is empty');
+  assert.ok(await page.eval('ME.replay().inputs.length') > 3000);
   assert.equal(await page.eval('ME.fault()'), null);
   assert.deepEqual(page.console, []);
 });

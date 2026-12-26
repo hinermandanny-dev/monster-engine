@@ -6,6 +6,8 @@ import { Schema } from '../src/sim/ecs/schema.js';
 import { World } from '../src/sim/ecs/world.js';
 import { Sim } from '../src/sim/sim.js';
 import { playReplay } from '../src/sim/replay.js';
+import { build } from '../tools/build.mjs';
+import { pathToFileURL } from 'node:url';
 import { execFileSync } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -108,3 +110,71 @@ test('a saved fault report is played by tools/replay.mjs, and its screen stays s
   writeFileSync(join(root, 'report.txt'), report.replace(/"hashes":\[\[0,"[0-9a-f]+"/, '"hashes":[[0,"0000000000000000"'));
   assert.throws(run, (e) => /differs at tick 0/.test(e.stdout));
 });
+
+for (const kind of BROWSERS) {
+  test(`log lines carry the tick, and what was only counted is logged and reported in ${kind}`, async (t) => {
+    const built = await builtPage(t), page = await browser(kind);
+    await page.goto(built.url);
+    await settle(page, 600);
+    // A burst past the input queue and the command buffer; a channel, stood in, that lost events.
+    await page.eval(`(() => {
+      for (let i = 0; i < 200; i++) ME.sim.input.push(1);
+      for (let i = 0; i < 3000; i++) ME.sim.commands.push(4, 0, 0);
+      ME.sim.commands.apply();
+      ME.sim.channels.push({ name: 'stand-in', count: 0, grown: 0, outbox: { count: 0, dropped: 5, collect() {} } });
+    })()`);
+    await settle(page, 600);
+    await page.eval('setTimeout(() => { throw new Error("made by the test"); })');
+    await settle(page);
+    const report = await page.eval('ME.report()');
+    for (const code of ['input.grown', 'commands.grown', 'events.dropped']) {
+      const line = new RegExp(`^#\\d+ tick (\\d+) .* sim/${code.replace('.', '\\.')}: `, 'm').exec(report);
+      assert.ok(line && Number(line[1]) > 5, `${code}: ${report}`);
+    }
+    assert.match(report, /^counters: .*"commands\.grown":2,.*"events\.dropped":5,/m);
+  });
+
+  test(`a determinism check that cannot run leaves the game running in ${kind}`, async (t) => {
+    const built = await builtPage(t), page = await browser(kind);
+    const call = 'jobs.run("determinism")';
+    assert.ok(built.html.includes(call), 'no call to alter');
+    await page.goto(variant(t, built.html.replace(call, 'jobs.run("no-such-job")')));
+    assert.match(await verdict(page), /^could not run: .*no-such-job/);
+    const tick = await page.eval('ME.sim.tick');
+    await settle(page, 600);
+    assert.ok(await page.eval('ME.sim.tick') > tick, 'the loop stopped');
+    assert.equal(await page.eval('ME.fault()'), null);
+    assert.ok(page.console.some((m) => m.text.includes('determinism/not-run')), JSON.stringify(page.console));
+  });
+
+  test(`hiding the tab resets the clock of the running page in ${kind}`, async (t) => {
+    const built = await builtPage(t), page = await browser(kind);
+    await page.goto(built.url);
+    const resets = await page.eval(`(() => {
+      let n = 0;
+      const reset = ME.clock.reset;
+      ME.clock.reset = function () { n += 1; return reset.call(this); };
+      document.dispatchEvent(new Event('visibilitychange'));
+      return n;
+    })()`);
+    assert.equal(resets, 1);
+  });
+
+  test(`a development build checks every system against its declarations in ${kind}`, async (t) => {
+    const out = join(tree(t), 'index.html');
+    await build({ root: fileURLToPath(new URL('..', import.meta.url)), out, dev: true });
+    const page = await browser(kind);
+    await page.goto(pathToFileURL(out).href);
+    await settle(page);
+    assert.equal(await page.eval('ME.fault()'), null);
+    // A stand-in system that emits on a channel it never declared.
+    await page.eval(`(() => {
+      ME.sim.channels.push({ id: 0, name: 'stand-in', names: [], data: {}, count: 0, grown: 0, outbox: null });
+      const context = { name: 'sneak', structural: false, writeChannel: [0], writeResource: [], mayWrite: () => false,
+        refuse(what) { throw new Error('system sneak: ' + what); } };
+      ME.sim.systems.push({ context, run: () => { ME.sim.channels[0].count += 1; } });
+    })()`);
+    await settle(page);
+    assert.match((await page.eval('ME.fault()'))?.message ?? '', /system sneak: emitted on stand-in without declaring it/);
+  });
+}

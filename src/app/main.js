@@ -4,6 +4,7 @@ import { createLog, formatEntry } from '../core/log.js';
 import { createPanel } from './diagnostics.js';
 import { Clock, MAX_SCALE } from '../core/time.js';
 import { makeSimulation } from './simulation.js';
+import { createWatch } from './watch.js';
 import { Recorder } from '../sim/replay.js';
 import { hashState } from '../sim/state.js';
 import { createLoop } from '../platform/loop.js';
@@ -17,7 +18,7 @@ const INLINE_BUDGET_MS = 6;   // of each frame, for jobs that run on this thread
 const PUMP_AFTER_FAULT_MS = 16;
 
 // Time controls: P pauses, O steps one tick while paused, [ and ] halve and double the speed.
-function runSim(sim, panel, jobs) {
+function runSim(sim, panel, jobs, watch) {
   const clock = new Clock();
   let frames = 0, shownAt = performance.now();
   const show = () => {
@@ -32,6 +33,7 @@ function runSim(sim, panel, jobs) {
     panel.set('frames per second', Math.round((frames * 1000) / (now - shownAt)));
     frames = 0;
     shownAt = now;
+    watch.check();
     show();
   };
   const loop = createLoop({ clock, tick: () => sim.step(), frame });
@@ -78,6 +80,10 @@ function selfCheck(jobs, panel, log) {
     if (hash === __PROOF_HASH__) { panel.set('determinism', 'match'); return; }
     panel.set('determinism', `MISMATCH: ${hash} here, ${__PROOF_HASH__} at the build`);
     log.error('determinism', 'mismatch', `this machine computes ${hash}, the build computed ${__PROOF_HASH__}`);
+  }).catch((error) => {
+    // A check that cannot run says so; it is no reason to take the game down.
+    panel.set('determinism', `could not run: ${error.message}`);
+    log.error('determinism', 'not-run', `the check could not run: ${error.message}`);
   });
 }
 
@@ -89,8 +95,10 @@ function boot() {
     return;
   }
   const query = new URLSearchParams(location.search), verbose = query.get('log') === 'debug';
+  let sim = null;
   const log = createLog({
     now: () => performance.now(),
+    tick: () => sim?.tick ?? 0,
     sinkLevel: verbose ? 'debug' : 'warn',
     sink: (entry) => (console[entry.level] ?? console.log)(formatEntry(entry)),
   });
@@ -102,13 +110,15 @@ function boot() {
   panel.set('keys', 'P pause, O one tick while paused, [ slower, ] faster, ` hide this panel');
   addEventListener('keydown', (e) => { if (e.code === 'Backquote' && !e.repeat) panel.toggle(); });
 
-  const sim = makeSimulation(1, { verify: __DEV__ });
+  sim = makeSimulation(1, { verify: __DEV__ });
   // Every run is recorded, so that a fault report can be played again (npm run replay). No hash between keyframes: a hash
   // walks the whole state, which in a large world would be a hitch.
   const recorder = new Recorder(sim, { build: __BUILD_ID__, every: 0 });
   const jobs = startJobs(panel, log, query.get('workers') === 'off');
-  const loop = runSim(sim, panel, jobs);
-  fault.setContext(() => ({
+  const watch = createWatch(sim, recorder, log);
+  const loop = runSim(sim, panel, jobs, watch);
+  fault.setContext(() => (watch.check(), {
+    counters: JSON.stringify(watch.counters()),
     tick: sim.tick, 'state hash': hashState(sim),
     determinism: panel.get('determinism'), workers: panel.get('workers'),
     'last log lines': log.entries(50).map(formatEntry),

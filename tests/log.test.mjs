@@ -15,8 +15,9 @@ test('the ring keeps the newest entries in order and says how many it lost', () 
 
 test('a repeated message raises a count instead of filling the ring, even when two take turns', () => {
   let ms = 0;
-  const log = createLog({ now: () => ms++ });
-  for (let i = 0; i < 100; i++) { log.setTick(i); log.warn('sim', 'a', 'slow', { i }); log.warn('sim', 'b', 'late'); }
+  let at = 0;
+  const log = createLog({ now: () => ms++, tick: () => at });
+  for (let i = 0; i < 100; i++) { at = i; log.warn('sim', 'a', 'slow', { i }); log.warn('sim', 'b', 'late'); }
   const [a, b] = log.entries();
   assert.equal(log.entries().length, 2);
   assert.deepEqual([a.count, a.tick, a.data.i, b.count], [100, 99, 99, 100]);
