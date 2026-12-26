@@ -315,3 +315,25 @@ Weak:
 - The page's own path to `restore` with a recorder has no user until pass 29; it is proven in Node.
 - The kernel probe is complete for vec only; other core modules are a chosen set.
 - The earlier weak points on ARM, Firefox memory and the registry's lack of real assets still stand.
+
+## Rework after the second critique (26 Dec 2026)
+All five findings accepted; none is disputed.
+| Finding | Settled by | Check that would have caught it |
+|---|---|---|
+| 1 order by name | a `structural` system conflicts with every system of its phase | `schedule.test`: the census under both names |
+| 2 changes while recording | the world counts changes from outside a tick, `sim.changed()` for the rest; the recording starts over; verify mode faults an uncounted change and commands left between ticks. Job results: `input.pushData`, recorded (replay version 3) | `replay.test`, three tests |
+| 3 unwatched lines | tests only | `registry.test` rebuild-then-land; `state.test` retired slot; `watch.test` (new) every row; `app.test` dead handle and pool size |
+| 4 no game version | `new Sim(world, { version })`, in the snapshot (format 3), `doc.version` | `state.test` migrates by it |
+| 5 hash inside a tick | the keyframe is copied, and hashed when the log is read; entity budget 50,000 in plan.md section 9 | `replay.test` |
+
+`npm test` 283 green; `npm run prove` 379 breaks in 34 files.
+
+For later passes (the critic's additions, not done here):
+- Pass 2: `ME_FAULT.report()` is empty when nothing has thrown, and nothing offers to save one; a silent black screen needs both.
+- Pass 4: nothing above `sim` can read component columns in bulk; extraction needs a sanctioned read view.
+
+Weak:
+- A resource or stream written from outside without `sim.changed()` shows in a release page only as a replay that differs.
+- A change from outside drops the recorded history before it; one every tick costs a keyframe every tick.
+- A recording holds every payload of its last two keyframes, with no byte limit.
+- The 50,000 budget rests on timings from the build machine, not the 2200G.
