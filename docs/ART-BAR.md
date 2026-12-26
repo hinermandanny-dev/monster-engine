@@ -27,6 +27,11 @@ hyperrealistic. The owner keeps his reference images privately; this is what the
 - Exploring: behind and a little above, wide enough to see where to go, with a composed view at every arrival.
 - See section "Battles".
 
+## Never a cheap knockoff (the owner's rule, above every line here)
+The game must feel like its own finished, expensive game. The critic refuses a pass that reads as an imitation: borrowed layout or
+effects with less depth behind them, stock-looking assets, thin or stiff motion, silent or weightless hits, menus without craft.
+Matching the reference's qualities is the floor; "close enough" is a failure.
+
 ## Battles (chosen by the owner)
 A battle is a place, not a menu. It happens where the encounter happened, or in a grand arena for the important ones.
 - The resting shot is low and behind the player's trainer, both creatures on the ground ahead, the opponent small at the far side. The
