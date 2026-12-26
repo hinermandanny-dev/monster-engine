@@ -232,3 +232,21 @@ Weak:
   "match" on workers is asserted by the tests, not looked at.
 
 NEXT: part 11 (asset handles), plan.md section 14.
+
+## Part 11: asset handles (26 Dec 2026)
+Done: `assets/registry.js`, `tests/registry.test.mjs` (17 tests, among them a 2,000-step random acquire/release/retry run), guard
+rule `load-state` (no import path from `sim` to the registry). `npm test` green; `prove -- registry` and `prove -- layers` clean,
+full prove not rerun (no other source changed). See plan.md section 11 "as built", which also adds `rebuild()` for a lost device.
+For later parts: nothing in the page uses the registry yet, so it is not in the bundle. The first real loaders (pass 2 GPU,
+pass 10 decode jobs) make it, call `update()` once a frame and hand it `log` as `report`. `load` gets `desc`, not the key.
+Weak:
+- Proven only in Node, with scripted loaders. No real decode job or GPU object has been through it.
+- A load that ignores its abort signal and never settles keeps its dependencies for ever (`report().abandoned` shows it).
+- The second `acquire` of a name ignores its description, also if it differs.
+- `update()` looks at every queued asset each time, and adding an edge to an existing asset searches its subtree for a circle:
+  fine for hundreds, not measured for tens of thousands. Expansion and `rebuild` recurse along dependency chains.
+- `rebuild` reloads everything, CPU-only assets too, and disposes values an aborted load may still be reading (they are dead
+  after a device loss; another use would have to think again). Failed assets need `retry`.
+- No "dispose all" for shutting down.
+
+NEXT: part 12 (wiring and closing), plan.md section 14.

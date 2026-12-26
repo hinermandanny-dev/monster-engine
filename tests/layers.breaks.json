@@ -10,5 +10,6 @@
   {"file":"tools/layers.mjs","find":"(n.type === 'BinaryExpression' && n.operator === '**') || ","replace":"","why":"the ** rule is gone","test":"the power operator is named"},
   {"file":"tools/layers.mjs","find":"if (strict && PLATFORM_GLOBALS.has(n.name))","replace":"if (strict && PURE.has(n.name))","why":"clocks are allowed","test":"clocks, browser globals and locale calls are named in core and pure layers"},
   {"file":"tools/layers.mjs","find":"if (layer !== 'rhi' && /^(getContext$|GPU|WebGL)/","replace":"if (layer !== 'rhi' && /^(GPU|WebGL)/","why":"a canvas context is taken outside rhi","test":"GPU access outside rhi is named"},
-  {"file": "tools/layers.mjs", "find": "!file.startsWith('src/sim/ecs/') && ", "replace": "!file.startsWith('src/sim/') && ", "why": "all of sim may reach into columns", "test": "columns and direct changes are private to sim/ecs"}
+  {"file": "tools/layers.mjs", "find": "!file.startsWith('src/sim/ecs/') && ", "replace": "!file.startsWith('src/sim/') && ", "why": "all of sim may reach into columns", "test": "columns and direct changes are private to sim/ecs"},
+  {"file": "tools/layers.mjs", "find": "if (to === LOADS && layerOf(start) === 'sim')", "replace": "if (to === LOADS && path.length === 2 && layerOf(start) === 'sim')", "why": "the simulation may see load state through another file", "test": "a simulation that reaches the asset registry by any path is named, and nothing else is"}
 ]

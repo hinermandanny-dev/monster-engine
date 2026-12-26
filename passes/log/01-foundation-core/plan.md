@@ -62,6 +62,7 @@ so aliasing and `Math['sin']` are caught too; `**` and `**=`; `Date performance 
 setTimeout setInterval requestAnimationFrame Intl crypto
 globalThis self eval Function` (the last four would be ways round the list), `toLocale*`, `localeCompare`; outside `rhi`, `getContext` and
 identifiers starting `GPU` or `WebGL`.
+- Added in part 11: `load-state`, no import path from `sim` to `assets/registry.js` (section 11).
 - Changed while building part 1: `acorn-walk` dropped, because it skips some identifier positions that the guard must see.
 - Alternative: esbuild's metafile for imports plus regex for the rest. Lost: regexes misread comments and strings, and a check
   that can be fooled by spelling is half vacuous.
@@ -283,7 +284,7 @@ refused worker is handled. The determinism self-check is now the first real job,
 ## 11. Asset handles (`assets/registry.js`)
 ```
 loader(type, {deps(desc), load(desc, {deps, signal}), dispose(value)})
-acquire(type, key, desc) -> handle   release(h)   state(h)   get(h)   retry(h)   whenReady(h)   update()   report()
+acquire(type, key, desc) -> handle   release(h)   state(h)   get(h)   error(h)   retry(h)   whenReady(h)   update()   rebuild()   report()
 ```
 States `queued -> loading -> ready | failed`, then `released`. Handle = slot and generation, below 2^30. The same type+key returns
 the same handle with one more reference. Acquiring takes a reference on each dependency; ready only when all are; a failed
@@ -291,6 +292,12 @@ dependency fails the parent with the chain named; a cycle fails at once with its
 is disposed), or disposes parents before children at `update()`. Completions apply in request order at `update()`, never from a
 stray microtask. Double release and use of a stale handle are faults. `report()` is the leak report. The sim cannot see load state.
 - Alternative: promises plus `FinalizationRegistry`: release at an unknown time is useless for GPU memory.
+
+As built (part 11): "request order" holds among the loads that have arrived by one `update()`; holding back later ones for a
+slow one would stall everything behind it. A value is kept by two counts, holders (`acquire`) and dependents, so releasing a
+dependency nobody acquired is a fault too. An aborted load keeps its dependencies until it settles. `rebuild()` is new: section 17
+promises device-loss rebuild and nothing above could do it. The layer guard refuses any import path from `sim` to the registry
+(`load-state`), which is what "the sim cannot see load state" means in code.
 
 ## 12. Logging, faults, page
 - Log: `{seq, tick, ms, level, channel, code, message, data}` in a fixed ring of 2,048; identical repeats collapse with a count;

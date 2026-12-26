@@ -45,6 +45,16 @@ test('a pure layer whose imports reach an impure layer is named', (t) => {
   assert.match(faults.find((f) => f.file === 'src/game/q.js').message, /src\/game\/q\.js -> src\/world\/w\.js -> src\/assets\/upload\.js -> src\/rhi\/g\.js/);
 });
 
+test('a simulation that reaches the asset registry by any path is named, and nothing else is', (t) => {
+  assert.deepEqual(found(t, {
+    'src/assets/registry.js': leaf,
+    'src/scene/s.js': "import '../assets/registry.js';\n",
+    'src/sim/direct.js': "\nimport '../assets/registry.js';\n",
+    'src/sim/far.js': "import '../scene/s.js';\n",
+    'src/game/g.js': "import '../assets/registry.js';\n",
+  }), ['load-state src/sim/direct.js:2', 'load-state src/sim/far.js:1']);
+});
+
 test('dynamic, bare and broken imports are named', (t) => {
   assert.deepEqual(found(t, {
     'src/app/a.js': "import('./b.js');\nimport x from 'three';\nimport './missing.js';\nimport '../../tools/build.js';\n",

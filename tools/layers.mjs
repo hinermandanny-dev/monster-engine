@@ -9,6 +9,8 @@ export const LAYERS = ['core', 'platform', 'rhi', 'render', 'assets', 'scene', '
 const PURE = new Set(['core', 'world', 'sim', 'game', 'scene']);
 const IMPURE = new Set(['platform', 'rhi', 'render', 'app']);
 const PAGE = 'src/app/page.html';
+// When a load ends differs between runs, so the simulation may not see it (plan.md section 11).
+const LOADS = 'src/assets/registry.js';
 // Only results that IEEE 754 or the language fixes exactly. Everything else differs between machines.
 const EXACT_MATH = new Set('abs floor ceil round trunc sign min max sqrt fround imul clz32 PI E LN2 LN10 SQRT2'.split(' '));
 const PLATFORM_GLOBALS = new Set(('Date performance window document navigator localStorage fetch setTimeout setInterval ' +
@@ -96,6 +98,7 @@ export function checkLayers(root) {
         if (seen.has(to)) continue;
         seen.add(to);
         const path = [...queue[i], to];
+        if (to === LOADS && layerOf(start) === 'sim') report(start, path.length === 2 ? line : 1, 'load-state', `the simulation reaches load state: ${path.join(' -> ')}`);
         if (IMPURE.has(layerOf(to))) report(start, path.length === 2 ? line : 1, 'impure-closure', `pure code reaches ${layerOf(to)}: ${path.join(' -> ')}`);
         else queue.push(path);
       }
