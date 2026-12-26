@@ -32,9 +32,10 @@ function judge(clean, got, asked, errorsBefore) {
 }
 
 // Runs a scene cleanly, counting the operations the rhi is given; then once for each of the chosen ones, losing the device
-// just before it. spread: at most so many of them, evenly from the first to the last; 0 is every one.
-// -> { operations, lost, wrong }, or null where the scene does not run here.
-export async function losses(name, spread = 0) {
+// just before it. spread: at most so many of them, evenly from the first to the last; 0 is every one. Of those, the ones
+// from `from` on, `many` at most: a call that goes on for minutes is one the test cannot wait for.
+// -> { operations, points, lost, wrong }, or null where the scene does not run here.
+export async function losses(name, spread = 0, from = 0, many = Infinity) {
   const asked = SCENES.find((s) => s.name === name);
   if (lacks(rhi, asked).length) return null;
   // Until it has settled: what the rhi and the rings make for themselves on first use is not made again.
@@ -46,7 +47,7 @@ export async function losses(name, spread = 0) {
   const points = Array.from({ length: count }, (_, i) => (count === operations ? i + 1 : 1 + Math.round(i * (operations - 1) / (count - 1))));
   const wrong = [], errors = rhi.diag.errors;
   let lost = 0;
-  for (const point of points) {
+  for (const point of points.slice(from, from + many)) {
     const restored = restore();
     seen = 0;
     at = point;
@@ -63,7 +64,7 @@ export async function losses(name, spread = 0) {
     if (wrong.length > 2) break;
   }
   rhi.debug.onOp(null);
-  return { operations, lost, wrong };
+  return { operations, points: points.length, lost, wrong };
 }
 
 // The moments that are not before an operation: while pipelines are built, while a read is under way, twice in a row, and

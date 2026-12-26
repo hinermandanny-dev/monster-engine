@@ -19,6 +19,8 @@ const PAGE = `<!doctype html><meta charset="utf-8"><body style="margin:0"><scrip
 
 // Losses of each scene: its first operation, its last and what is evenly between.
 const SPREAD = process.env.ME_LOSS === 'all' ? 0 : 8;
+// So many losses to one call of the page, which the harness gives half a minute.
+const BATCH = 16;
 // No number of forced losses is to end in dead.
 const MANY = "{ lossLimit: { count: 1e9, window: 1 } }";
 // What Chrome needs so that a second crash of its GPU process does not block graphics for the page.
@@ -45,10 +47,13 @@ async function every(t, { kind, backend, force, skips }) {
   const wrong = [], skipped = [];
   let lost = 0;
   for (const { name } of SCENES) {
-    const got = await page.eval(`CF.losses('${name}', ${SPREAD})`);
-    if (!got) { skipped.push(name); continue; }
-    lost += got.lost;
-    if (got.wrong.length) wrong.push({ name, ...got });
+    for (let from = 0, points = 1; from < points; from += BATCH) {
+      const got = await page.eval(`CF.losses('${name}', ${SPREAD}, ${from}, ${BATCH})`);
+      if (!got) { skipped.push(name); break; }
+      points = got.points;
+      lost += got.lost;
+      if (got.wrong.length) { wrong.push({ name, ...got }); break; }
+    }
   }
   assert.deepEqual(wrong, []);
   assert.deepEqual(skipped, skips);
