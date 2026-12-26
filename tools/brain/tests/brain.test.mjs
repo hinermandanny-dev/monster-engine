@@ -87,6 +87,7 @@ const stage = (/^Stage: (\\w+)/m.exec(p) || [, 'commander'])[1], f = (/Pass fold
 appendFileSync(dir + '/calls', stage + ' ' + (process.env.PRIVATE_TOKEN ? 'private' : '-') + ' ' + (process.env.GIT_TOKEN || process.env.CLAUDE_TOKEN ? 'leaky' : '-') + '\\n');
 let result = 'ok';
 if (f) mkdirSync(f, { recursive: true });
+appendFileSync(dir + '/argv', JSON.stringify([stage, ...process.argv.slice(2)]) + '\\n');
 if (stage === 'study') writeFileSync(f + '/plan.md', 'plan');
 if (stage === 'build' || stage === 'rework') {
   mkdirSync('src', { recursive: true }); appendFileSync('src/a.js', '// ' + stage + '\\n'); writeFileSync(f + '/status', 'complete');
@@ -112,7 +113,7 @@ function world({ gate = '', agreement = null, blind = false, flaky = false, more
   if (more) writeFileSync(join(root, 'passes/03-three.md'), '# Three\n');   // more work than one window's share
   g(root, 'add', '-A'); g(root, 'commit', '-qm', 'start'); g(root, 'push', '-q', 'origin', 'main');
   g(dir, 'init', '-q', '-b', 'brain-state', stateDir); g(stateDir, 'remote', 'add', 'origin', origin); g(stateDir, 'config', 'user.name', 't'); g(stateDir, 'config', 'user.email', 't@t.local');
-  const bin = join(dir, 'claude'); writeFileSync(join(dir, 'fake.mjs'), FAKE); writeFileSync(bin, `#!/bin/sh\nexec "${process.execPath}" "${join(dir, 'fake.mjs')}"\n`, { mode: 0o755 });
+  const bin = join(dir, 'claude'); writeFileSync(join(dir, 'fake.mjs'), FAKE); writeFileSync(bin, `#!/bin/sh\nexec "${process.execPath}" "${join(dir, 'fake.mjs')}" "$@"\n`, { mode: 0o755 });
   const w = { dir, root, stateDir, origin, g, said: [], ledger: [], logs: [], mail: [], clock: NOW, agreement, ticks: 3,
     mode: (m) => writeFileSync(join(dir, 'mode'), m), calls: () => (existsSync(join(dir, 'calls')) ? readFileSync(join(dir, 'calls'), 'utf8').trim().split('\n') : []),
     state: () => JSON.parse(readFileSync(join(stateDir, 'state.json'), 'utf8')), main: (f) => spawnSync('git', ['show', `main:${f}`], { cwd: origin, encoding: 'utf8' }) };
@@ -132,6 +133,15 @@ test('a shift checks in with the commander, then takes passes from study to merg
   assert.equal(w.main('passes/log/01-one/handoff.md').status, 0);
   assert.ok(w.calls().every((c) => c.startsWith('commander') ? c.includes('private') : c.endsWith('- -')), 'only the commander holds the private token');
   assert.ok(!w.logs.join('\n').match(/%|token|usage \d/));
+});
+test('work sessions load only the tools work uses', async () => {
+  const w = world({ agreement: rich }); await w.run();
+  const calls = readFileSync(join(w.dir, 'argv'), 'utf8').trim().split('\n').map((l) => JSON.parse(l)).filter((c) => c[0] !== 'commander');
+  assert.ok(calls.length);
+  for (const c of calls) {
+    assert.equal(c[c.indexOf('--tools') + 1], 'Bash,Read,Edit,Write,Grep,Glob,WebSearch,WebFetch', c[0]);
+    assert.ok(c.includes('--strict-mcp-config') && c.includes('--disable-slash-commands'), c[0]);
+  }
 });
 test('the default share stops after eight sessions in one window', async () => {
   const w = world({ more: true }); await w.run();
