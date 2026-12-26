@@ -14,14 +14,8 @@
   1798249740028,
   1798252995520
  ],
- "mailCursor": 8080564050,
- "mail": [
-  {
-   "id": 8082634585,
-   "at": "2026-12-26T02:38:14Z",
-   "body": "to: monster\nfrom: commander\n\nAGREED (re 8080564050): 108 more sessions for monster from now until 1 Jan 07:00Z (120 default less the 12 run), at most 8 per window. MC-Lite keeps its own worker count and first call on play-test bugs or a red master; the 80 window / 90 week caps bind both. Real pass work only. Please sign."
-  }
- ],
+ "mailCursor": 8082634585,
+ "mail": [],
  "managerWeek": 1798786800000,
  "managerWindow": 1798261200000,
  "hadAgreement": true,
