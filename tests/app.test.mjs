@@ -6,6 +6,11 @@ import { Schema } from '../src/sim/ecs/schema.js';
 import { World } from '../src/sim/ecs/world.js';
 import { Sim } from '../src/sim/sim.js';
 import { playReplay } from '../src/sim/replay.js';
+import { execFileSync } from 'node:child_process';
+import { writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { tree } from './fixture.mjs';
 
 // The page's verdict on its determinism check, once it has one.
 async function verdict(page) {
@@ -78,9 +83,28 @@ for (const kind of BROWSERS) {
     assert.equal(replay.build, built.id);
     assert.equal(replay.ticks, await page.eval('ME.sim.tick'));
     assert.deepEqual(replay.inputs.map((r) => r.slice(1)), [[7, 1, 2, 0.5, 0, 0]]);
-    assert.ok(replay.hashes.length >= 3 && replay.hashes.at(-1)[0] === replay.ticks, JSON.stringify(replay.hashes));
+    assert.ok(replay.start === 0 && replay.hashes.length === 2 && replay.hashes.at(-1)[0] === replay.ticks, JSON.stringify(replay.hashes));
     // The page's run, played here, is the same run.
     const make = (seed) => new Sim(new World(new Schema()), { seed }).build();
     assert.deepEqual(playReplay(replay, make, { build: built.id }), { ok: true, ticks: replay.ticks });
   });
 }
+
+test('a saved fault report is played by tools/replay.mjs, and its screen stays small', async (t) => {
+  const built = await builtPage(t), page = await browser('chrome');
+  await page.goto(built.url);
+  await settle(page, 600);
+  await page.eval('ME.sim.input.push(7, 1, 2, 0.5)');
+  await settle(page);
+  await page.eval('setTimeout(() => { throw new Error("made by the test"); })');
+  await settle(page);
+  const report = await page.eval('ME.report()'), shown = await page.eval('document.querySelector("#fault textarea").value');
+  assert.match(shown, /^replay: \(\d+ characters, in the copied or saved report\)$/m);
+  assert.ok(!shown.includes('"keyframe"'));
+  // Built from this tree, so the tool knows the build.
+  const root = tree(t, { 'report.txt': report });
+  const run = () => execFileSync(process.execPath, [fileURLToPath(new URL('../tools/replay.mjs', import.meta.url)), join(root, 'report.txt')], { encoding: 'utf8' });
+  assert.match(run(), /^ticks 0 to \d+ play the same\n$/);
+  writeFileSync(join(root, 'report.txt'), report.replace(/"hashes":\[\[0,"[0-9a-f]+"/, '"hashes":[[0,"0000000000000000"'));
+  assert.throws(run, (e) => /differs at tick 0/.test(e.stdout));
+});

@@ -80,11 +80,14 @@ for (const kind of BROWSERS) {
       HTMLAnchorElement.prototype.click = function () { name = this.download; };
       document.execCommand = (c) => { const a = document.querySelector('#fault textarea'); copied = c + ' ' + a.value.slice(a.selectionStart, a.selectionEnd); return true; };
       for (const b of document.querySelectorAll('#fault button')) b.click();
-      return { name, saved: await blob.text(), copied, shown: document.querySelector('#fault textarea').value };
+      return { name, saved: await blob.text(), copied, whole: ME_FAULT.report(), shown: document.querySelector('#fault textarea').value };
     })()`);
     assert.match(got.name, /^monster-engine-fault-[0-9a-f]{12}\.txt$/);
     assert.match(got.shown, /to-save/);
-    assert.equal(got.saved, got.shown);
-    assert.equal(got.copied, `copy ${got.shown}`);
+    // Saved and copied are the whole report; the screen names the replay instead of holding it.
+    assert.equal(got.saved, got.whole);
+    assert.equal(got.copied, `copy ${got.whole}`);
+    assert.match(got.saved, /^replay: \{/m);
+    assert.ok(got.shown.length < got.saved.length);
   });
 }

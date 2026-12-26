@@ -1,6 +1,7 @@
 // What alloc.test measures, in Node (a child process) and in Chrome (bundled into a page). The heap must be large enough that
 // no collection happens during the measurement, or garbage would vanish before it is counted.
 import { proving, script, WANDERERS, PUFF } from '../../src/sim/proving/scenario.js';
+import { Recorder } from '../../src/sim/replay.js';
 
 export const SLICES = 10;
 export const UPDATES = 1_000_000;
@@ -27,6 +28,9 @@ function measure(used, gc, between, body) {
 export function probe(used, gc) {
   const { sim, world, queries } = proving();
   const channel = sim.channels[0];
+  // As the page records: keyframes, no hashes between them. A keyframe (once in 3,600 ticks) walks the state and does
+  // allocate; it spoils the attempt it falls into, which is one of the three.
+  const recorder = new Recorder(sim, { build: 'probe', every: 0 });
   const seen = new Uint32Array(1);
   const see = (outbox, i) => { seen[0] += outbox.data.cell[i]; };
   // A tick as play makes it: a held stick queues a command before it, and presentation drains the outbox after it. The
@@ -59,5 +63,5 @@ export function probe(used, gc) {
   for (let a = 0; a < ATTEMPTS && !result.attempts.some((g) => isClean(g, result.baseline)); a++) result.attempts.push(measure(used, gc, gust, slice));
   result.churn = died[0] - deaths;
   result.control = measure(used, gc, gust, leaky);
-  return { ...result, live: world.live, seen: seen[0] > 0, wind: sim.resources[0].data.force[0] !== 0 };
+  return { ...result, live: world.live, recorded: recorder.segments().reduce((n, s) => n + s.count, 0), seen: seen[0] > 0, wind: sim.resources[0].data.force[0] !== 0 };
 }

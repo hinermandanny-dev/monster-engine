@@ -164,6 +164,15 @@ function written(sim) {
   return writer;
 }
 
+// A keyframe for replay.js, copied into holder.words (which only grows), holder.length long. Returns the state hash.
+export function keyframeInto(sim, holder) {
+  const writer = written(sim);
+  if (!holder.words || holder.words.length < writer.at) holder.words = new Uint32Array(writer.words.length);
+  holder.words.set(writer.words.subarray(0, writer.at));
+  holder.length = writer.at;
+  return hashWritten(writer);
+}
+
 // Two XXH32 lanes, fed stretch by stretch.
 function lanes() {
   const states = SEEDS.map((seed) => {
@@ -188,8 +197,10 @@ function eachSection({ sections, at }, visit) {
 }
 
 // 16 hex digits over everything but the components declared with hash: false.
-export function hashState(sim) {
-  const writer = written(sim), total = lanes();
+export function hashState(sim) { return hashWritten(written(sim)); }
+
+function hashWritten(writer) {
+  const total = lanes();
   eachSection(writer, (name, from, count) => total.add(writer.words, from, count));
   return total.hex();
 }
@@ -214,10 +225,10 @@ export function snapshot(sim) {
 // input, undrained events) is dropped. A snapshot that turns out to be bad leaves the simulation refusing to step.
 export function restore(sim, words) {
   if (!sim.systems) throw new Error('restore: build the simulation first');
-  if (sim.recorder) throw new Error('restore: stop the recording first, it could not be replayed');
   if (sim.world.inTick && !sim.broken) throw new Error('restore: not while a tick runs');
   const reader = new Reader(words);
   sim.broken = true;
+  sim.recorder?.clear();
   sim.commands.length = 0;
   sim.commands.access = null;
   sim.input.pending.count = 0;
@@ -229,4 +240,6 @@ export function restore(sim, words) {
   walk(sim, reader);
   if (reader.at !== words.length) throw new Error('snapshot: it goes on past its end');
   sim.broken = false;
+  // What was recorded led to another state: the recording starts over from this one.
+  sim.recorder?.renew();
 }

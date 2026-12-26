@@ -8,7 +8,7 @@ const TITLES = {
   boot: 'The program did not start.',
   fatal: 'The program cannot continue.',
 };
-let first = null, later = 0, booted = false, context = () => ({}), countLine = null;
+let first = null, later = 0, booted = false, context = () => ({}), attached = () => ({}), countLine = null;
 const listeners = [];
 
 function describe(value) {
@@ -18,13 +18,17 @@ function describe(value) {
   } catch { return { message: '[cannot be shown]', stack: '' }; }
 }
 
-function report() {
+// whole: with the attachments (long lines: the replay). On screen they are only named, so that the text box stays small.
+function report(whole = true) {
   if (!first) return '';
   // Chrome's stack begins with the message, Firefox's does not.
   const lines = [TITLES[first.kind], ...(first.stack.startsWith(first.message) ? [] : [first.message]), first.stack, '', `build: ${__BUILD_ID__}`, `browser: ${navigator.userAgent}`];
   try {
     for (const [key, value] of Object.entries(context())) lines.push(Array.isArray(value) ? `${key}:\n${value.join('\n')}` : `${key}: ${value}`);
   } catch (e) { lines.push(`the program state could not be read: ${describe(e).message}`); }
+  try {
+    for (const [key, value] of Object.entries(attached())) lines.push(`${key}: ${whole ? value : `(${String(value).length} characters, in the copied or saved report)`}`);
+  } catch (e) { lines.push(`the attachments could not be made: ${describe(e).message}`); }
   if (later) lines.push(`further faults: ${later}`);
   return `${lines.join('\n')}\n`;
 }
@@ -46,12 +50,18 @@ function show() {
   const bar = element(screen, 'p');
   const area = element(screen, 'textarea', '', 'box-sizing:border-box;width:100%;height:60vh;background:#0d0810;color:inherit;font:12px/1.4 monospace');
   area.readOnly = true;
-  area.value = report();
+  area.value = report(false);
   const button = (label, act) => element(bar, 'button', label, 'margin-right:8px;padding:6px 14px').addEventListener('click', act);
-  button('Copy report', () => { area.select(); if (!document.execCommand('copy')) navigator.clipboard?.writeText(area.value); });
+  button('Copy report', () => {
+    const shown = area.value, whole = report();
+    area.value = whole;
+    area.select();
+    if (!document.execCommand('copy')) navigator.clipboard?.writeText(whole);
+    area.value = shown;
+  });
   button('Save report', () => {
     const link = document.createElement('a');
-    link.href = URL.createObjectURL(new Blob([area.value], { type: 'text/plain' }));
+    link.href = URL.createObjectURL(new Blob([report()], { type: 'text/plain' }));
     link.download = `monster-engine-fault-${__BUILD_ID__}.txt`;
     link.click();
     URL.revokeObjectURL(link.href);
@@ -89,8 +99,9 @@ addEventListener('load', () => { if (!booted) raise('boot', 'The main script sto
 window.ME_FAULT = {
   booted() { booted = true; },
   fatal(value) { const d = describe(value); raise('fatal', d.message, d.stack); },
-  // fn returns the lines a report should carry about the running program: { name: string or array of strings }.
-  setContext(fn) { context = fn; },
+  // fn returns the lines a report should carry about the running program: { name: string or array of strings }. attach
+  // returns the long ones, { name: string }, which go into the copied and saved report but not onto the screen.
+  setContext(fn, attach = () => ({})) { context = fn; attached = attach; },
   // fn is called once, at the first fault: what runs every frame stops here.
   onFault(fn) { if (first) fn(); else listeners.push(fn); },
   state: () => (first ? { ...first, later } : null),

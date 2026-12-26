@@ -3,15 +3,22 @@
 import { Clock } from '../../src/core/time.js';
 import { createLoop } from '../../src/platform/loop.js';
 import { Recorder } from '../../src/sim/replay.js';
-import { proving, script } from '../../src/sim/proving/scenario.js';
+import { proving, script, PUFF } from '../../src/sim/proving/scenario.js';
 
 export function soak() {
   const { sim, queries } = proving();
-  const recorder = new Recorder(sim, { build: 'soak' });
+  const recorder = new Recorder(sim, { build: 'soak', every: 0 });
+  const stick = new Float64Array(3);
   let next = null, now = 0, live = 0;
   const loop = createLoop({
     clock: new Clock(),
-    tick: () => { script(sim); sim.step(); },
+    // A held stick: a command in every tick, besides the script's puffs.
+    tick: () => {
+      script(sim);
+      stick[0] = (sim.tick & 7) * 0.125 - 0.5;
+      sim.input.pushAt(PUFF, 0, 0, stick, 0);
+      sim.step();
+    },
     frame: () => {},
     host: { request: (fn) => { next = fn; return 1; }, cancel: () => {}, onVisibility: () => {} },
   });
@@ -20,7 +27,7 @@ export function soak() {
     // Runs frames until the simulation reaches the tick, and says how busy the world is.
     until(tick) {
       while (sim.tick < tick) { now += 1000 / 60; next(now); }
-      return { tick: sim.tick, live: queries.still.count() + queries.excited.count(), hashes: recorder.log.length, inputs: recorder.inputs.length };
+      return { tick: sim.tick, live: queries.still.count() + queries.excited.count(), keyframe: recorder.current.start, inputs: recorder.segments().reduce((n, s) => n + s.count, 0) };
     },
   };
 }

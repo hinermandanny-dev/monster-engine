@@ -1,25 +1,77 @@
-// Recording and replaying a run (plan.md section 9). A run is a seed and what the simulation was told, tick by tick; the
-// build supplies the rest. The recording carries a state hash every second, so playing it proves that it went the same way.
-import { hashState, hashSections } from './state.js';
+// Recording and replaying a run (plan.md section 9). A recording is a keyframe (a snapshot) and what the simulation was told
+// from there on, tick by tick; the build supplies the rest. It can start at any tick, so also after a load, and it is
+// bounded: the keyframe is renewed now and then, and only the one before it is kept. Recording a tick allocates nothing.
+import { hashState, hashSections, keyframeInto, restore } from './state.js';
+import { encodeWords, decodeWords } from '../core/base64.js';
 
-export const REPLAY_VERSION = 1;
+export const REPLAY_VERSION = 2;
+
+const COLUMNS = [['tick', Float64Array], ['type', Uint16Array], ['a', Int32Array], ['b', Int32Array], ['x', Float64Array], ['y', Float64Array], ['z', Float64Array]];
+
+// One keyframe and what followed it. Two of them change places; neither is made anew.
+class Segment {
+  constructor(capacity) {
+    this.used = false;
+    this.start = 0;
+    this.words = null;     // the keyframe, words[0 .. length)
+    this.length = 0;
+    this.count = 0;        // input records
+    this.log = [];         // { tick, hash, sections? }
+    for (const [name, Kind] of COLUMNS) this[name] = new Kind(capacity);
+  }
+
+  grow() {
+    for (const [name, Kind] of COLUMNS) {
+      const wider = new Kind(2 * this[name].length);
+      wider.set(this[name]);
+      this[name] = wider;
+    }
+  }
+}
 
 export class Recorder {
-  // Starts at tick 0, after setup. sections: keep the hash of every part too, for firstDifference.
-  constructor(sim, { build, every = 60, sections = false }) {
-    if (sim.tick !== 0 || sim.broken) throw new Error('record: a recording starts at tick 0');
+  // Starts where the simulation is, between ticks. every: ticks between state hashes (0: only at keyframes).
+  // keyframeEvery: ticks between keyframes; a recording reaches back one to two of them. capacity: input records a
+  // segment has room for; a fuller one brings the next keyframe early. sections: keep the hash of every part too, for
+  // firstDifference.
+  constructor(sim, { build, every = 60, keyframeEvery = 3600, capacity = 8192, sections = false }) {
+    if (sim.broken) throw new Error('record: the simulation has failed');
     if (sim.recorder) throw new Error('record: the simulation is already being recorded');
     this.sim = sim;
     this.build = build;
     this.every = every;
-    this.inputs = [];     // [tick, type, a, b, x, y, z]
-    this.log = [];        // { tick, hash, sections? }
+    this.keyframeEvery = keyframeEvery;
     this.withSections = sections;
-    this.note(sim);
+    this.current = new Segment(capacity);
+    this.previous = new Segment(capacity);
+    this.due = new Float64Array(2);   // [0] the tick of the next hash, [1] of the next keyframe
+    this.grown = 0;
+    this.renew();
     sim.recorder = this;
   }
 
   stop() { if (this.sim.recorder === this) this.sim.recorder = null; }
+
+  // Forgets everything recorded: the simulation is being put into another state.
+  clear() {
+    this.current.used = false;
+    this.previous.used = false;
+  }
+
+  // A new keyframe here; what was current becomes previous.
+  renew() {
+    const sim = this.sim, next = this.previous;
+    this.previous = this.current;
+    this.current = next;
+    next.used = true;
+    next.start = sim.tick;
+    next.count = 0;
+    next.log.length = 0;
+    const hash = keyframeInto(sim, next);
+    next.log.push({ tick: sim.tick, hash, ...(this.withSections && { sections: hashSections(sim) }) });
+    this.due[0] = this.every ? sim.tick + this.every : Infinity;
+    this.due[1] = sim.tick + this.keyframeEvery;
+  }
 
   entry(sim) {
     const entry = { tick: sim.tick, hash: hashState(sim) };
@@ -27,38 +79,65 @@ export class Recorder {
     return entry;
   }
 
-  note(sim) { this.log.push(this.entry(sim)); }
-
   // Called by Sim.step.
   input(state, records) {
+    const s = this.current;
     for (let i = 0; i < records.count; i++) {
-      this.inputs.push([state[0], records.type[i], records.a[i], records.b[i], records.x[i], records.y[i], records.z[i]]);
+      const n = s.count;
+      if (n === s.type.length) { s.grow(); this.grown += 1; }
+      s.tick[n] = state[0]; s.type[n] = records.type[i]; s.a[n] = records.a[i]; s.b[n] = records.b[i];
+      s.x[n] = records.x[i]; s.y[n] = records.y[i]; s.z[n] = records.z[i];
+      s.count = n + 1;
     }
   }
   ticked(sim) {
-    if (sim.tick % this.every === 0) this.note(sim);
+    if (sim.state[0] >= this.due[1] || 2 * this.current.count > this.current.type.length) this.renew();
+    else if (sim.state[0] >= this.due[0]) {
+      this.current.log.push(this.entry(sim));
+      this.due[0] += this.every;
+    }
   }
 
-  // The recording so far, as plain data for JSON. After a tick that failed it ends with that tick, so that playing it
-  // fails there again.
+  segments() { return [this.previous, this.current].filter((s) => s.used); }
+
+  // The hashes kept, oldest first, one to a tick.
+  get log() {
+    const all = [];
+    for (const s of this.segments()) {
+      for (const e of s.log) {
+        if (all.length && all.at(-1).tick === e.tick) all.pop();
+        all.push(e);
+      }
+    }
+    return all;
+  }
+
+  // The recording, as plain data for JSON; null if there is none (a restore failed). After a tick that failed it ends
+  // with that tick, so that playing it fails there again.
   replay() {
-    const sim = this.sim, failed = sim.broken;
-    const hashes = this.log.map((e) => [e.tick, e.hash]);
-    if (!failed && this.log.at(-1).tick !== sim.tick) hashes.push([sim.tick, hashState(sim)]);
+    const sim = this.sim, failed = sim.broken, segments = this.segments();
+    if (!segments.length) return null;
+    const first = segments[0], inputs = [];
+    for (const s of segments) {
+      for (let i = 0; i < s.count; i++) inputs.push([s.tick[i], s.type[i], s.a[i], s.b[i], s.x[i], s.y[i], s.z[i]]);
+    }
+    const log = this.log, hashes = log.map((e) => [e.tick, e.hash]);
+    if (!failed && log.at(-1).tick !== sim.tick) hashes.push([sim.tick, hashState(sim)]);
     return {
-      version: REPLAY_VERSION, build: this.build, seed: sim.random.seed, ticks: sim.tick + (failed ? 1 : 0), failed,
-      inputs: this.inputs.map((r) => r.slice()), hashes,
+      version: REPLAY_VERSION, build: this.build, seed: sim.random.seed, start: first.start, ticks: sim.tick + (failed ? 1 : 0), failed,
+      keyframe: encodeWords(first.words, first.length), inputs, hashes,
     };
   }
 }
 
-// make(seed) returns a built simulation at tick 0, set up as the recorded one was. Returns { ok: true, ticks } or
+// make(seed) returns a built simulation, set up as the recorded one was; the keyframe puts it where the recording starts. Returns { ok: true, ticks } or
 // { ok: false, tick, reason }.
 export function playReplay(replay, make, { build }) {
   if (replay.version !== REPLAY_VERSION) throw new Error(`replay: version ${replay.version}, this build reads ${REPLAY_VERSION}`);
   if (replay.build !== build) throw new Error(`replay: recorded by build ${replay.build}, this is ${build}`);
   const sim = make(replay.seed);
-  if (sim.tick !== 0) throw new Error('replay: the simulation must be at tick 0');
+  restore(sim, decodeWords(replay.keyframe));
+  if (sim.tick !== replay.start) throw new Error('replay: the keyframe is not of the tick the recording starts at');
   const { inputs, hashes, ticks, failed } = replay;
   let input = 0, hash = 0;
   const differs = () => {

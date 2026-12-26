@@ -3,9 +3,7 @@ import { isLittleEndian } from '../core/endian.js';
 import { createLog, formatEntry } from '../core/log.js';
 import { createPanel } from './diagnostics.js';
 import { Clock, MAX_SCALE } from '../core/time.js';
-import { Schema } from '../sim/ecs/schema.js';
-import { World } from '../sim/ecs/world.js';
-import { Sim } from '../sim/sim.js';
+import { makeSimulation } from './simulation.js';
 import { Recorder } from '../sim/replay.js';
 import { hashState } from '../sim/state.js';
 import { createLoop } from '../platform/loop.js';
@@ -104,17 +102,17 @@ function boot() {
   panel.set('keys', 'P pause, O one tick while paused, [ slower, ] faster, ` hide this panel');
   addEventListener('keydown', (e) => { if (e.code === 'Backquote' && !e.repeat) panel.toggle(); });
 
-  // The world has nothing in it yet: what later passes add becomes components and systems of this simulation.
-  const sim = new Sim(new World(new Schema()), { seed: 1, verify: __DEV__ }).build();
-  // Every run is recorded from its first tick, so that a fault report can be played again.
-  const recorder = new Recorder(sim, { build: __BUILD_ID__ });
+  const sim = makeSimulation(1, { verify: __DEV__ });
+  // Every run is recorded, so that a fault report can be played again (npm run replay). No hash between keyframes: a hash
+  // walks the whole state, which in a large world would be a hitch.
+  const recorder = new Recorder(sim, { build: __BUILD_ID__, every: 0 });
   const jobs = startJobs(panel, log, query.get('workers') === 'off');
   const loop = runSim(sim, panel, jobs);
   fault.setContext(() => ({
-    tick: sim.tick, 'state hash': hashState(sim), replay: JSON.stringify(recorder.replay()),
+    tick: sim.tick, 'state hash': hashState(sim),
     determinism: panel.get('determinism'), workers: panel.get('workers'),
     'last log lines': log.entries(50).map(formatEntry),
-  }));
+  }), () => ({ replay: JSON.stringify(recorder.replay()) }));
   fault.onFault(() => {
     loop.stop();
     // The loop's frames pumped the inline jobs. Those asked for still finish, as they would on workers.

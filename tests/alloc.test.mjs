@@ -16,7 +16,8 @@ const child = (flags, what) => JSON.parse(execFileSync(process.execPath,
   [...FLAGS, ...flags, fileURLToPath(new URL('golden/alloc-child.mjs', import.meta.url)), what], { encoding: 'utf8', maxBuffer: 1 << 24 }));
 
 function check(result) {
-  const { baseline, attempts, control, churn, live, seen, wind } = result;
+  const { baseline, attempts, control, churn, live, seen, wind, recorded } = result;
+  assert.ok(recorded > 3000, `the recorder was not recording: ${recorded}`);
   assert.equal(baseline.length, SLICES);
   assert.ok(baseline.every((b) => b === baseline[0]), `the empty loop is not steady: ${baseline}`);
   assert.ok(control.every((c) => c - baseline[0] > 4000), `the control's garbage was not seen: ${control}`);

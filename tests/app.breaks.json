@@ -1,8 +1,8 @@
 [
   {"file": "src/app/main.js", "find": "KeyO: () => clock.step(),", "replace": "KeyO: () => {},", "why": "the single step key does nothing", "test": "the running page ticks, pauses, steps and changes speed in chrome"},
   {"file": "src/app/main.js", "find": "KeyO: () => clock.step(),", "replace": "KeyO: () => {},", "why": "the single step key does nothing", "test": "the running page ticks, pauses, steps and changes speed in firefox"},
-  {"file": "src/app/main.js", "find": "'state hash': hashState(sim), replay: JSON.stringify(recorder.replay()),", "replace": "", "why": "the report cannot be played again", "test": "a fault report carries the state hash and the replay in chrome"},
-  {"file": "src/app/main.js", "find": "'state hash': hashState(sim), replay: JSON.stringify(recorder.replay()),", "replace": "", "why": "the report cannot be played again", "test": "a fault report carries the state hash and the replay in firefox"},
+  {"file": "src/app/main.js", "find": "({ replay: JSON.stringify(recorder.replay()) })", "replace": "({})", "why": "the report cannot be played again", "test": "a fault report carries the state hash and the replay in chrome"},
+  {"file": "src/app/main.js", "find": "({ replay: JSON.stringify(recorder.replay()) })", "replace": "({})", "why": "the report cannot be played again", "test": "a fault report carries the state hash and the replay in firefox"},
   {"file": "src/app/main.js", "find": "panel.set('determinism', 'checking');", "replace": "panel.set('determinism', 'match');", "why": "the verdict is given before the check has run", "test": "the page repeats the build's determinism check after starting, and it matches in chrome"},
   {"file": "src/app/main.js", "find": "if (hash === __PROOF_HASH__)", "replace": "if (hash !== null)", "why": "the panel says match without comparing", "test": "a page whose result differs from the build's says so in chrome"},
   {"file": "src/app/main.js", "find": "panel.set('determinism', 'checking');", "replace": "panel.set('determinism', 'match');", "why": "the verdict is given before the check has run", "test": "the page repeats the build's determinism check after starting, and it matches in firefox"},
@@ -10,5 +10,6 @@
   {"file": "src/app/main.js", "find": "determinism: panel.get('determinism'), workers: panel.get('workers'),", "replace": "", "why": "a report does not say what the machine computed", "test": "a fault report carries the state hash and the replay in chrome"},
   {"file": "src/app/main.js", "find": "determinism: panel.get('determinism'), workers: panel.get('workers'),", "replace": "", "why": "a report does not say what the machine computed", "test": "a fault report carries the state hash and the replay in firefox"},
   {"file": "src/app/main.js", "find": "[ slower, ] faster, ` hide", "replace": "` hide", "why": "the panel does not name every key", "test": "the running page ticks, pauses, steps and changes speed in chrome"},
-  {"file": "src/app/main.js", "find": "[ slower, ] faster, ` hide", "replace": "` hide", "why": "the panel does not name every key", "test": "the running page ticks, pauses, steps and changes speed in firefox"}
+  {"file": "src/app/main.js", "find": "[ slower, ] faster, ` hide", "replace": "` hide", "why": "the panel does not name every key", "test": "the running page ticks, pauses, steps and changes speed in firefox"},
+  {"file": "src/platform/fault.js", "find": "area.value = report(false);", "replace": "area.value = report();", "why": "the whole recording is put into the text box", "test": "a saved fault report is played by tools/replay.mjs, and its screen stays small"}
 ]

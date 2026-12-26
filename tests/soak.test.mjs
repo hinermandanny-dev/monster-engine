@@ -9,8 +9,8 @@ import { builtPage, browser, variant } from './pages.mjs';
 
 const MINUTE = 3600;
 // Growth allowed from the end of the second minute to the end of the tenth, heap and array buffers together. The recording
-// grows by one hash a second (about 100 bytes each as objects, 50 kB in these eight minutes); a leak of 40 bytes a tick is
-// past this.
+// is bounded (two keyframes and their input, both there by the end of the second minute); a leak of 40 bytes a tick is past
+// this.
 const BOUND = 1_000_000;
 const total = (m) => m.heap + m.buffers;
 
@@ -28,7 +28,7 @@ test('ten simulated minutes of churn under the game loop leave the memory flat',
     t.diagnostic(`minute ${minute}: heap ${end.heap}, buffers ${end.buffers}, ${JSON.stringify(said)}`);
   }
   assert.equal(said.tick, 10 * MINUTE);
-  assert.ok(said.live > 900 && said.hashes > 600 && said.inputs > 300, `the run was not busy: ${JSON.stringify(said)}`);
+  assert.ok(said.live > 900 && said.keyframe >= 8 * MINUTE && said.inputs > MINUTE, `the run was not busy: ${JSON.stringify(said)}`);
   assert.ok(total(end) - total(start) < BOUND, `grew from ${JSON.stringify(start)} to ${JSON.stringify(end)}`);
   assert.deepEqual(page.errors, []);
 });

@@ -17,6 +17,7 @@ test('a recording, sent through text, plays to the same hashes', () => {
   const replay = json(recorded(150).recorder.replay());
   assert.equal(replay.seed, 9);
   assert.equal(replay.inputs.length, 21);
+  assert.equal(replay.start, 0);
   assert.deepEqual(replay.hashes.map((h) => h[0]), [0, 60, 120, 150]);
   assert.deepEqual(play(replay), { ok: true, ticks: 150 });
 });
@@ -76,19 +77,54 @@ test('the desync finder names the first tick and the parts that differ', () => {
   assert.deepEqual(firstDifference(a.recorder.log, a.recorder.log.slice(0, 4)), { tick: 40, sections: [] });
 });
 
-test('a recording starts at tick 0, is alone, and is not restored into', () => {
-  const late = make(9);
-  run(late, 1);
-  assert.throws(() => new Recorder(late, { build: 'b1' }), /starts at tick 0/);
+test('a recording is alone, stops, and a stopped one records nothing', () => {
   const { sim, recorder } = recorded(3);
-  assert.throws(() => restore(sim, snapshot(sim)), /stop the recording first/);
-  const other = make(9);
-  new Recorder(other, { build: 'b1' });
-  assert.throws(() => new Recorder(other, { build: 'b1' }), /already being recorded/);
+  assert.throws(() => new Recorder(sim, { build: 'b1' }), /already being recorded/);
   recorder.stop();
   run(sim, 100);
   assert.equal(recorder.log.length, 1);
-  restore(sim, snapshot(sim));
+  new Recorder(sim, { build: 'b1' });
+});
+
+test('a recording can start in the middle of a run, and starts over after a restore', () => {
+  const late = make(9);
+  run(late, 100);
+  const recorder = new Recorder(late, { build: 'b1' });
+  run(late, 100);
+  let replay = json(recorder.replay());
+  assert.equal(replay.start, 100);
+  assert.deepEqual(play(replay), { ok: true, ticks: 200 });
+  // A load: the simulation goes back, and what was recorded before has nothing to do with what follows.
+  const saved = snapshot(late);
+  run(late, 50);
+  restore(late, saved);
+  run(late, 70);
+  replay = json(recorder.replay());
+  assert.equal(replay.start, 200);
+  assert.ok(replay.inputs.every((r) => r[0] >= 200));
+  assert.deepEqual(play(replay), { ok: true, ticks: 270 });
+  assert.throws(() => restore(late, saved.slice(0, 40)), /ends too soon/);
+  assert.equal(recorder.replay(), null);
+  assert.throws(() => play({ ...replay, start: 7 }), /not of the tick/);
+});
+
+test('a long recording stays bounded and still plays, keyframe to keyframe', () => {
+  const sim = make(9), recorder = new Recorder(sim, { build: 'b1', every: 0, keyframeEvery: 100 });
+  run(sim, 1050);
+  const replay = json(recorder.replay());
+  assert.equal(replay.start, 900);
+  assert.ok(replay.inputs.length <= 22 && replay.inputs.length > 10, `${replay.inputs.length}`);
+  assert.deepEqual(replay.hashes.map((h) => h[0]), [900, 1000, 1050]);
+  assert.deepEqual(play(replay), { ok: true, ticks: 1050 });
+  // A flood of input brings the next keyframe early and loses none.
+  const flooded = make(9), small = new Recorder(flooded, { build: 'b1', every: 0, capacity: 8 });
+  for (let i = 0; i < 30; i++) {
+    for (let k = 0; k < (i === 20 ? 40 : 1); k++) flooded.input.push(2, 1, 0, 0.001 * k);
+    flooded.step();
+  }
+  const kept = json(small.replay());
+  assert.ok(kept.start > 0 && small.grown > 0, `${kept.start} ${small.grown}`);
+  assert.deepEqual(play(kept), { ok: true, ticks: 30 });
 });
 
 test('input that a recording could not hold is refused or made plain', () => {
