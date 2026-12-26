@@ -1,0 +1,4 @@
+[
+  {"file": "src/sim/ecs/commands.js", "find": "const world = this.world, { fields, components } = world.schema;", "replace": "(this.kept ??= []).push(this.op.slice(0, 64));\n    const world = this.world, { fields, components } = world.schema;", "why": "one command buffer leaks every time commands are applied", "test": "ten simulated minutes of churn under the game loop leave the memory flat"},
+  {"file": "src/sim/sim.js", "find": "world.beginTick();\n", "replace": "world.beginTick();\n    (this.kept ??= []).push(new Float64Array(16));\n", "why": "a buffer leaks every tick", "test": "ten simulated minutes of the built page leave the memory flat"}
+]

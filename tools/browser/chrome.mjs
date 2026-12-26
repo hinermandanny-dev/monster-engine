@@ -37,8 +37,15 @@ export async function launchChrome({ bin = process.env.CHROME_BIN, flags = [] } 
       if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description ?? r.exceptionDetails.text);
       return fromJson(r.result.value);
     };
+    // Bytes in use after collecting the garbage: the script heap and the stores behind typed arrays, which are not in it.
+    const memory = async () => {
+      await call('HeapProfiler.collectGarbage');
+      const { usedSize, backingStorageSize } = await call('Runtime.getHeapUsage');
+      if (!(backingStorageSize >= 0)) throw new Error('this Chrome does not say what its array buffers hold');
+      return { heap: usedSize, buffers: backingStorageSize };
+    };
     return {
-      kind: 'chrome', ...log, eval: evaluate, close: browser.stop,
+      kind: 'chrome', ...log, eval: evaluate, memory, close: browser.stop,
       // Each navigation starts with empty records.
       async goto(url) {
         await call('Page.navigate', { url: 'about:blank' });
