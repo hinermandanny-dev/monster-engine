@@ -243,3 +243,8 @@ test('a request on a connection that died during a long session is sent again', 
   const fetchFn = async () => { if (!n++) throw new TypeError('fetch failed'); return { ok: true, status: 200, json: async () => ({}), text: async () => '[1]' }; };
   assert.deepEqual(await open({ token: 't', repo: 'x/y', fetchFn }).ledger(), [1]);
 });
+test('a brief changed after the story track began still counts, and is not undone at the end', async () => {
+  const w = world(); mkdirSync(join(w.root, 'story')); const put = (t) => { writeFileSync(join(w.root, 'story/BRIEF.md'), t); w.g(w.root, 'add', '-A'); w.g(w.root, 'commit', '-qm', t); };
+  put('old'); w.g(w.root, 'push', '-q', 'origin', 'HEAD:story'); put('new'); w.g(w.root, 'push', '-q', 'origin', 'main');
+  assert.equal(await w.run({ BRAIN_LANE: 'story' }), 'done'); assert.equal(w.main('story/BRIEF.md').stdout, 'new');
+});

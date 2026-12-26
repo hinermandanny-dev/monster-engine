@@ -192,5 +192,12 @@
   "replace": "await send()",
   "why": "one dropped connection ends the shift",
   "test": "a request on a connection that died during a long session is sent again"
+ },
+ {
+  "file": "tools/brain/run.mjs",
+  "find": "git(root, 'checkout', '-q', 'story', '--', 'story'); git(root, 'checkout', '-q', 'origin/main', '--', 'story/BRIEF.md');",
+  "replace": "git(root, 'checkout', '-q', 'story', '--', 'story');",
+  "why": "a stale brief from the story branch overwrites the owner's",
+  "test": "a brief changed after the story track began still counts, and is not undone at the end"
  }
 ]

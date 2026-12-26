@@ -195,6 +195,7 @@ export async function shift({ root, stateDir, env = process.env, priv, now = () 
       if (!/^on$/.test(power)) { log('[brain] story: switched off'); return 'off'; }
       const there = g('fetch', '-q', 'origin', '+story:refs/remotes/origin/story').status === 0;
       git(root, 'checkout', '-q', '-f', '-B', 'story', there ? 'origin/story' : 'origin/main'); git(root, 'clean', '-fdq', '-e', 'node_modules');
+      git(root, 'checkout', '-q', 'origin/main', '--', 'story/BRIEF.md');   // the owner's brief is always main's, also for a track already begun
       const step = nextStory(root);
       if (!step) break;
       const t = now();
@@ -218,7 +219,7 @@ export async function shift({ root, stateDir, env = process.env, priv, now = () 
       errors = done || (wrote && !r.failed) ? 0 : errors + 1;
       if (errors >= 3) { await priv.say('dan', 'Monster game: the story track failed three times in a row and stopped. The game work goes on.'); return 'stuck'; }
     }
-    git(root, 'checkout', '-q', '-f', '-B', 'main', 'origin/main'); git(root, 'checkout', '-q', 'story', '--', 'story');
+    git(root, 'checkout', '-q', '-f', '-B', 'main', 'origin/main'); git(root, 'checkout', '-q', 'story', '--', 'story'); git(root, 'checkout', '-q', 'origin/main', '--', 'story/BRIEF.md');
     if (git(root, 'status', '--porcelain', '--', 'story')) { git(root, 'commit', '-q', '-m', 'Story: five finished stories'); push(root, 'main:main'); await priv.say('dan', 'Monster game: all five stories are written, argued over and finished. Start at story/README.md in the repository.'); }
     return 'done';
   }
