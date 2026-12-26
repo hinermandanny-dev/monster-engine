@@ -1,6 +1,7 @@
 # The story lane: the same brain, its own runner, beside the pass line. It chains itself until story/ is finished.
 name: story
 on:
+  # a change to this file or the brief (re)starts the track; a finished one starts no session
   push:
     branches: [main]
     paths: ['story/BRIEF.md', '.github/workflows/story.yml']

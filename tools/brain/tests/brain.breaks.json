@@ -185,5 +185,12 @@
   "replace": "JSON.stringify(state, null, 1)",
   "why": "the whole state, mail and all, is published",
   "test": "nothing from the private side reaches the public state branch, and it survives a restart"
+ },
+ {
+  "file": "tools/brain/private.mjs",
+  "find": "await send().catch(send)",
+  "replace": "await send()",
+  "why": "one dropped connection ends the shift",
+  "test": "a request on a connection that died during a long session is sent again"
  }
 ]

@@ -11,8 +11,10 @@ export async function discover(token, fetchFn = fetch) {
 }
 export function open({ token, repo, fetchFn = fetch, branch = 'monster-engine' }) {
   const call = async (method, path, body, raw) => {
-    const r = await fetchFn(API + path, { method, signal: AbortSignal.timeout(30e3), body: body ? JSON.stringify(body) : undefined,
+    const send = () => fetchFn(API + path, { method, signal: AbortSignal.timeout(30e3), body: body ? JSON.stringify(body) : undefined,
       headers: { authorization: `Bearer ${token}`, accept: raw ? 'application/vnd.github.raw' : 'application/vnd.github+json', 'content-type': 'application/json' } });
+    // a session or a test run blocks this process for minutes, the kept-alive connection dies meanwhile, and the next request fails once
+    const r = await send().catch(send);
     if (r.status === 404) return null;
     if (!r.ok) throw new Error(`private ${method} answered ${r.status}`);
     return raw ? r.text() : r.status === 204 ? {} : r.json();

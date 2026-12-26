@@ -238,3 +238,8 @@ test('nothing from the private side reaches the public state branch, and it surv
   w.ticks = 1; w.mail = []; await w.run();
   assert.equal(w.state().mailCursor, 4242); assert.equal(w.state().orders[0].brief, 'MARKED-BRIEF');
 });
+test('a request on a connection that died during a long session is sent again', async () => {
+  let n = 0;
+  const fetchFn = async () => { if (!n++) throw new TypeError('fetch failed'); return { ok: true, status: 200, json: async () => ({}), text: async () => '[1]' }; };
+  assert.deepEqual(await open({ token: 't', repo: 'x/y', fetchFn }).ledger(), [1]);
+});
