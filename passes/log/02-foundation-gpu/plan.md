@@ -269,8 +269,10 @@ while writing the next.
 read as float and packed. Direct formats: `rgba8unorm(-srgb) bgra8unorm rgba16float rgba32float r32float r32uint rgba8uint`;
 depth and the rest are first drawn into one of these by a built-in shader. A loss rejects pending reads with `RhiError('lost')`.
 
-**Timestamps**: a pass with `timer: 'name'`. WebGPU: one query set, resolved into a ring of three readback buffers. WebGL2:
-`TIME_ELAPSED_EXT` around the pass, discarded when `GPU_DISJOINT`. `rhi.timings` holds the last milliseconds per name, frames
+**Timestamps**: a pass with `timer: 'name'`. Each command buffer's timed passes are a batch of their own (on WebGPU a query
+set, resolved by the buffer itself, and a buffer to read), at most 8 batches of 16 passes. One query set with a ring of three
+read buffers, planned first, assumed that what is recorded is submitted in the frame and in order, which nothing promises.
+WebGL2: `TIME_ELAPSED_EXT` around the pass, discarded when `GPU_DISJOINT`. `rhi.timings` holds the last milliseconds per name, frames
 late; `caps.timestamps` false means empty, never zero.
 
 **WebGPU only**, flags `caps.compute, storageBuffers, storageTextures, indirect, indirectFirstInstance`: compute passes and
@@ -455,6 +457,13 @@ closure over one of its arguments or locals, also when the closure is never reac
 functions of their own. (2) A number read from a typed array and handed to a browser function is put on the heap, so a
 changing blend constant or depth range costs 16 bytes a number on WebGL2; the proven frame changes neither. (3) Comparing
 floats allocates until a function is fully optimised, so the state cache compares their bits.)
+
+(as built, part 9: compute passes and indirect draws are in the front (`encoder.js`, `passcheck.js`); WebGL2 is refused them
+by flag name whether validating or not. What a dispatch may not do with one resource in two ways at once (written storage and
+anything else) is left to WebGPU's own validation, whose error names the command buffer: the calls exist only there. A scene
+that names `needs` runs where the flags are and is held by its probes alone; the test lists which configurations lack what.
+Times are in `rhi/timing.js` (shared) and `webgl2/timer.js`. Chrome's ANGLE on SwiftShader does answer timer queries;
+Firefox here has none.)
 
 Dependencies are in order. The "Finished means" lines are proven by parts 3-9 (matching pictures), 10 (loss) and 2 and 12
 (nothing left). From part 3 on, every scene is written restorable, so part 10 changes no scene.

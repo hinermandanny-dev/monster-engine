@@ -235,3 +235,31 @@ cancel path had made unnoticeable, after which `rhi.test` was proven again on it
 - Recompiling after a loss, and emptying the compiler's list then, are part 10's. The warm-up's stand-ins must be dropped there.
 
 NEXT: part 9 (compute and timing: plan section 9): compute, storage, indirect draws and their flags, timestamps on both.
+
+## Part 9: compute and timing (done)
+**Times:** `npm test` 490 tests, 2 min 57 s. Full `npm run prove` 681 breaks in 48 files, 25 min 12 s (limit 40).
+**Done**
+- `encoder.beginComputePass` (`setPipeline`, `setBindGroup`, `dispatchWorkgroups(Indirect)`), `drawIndirect`,
+  `drawIndexedIndirect`; rules in `passcheck.js`. WebGL2 refuses each by the flag's name, validating or not.
+- Storage layout rules (no writes from a vertex shader, per-stage counts, sizes) and four new portable limits.
+- Pass times by name in `rhi.timings` and `describe()`: `rhi/timing.js`, `webgpu/encode.js`, `webgl2/timer.js`. The plan's
+  one query set and ring of three became a batch per command buffer (plan section 9 says why).
+- Scene `compute` (WebGPU only): arguments written by one kernel, quads written by the next and drawn from them, first
+  instance and base vertex from the buffer, a storage texture. I looked at both pictures. The conformance test lists what
+  each configuration lacks, so a lost flag fails.
+- On real drivers: times in Chrome on WebGPU (80 million loop steps took 37 ms on SwiftShader) and on WebGL2 (ANGLE answers
+  timer queries); Firefox has no timer and gives none. `tests/rhi-compute.test.mjs` covers the rest on the fakes.
+
+**Weak**
+- Chrome's WebGL2 times on SwiftShader are microseconds for four clears: the path runs, and nothing shows the numbers mean
+  anything. Disjoint has run on the fake only.
+- A command buffer with a timed pass that is finished and never submitted keeps its batch for good (WebGPU only). After eight
+  such, passes go untimed and `stats.untimedPasses` counts them. Nothing does that today. **Part 10** must give back the
+  batches of command buffers it drops after a loss, and make query sets and GL queries anew.
+- A timed frame allocates (`mapAsync`, the mapped range, two closures): the allocation proof has no timers, and no compute.
+- One resource used two ways within a dispatch is left to WebGPU's validation; only `validate`'s error scope names it, and
+  only by command buffer.
+- Indirect arguments are the GPU's: a count that leaves a buffer is the driver's to notice.
+- `describe()`'s `pipelines` counts compute pipelines with the render ones.
+
+NEXT: part 10 (loss and restore: plan section 12).
