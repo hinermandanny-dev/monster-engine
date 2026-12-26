@@ -11,6 +11,9 @@ import { PROTOCOL } from './protocol.js';
 
 export const READY_TIMEOUT_MS = 5000;
 export const MAX_RESPAWNS = 3;
+// The ready wait is this many timers in a row. A thread too busy to hear a worker is too busy to run its timers too, so a stall
+// costs one of them, however long it lasts, and a message that arrived during it is heard before the next one ends.
+export const READY_SLICES = 10;
 export const JOB_TIME_LIMIT_MS = 120000;
 const LONGEST_TIMER_MS = 2147483647;   // a longer setTimeout fires at once
 
@@ -139,8 +142,14 @@ export function createScheduler({ spawn, size, inline, timers, readyTimeout = RE
   function start(slot) {
     try { slot.transport = spawn(); }
     catch (e) { drop(slot, `a worker could not be made: ${describeError(e).message}`); return; }
-    slot.timer = timers.set(() => drop(slot, `a worker was not ready within ${readyTimeout} ms`), readyTimeout);
+    awaitReady(slot, READY_SLICES);
     listen(slot);
+  }
+  function awaitReady(slot, left) {
+    slot.timer = timers.set(() => {
+      if (left > 1) awaitReady(slot, left - 1);
+      else drop(slot, `a worker was not ready within ${readyTimeout} ms`);
+    }, readyTimeout / READY_SLICES);
   }
 
   function cancel(job, hard) {

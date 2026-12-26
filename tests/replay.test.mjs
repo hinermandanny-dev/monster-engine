@@ -246,3 +246,34 @@ test('a payload of any length reaches the tick, is recorded and is let go', () =
   assert.ok([...sim.input.pending.data, ...sim.input.current.data].every((d) => d === null), 'payloads are kept');
   assert.throws(() => sim.input.pushData(1, 0, 0, [1, 2]), /Uint32Array/);
 });
+
+test('a system that works on its payload in place does not change what was recorded', () => {
+  const make = (seed) => {
+    const sim = new Sim(new World(new Schema()), { seed, verify: true });
+    const sum = sim.resource('sum', { n: new Uint32Array(1) });
+    sim.system({
+      name: 'decode', phase: 'input', writes: [sum],
+      run(ctx) {
+        for (let i = 0; i < ctx.input.count; i++) {
+          const words = ctx.input.data[i];
+          words.sort();
+          words[0] += 1;
+          for (let w = 0; w < words.length; w++) ctx.resourceMut(sum).n[0] = ctx.resourceMut(sum).n[0] * 31 + words[w];
+        }
+      },
+    });
+    return sim.build();
+  };
+  const sim = make(1), recorder = new Recorder(sim, { build: 'b1' });
+  sim.input.pushData(3, 0, 0, Uint32Array.of(9, 4, 6));
+  for (let i = 0; i < 3; i++) sim.step();
+  assert.deepEqual(playReplay(json(recorder.replay()), make, { build: 'b1' }), { ok: true, ticks: 3 });
+});
+
+test('a renewed segment holds no payload of the one it replaces', () => {
+  const sim = new Sim(new World(new Schema()), { seed: 1 }).build();
+  const recorder = new Recorder(sim, { build: 'b1', keyframeEvery: 2 });
+  sim.input.pushData(3, 0, 0, Uint32Array.of(1));
+  for (let i = 0; i < 6; i++) sim.step();
+  assert.ok(recorder.segments().every((s) => s.data.every((d) => d === null)), 'payloads are kept');
+});

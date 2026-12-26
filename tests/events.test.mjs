@@ -104,3 +104,21 @@ test('input that cannot be recorded exactly is refused', () => {
   for (const bad of [[-1], [65536], [1.5], [1, 0.5], [1, 0, 2 ** 31]]) assert.throws(() => input.push(...bad), /input/);
   assert.equal(input.pending.count, 0);
 });
+
+test('a channel that grows keeps the emission numbers of the events before', () => {
+  const { sim, hits } = relay(() => 3, { capacity: 1 });
+  sim.step();
+  assert.equal(hits.grown, 3);
+  assert.deepEqual(drain(hits).map((e) => e[1]), [0, 1, 2, 3, 4, 5]);
+});
+
+test('a queue that grows still lets the payloads go once they are seen', () => {
+  const input = new Input({ capacity: 1 }), at = new Float64Array(3);
+  input.pushData(1, 0, 0, Uint32Array.of(5));
+  input.pushAt(2, 0, 0, at, 0);   // grows, with a payload waiting
+  input.take();
+  assert.equal(input.current.data[0][0], 5);
+  input.take();
+  input.take();
+  assert.ok([...input.current.data, ...input.pending.data].every((d) => d === null), 'the payload is kept');
+});

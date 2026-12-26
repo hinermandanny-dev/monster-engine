@@ -17,7 +17,9 @@ export function createRegistry({ report: tell = () => {} } = {}) {
   const waiting = new Set();     // queued, in the order asked
   const unused = new Set();      // ready and referenced by nobody: disposed at the next update
   const abandoned = new Set();   // released while loading, not settled yet
-  let arrived = [], requests = 0;
+  let arrived = [], applying = [], requests = 0;   // the two arrays change places
+
+  const inOrderAsked = (a, b) => a.e.order - b.e.order;
 
   const label = (e) => `${e.type}:${e.key}`;
   const refs = (e) => e.held + e.used;
@@ -160,6 +162,14 @@ export function createRegistry({ report: tell = () => {} } = {}) {
     return order.reverse();
   }
 
+  function startWaiting() {
+    for (const e of waiting) {
+      const broken = e.deps.find((d) => d.state === 'failed');
+      if (broken) fail(e, `dependency ${label(broken)} failed: ${broken.error}`);
+      else if (e.deps.every((d) => d.state === 'ready')) start(e);
+    }
+  }
+
   function apply({ e, ok, value, turn }) {
     if (turn !== e.loads) {
       // From a load that rebuild() gave up.
@@ -239,16 +249,17 @@ export function createRegistry({ report: tell = () => {} } = {}) {
     },
     // Once a frame: apply what has arrived, in the order it was asked for; start what can start; dispose what nobody uses.
     // A slow load holds back nothing.
+    // With nothing to do it allocates nothing.
     update() {
-      const now = arrived;
-      arrived = [];
-      now.sort((a, b) => a.e.order - b.e.order);
-      for (const completion of now) apply(completion);
-      for (const e of waiting) {
-        const broken = e.deps.find((d) => d.state === 'failed');
-        if (broken) fail(e, `dependency ${label(broken)} failed: ${broken.error}`);
-        else if (e.deps.every((d) => d.state === 'ready')) start(e);
+      if (arrived.length) {
+        const now = arrived;
+        arrived = applying;
+        applying = now;
+        now.sort(inOrderAsked);
+        for (let i = 0; i < now.length; i++) apply(now[i]);
+        now.length = 0;
       }
+      startWaiting();
       sweep();
     },
     // Every value is worthless, as after a lost GPU device: dispose them, parents first, and load them all again. Handles,

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { Schema, VIEWS } from '../src/sim/ecs/schema.js';
 import { World, CHUNK_ROWS, INDEX_MASK, INDEX_BITS } from '../src/sim/ecs/world.js';
 import { Commands } from '../src/sim/ecs/commands.js';
+import { List } from '../src/sim/resource.js';
 import { Rng } from '../src/core/rng.js';
 
 function setup(options) {
@@ -386,4 +387,12 @@ test('components in every signature word, and in its top bit, are told apart', (
     assert.ok(!world.has(e, c) && world.has(e, all[5]), c.name);
     world.destroy(e);
   }
+});
+
+test('a list record pushed again after the list was shortened starts at zero', () => {
+  const list = new List(0, 'got', { a: 'i32', b: 'f64' }, { capacity: 2 });
+  for (let i = 0; i < 3; i++) { const n = list.push(); list.data.a[n] = 7; list.data.b[n] = 0.5; }
+  list.resize(1);
+  const n = list.push();
+  assert.deepEqual([n, list.data.a[n], list.data.b[n]], [1, 0, 0]);
 });

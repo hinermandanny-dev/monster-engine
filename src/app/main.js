@@ -129,6 +129,7 @@ function boot() {
     setInterval(() => jobs.pump(INLINE_BUDGET_MS), PUMP_AFTER_FAULT_MS);
   });
 
+  panel.button('Save report', () => fault.save());
   status.textContent = `Monster Engine, build ${__BUILD_ID__}`;
   window.ME = { build: __BUILD_ID__, log, panel, jobs, sim, loop, clock: loop.clock, hash: () => hashState(sim), replay: () => recorder.replay(), fault: () => fault.state(), report: () => fault.report() };
   loop.start();

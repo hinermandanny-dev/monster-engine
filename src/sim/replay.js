@@ -112,7 +112,8 @@ export class Recorder {
       if (n === s.type.length) { s.grow(); this.grown += 1; }
       s.tick[n] = state[0]; s.type[n] = records.type[i]; s.a[n] = records.a[i]; s.b[n] = records.b[i];
       s.x[n] = records.x[i]; s.y[n] = records.y[i]; s.z[n] = records.z[i];
-      s.data[n] = records.data[i];
+      // A copy: the systems are handed the same array, and one may work on it in place.
+      s.data[n] = records.data[i] === null ? null : records.data[i].slice();
       s.count = n + 1;
     }
   }

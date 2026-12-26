@@ -285,3 +285,13 @@ test('a list grows and is saved as far as it is filled, static content not at al
   const rock = other.resource('rock', { a: new Uint8Array(1) }, { fixed: true });
   assert.throws(() => other.system({ name: 'dig', phase: 'move', writes: [rock], run() {} }), /rock is static/);
 });
+
+test('a restore after a system threw does not leave that system\'s declarations on the command buffer', () => {
+  const s = ran(3), taken = snapshot(s.sim);
+  const bad = { structural: false, name: 'bad', mayWrite: () => false, refuse() { throw new Error('system bad may not'); } };
+  s.sim.commands.access = bad;   // as a tick that failed inside a system leaves it
+  restore(s.sim, taken);
+  assert.equal(s.sim.commands.access, null);
+  s.sim.commands.spawn(s.prefab);
+  s.sim.commands.apply();
+});

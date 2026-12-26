@@ -330,7 +330,9 @@ This refines ARCHITECTURE section 3 ("rebuilding from asset handles"); part 12 c
    and calls `preventDefault`. Tested on the built page, also in the `.then` form.
 3. `Recorder.input` copies the payload.
 4. Tests and breaks for the zeroing in `List.push` and `seq.set` in `Channel.grow` (and the smaller lines of finding 4).
-5. `registry.update` allocates nothing when idle: two arrays that change places, loops skipped when empty; in the kernel probe.
+5. `registry.update` allocates nothing when idle: two arrays that change places; in the kernel probe. (As built: the loops over
+   empty sets are not guarded. Measured in part 1, V8 allocates nothing for them, with and without inlining; the 88 bytes a
+   call were the new array.)
 
 ## 14. Proof
 **Harness.** `launchChrome({ flags: CHROME_GPU })`; `launchFirefox({ display: true })` starts `Xvfb -displayfd` on Linux when

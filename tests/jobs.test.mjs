@@ -4,8 +4,8 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import * as esbuild from 'esbuild';
 import { BROWSERS, settle } from '../tools/browser/launch.mjs';
-import { builtPage, browser, variant } from './pages.mjs';
-import { createScheduler, JOB_TIME_LIMIT_MS } from '../src/core/jobs/scheduler.js';
+import { builtPage, browser, variant, withScript } from './pages.mjs';
+import { createScheduler, JOB_TIME_LIMIT_MS, READY_TIMEOUT_MS, READY_SLICES } from '../src/core/jobs/scheduler.js';
 import { createInline } from '../src/core/jobs/inline.js';
 import { PROTOCOL } from '../src/core/jobs/protocol.js';
 import { JOBS } from '../src/app/jobs.js';
@@ -93,6 +93,39 @@ for (const kind of BROWSERS) {
     assert.deepEqual(got.page.console, []);
   });
 
+  test(`a main thread busy for longer than the ready wait keeps its workers in ${kind}`, async (t) => {
+    const built = await builtPage(t), page = await browser(kind);
+    // Right after the program's own script, before any worker can have been heard.
+    await page.goto(variant(t, withScript(built.html, 'const until = performance.now() + 7000; while (performance.now() < until);')));
+    let status;
+    for (let i = 0; i < 50 && (status = await page.eval('ME.jobs.status()')).mode === 'starting'; i++) await settle(page, 200);
+    await settle(page, 1000);
+    status = await page.eval('ME.jobs.status()');
+    assert.equal(status.mode, 'workers', status.reason);
+    assert.ok(status.workers >= 1);
+    assert.deepEqual(page.console, []);
+  });
+
+  test(`a cancelled job nobody listens to is no fault, another rejection still is, in ${kind}`, async (t) => {
+    const built = await builtPage(t), page = await browser(kind);
+    await page.goto(built.url);
+    await settle(page);
+    // Alone, and with a then but no catch: both leave a rejection unhandled.
+    await page.eval(`(() => {
+      ME.jobs.run('determinism').cancel();
+      const job = ME.jobs.run('determinism');
+      job.promise.then(() => {});
+      job.cancel();
+    })()`);
+    await settle(page);
+    assert.equal(await page.eval('ME.fault()'), null);
+    assert.equal(await page.eval('ME.loop.running'), true);
+    assert.deepEqual(page.console, []);
+    await page.eval('(() => { const e = new Error("not asked for"); e.name = "JobError"; e.code = "crashed"; Promise.reject(e); })()');
+    await settle(page);
+    assert.match((await page.eval('ME.fault()'))?.message ?? '', /not asked for/);
+  });
+
   test(`with workers refused the game finishes its jobs itself in ${kind}`, async (t) => {
     const got = await gamePage(t, (html) => html.replace('worker-src blob:', "worker-src 'none'"));
     assert.equal(got.status.mode, 'inline');
@@ -140,7 +173,8 @@ function faulty() {
   return { made, spawn,
     timers: { set: (fn, ms) => timers.push({ fn, ms }), clear: (id) => { timers[id - 1] = null; } },
     waiting: () => timers.filter(Boolean).map((t) => t.ms),
-    expire: () => timers.forEach((t, i) => { timers[i] = null; t?.fn(); }) };
+    // Fires the timers that are set now, not the ones those set.
+    expire: () => timers.slice().forEach((t, i) => { if (t && timers[i]) { timers[i] = null; t.fn(); } }) };
 }
 function scheduler(options = {}) {
   const net = faulty(), reports = [];
@@ -170,7 +204,7 @@ test('jobs wait for a ready worker and go one at a time, the most urgent first',
 });
 
 test('a worker that never gets ready is given up and no queued job is lost', async () => {
-  for (const fail of [(net) => net.expire(), (net) => net.made[0].crash('refused'), (net) => net.made[0].ready(PROTOCOL + 1)]) {
+  for (const fail of [(net) => { for (let i = 0; i < READY_SLICES; i++) net.expire(); }, (net) => net.made[0].crash('refused'), (net) => net.made[0].ready(PROTOCOL + 1)]) {
     const { jobs, net, reports } = scheduler();
     const all = [1, 2, 3].map((i) => outcome(jobs.run('later', i)));
     fail(net);
@@ -180,6 +214,33 @@ test('a worker that never gets ready is given up and no queued job is lost', asy
     assert.deepEqual(await Promise.all(all), [2, 3, 4]);
     assert.equal(reports.at(-1)[1], 'inline');
   }
+});
+
+test('the ready wait is many short timers in a row, so that a stall costs one of them', () => {
+  const { jobs, net } = scheduler();
+  assert.equal(READY_SLICES, 10);
+  for (let i = 1; i < READY_SLICES; i++) {
+    assert.deepEqual(net.waiting(), [READY_TIMEOUT_MS / READY_SLICES], `slice ${i}`);
+    net.expire();
+    assert.equal(jobs.status().mode, 'starting', `given up after ${i} slices`);
+  }
+  net.made[0].ready();
+  assert.deepEqual(net.waiting(), [], 'a ready worker leaves no timer');
+  assert.equal(jobs.status().mode, 'workers');
+});
+
+test('a job that is over no longer listens to its abort signal', () => {
+  const { jobs, net } = scheduler();
+  net.made[0].ready();
+  const abort = new AbortController();
+  let listening = 0;
+  const { signal } = abort, add = signal.addEventListener.bind(signal), remove = signal.removeEventListener.bind(signal);
+  signal.addEventListener = (...a) => { listening += 1; add(...a); };
+  signal.removeEventListener = (...a) => { listening -= 1; remove(...a); };
+  jobs.run('echo', 1, { signal });
+  assert.equal(listening, 1);
+  net.made[0].ok('done');
+  assert.equal(listening, 0);
 });
 
 test('a worker that cannot be made at all leads to inline running', async () => {

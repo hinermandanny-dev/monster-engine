@@ -14,5 +14,12 @@ export function createPanel(root) {
     },
     get: (name) => rows.get(name)?.textContent,
     toggle() { root.hidden = !root.hidden; },
+    // A button on a row of its own, hidden with the rest.
+    button(label, act) {
+      const button = root.appendChild(document.createElement('div')).appendChild(document.createElement('button'));
+      button.textContent = label;
+      // Not left focused: the game's keys would press it again.
+      button.addEventListener('click', () => { button.blur(); act(); });
+    },
   };
 }

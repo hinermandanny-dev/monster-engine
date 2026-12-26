@@ -8,6 +8,7 @@ const TITLES = {
   boot: 'The program did not start.',
   fatal: 'The program cannot continue.',
 };
+const NO_FAULT = 'Report, no fault';
 let first = null, later = 0, booted = false, context = () => ({}), attached = () => ({}), countLine = null;
 const listeners = [];
 
@@ -20,9 +21,10 @@ function describe(value) {
 
 // whole: with the attachments (long lines: the replay). On screen they are only named, so that the text box stays small.
 function report(whole = true) {
-  if (!first) return '';
-  // Chrome's stack begins with the message, Firefox's does not.
-  const lines = [TITLES[first.kind], ...(first.stack.startsWith(first.message) ? [] : [first.message]), first.stack, '', `build: ${__BUILD_ID__}`, `browser: ${navigator.userAgent}`];
+  // Chrome's stack begins with the message, Firefox's does not. With nothing thrown the report is still worth having: a black
+  // screen throws nothing.
+  const thrown = first ? [TITLES[first.kind], ...(first.stack.startsWith(first.message) ? [] : [first.message]), first.stack] : [NO_FAULT];
+  const lines = [...thrown, '', `build: ${__BUILD_ID__}`, `browser: ${navigator.userAgent}`];
   try {
     for (const [key, value] of Object.entries(context())) lines.push(Array.isArray(value) ? `${key}:\n${value.join('\n')}` : `${key}: ${value}`);
   } catch (e) { lines.push(`the program state could not be read: ${describe(e).message}`); }
@@ -38,6 +40,14 @@ function element(parent, tag, text, style) {
   if (text) e.textContent = text;
   if (style) e.style.cssText = style;
   return e;
+}
+
+function save() {
+  const link = document.createElement('a');
+  link.href = URL.createObjectURL(new Blob([report()], { type: 'text/plain' }));
+  link.download = `monster-engine-${first ? 'fault' : 'report'}-${__BUILD_ID__}.txt`;
+  link.click();
+  URL.revokeObjectURL(link.href);
 }
 
 function show() {
@@ -59,13 +69,7 @@ function show() {
     if (!document.execCommand('copy')) navigator.clipboard?.writeText(whole);
     area.value = shown;
   });
-  button('Save report', () => {
-    const link = document.createElement('a');
-    link.href = URL.createObjectURL(new Blob([report()], { type: 'text/plain' }));
-    link.download = `monster-engine-fault-${__BUILD_ID__}.txt`;
-    link.click();
-    URL.revokeObjectURL(link.href);
-  });
+  button('Save report', save);
   countLine = element(screen, 'p');
 }
 
@@ -87,7 +91,12 @@ addEventListener('error', (e) => {
   const d = e.error ? describe(e.error) : { message: e.message, stack: '' };
   raise(booted ? 'error' : 'boot', d.message, d.stack || `at ${e.filename}:${e.lineno}:${e.colno}`);
 });
+// A job its caller cancelled is not a fault, caught or not. Known by name and code: this script imports nothing.
+function cancelled(reason) {
+  try { return reason?.name === 'JobError' && reason.code === 'cancelled'; } catch { return false; }
+}
 addEventListener('unhandledrejection', (e) => {
+  if (cancelled(e.reason)) { e.preventDefault(); return; }
   const d = describe(e.reason);
   raise('rejection', d.message, d.stack);
 });
@@ -106,4 +115,5 @@ window.ME_FAULT = {
   onFault(fn) { if (first) fn(); else listeners.push(fn); },
   state: () => (first ? { ...first, later } : null),
   report,
+  save,
 };

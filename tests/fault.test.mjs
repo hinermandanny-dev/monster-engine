@@ -91,3 +91,28 @@ for (const kind of BROWSERS) {
     assert.ok(got.shown.length < got.saved.length);
   });
 }
+
+for (const kind of BROWSERS) {
+  test(`with nothing thrown there is a report, and the panel saves it, in ${kind}`, async (t) => {
+    const built = await builtPage(t), page = await browser(kind);
+    await page.goto(built.url);
+    await settle(page, 600);
+    const got = await page.eval(`(async () => {
+      let blob, name;
+      URL.createObjectURL = (b) => { blob = b; return 'blob:x'; };
+      HTMLAnchorElement.prototype.click = function () { name = this.download; };
+      const button = [...document.querySelectorAll('#panel button')].find((b) => b.textContent === 'Save report');
+      button.focus();
+      button.click();
+      return { name, saved: await blob.text(), whole: ME_FAULT.report(), focused: document.activeElement.tagName, fault: ME.fault() };
+    })()`);
+    assert.equal(got.fault, null);
+    assert.ok(got.whole.startsWith(`Report, no fault\n\nbuild: ${built.id}\n`), got.whole);
+    assert.match(got.whole, /^state hash: [0-9a-f]{16}$/m);
+    assert.match(got.whole, /^replay: \{/m);
+    assert.match(got.saved, /^Report, no fault\n/);
+    assert.equal(got.name, `monster-engine-report-${built.id}.txt`);
+    assert.equal(got.focused, 'BODY', 'the button keeps the focus, so a key would press it again');
+    assert.deepEqual(page.console, []);
+  });
+}

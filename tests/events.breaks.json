@@ -4,5 +4,7 @@
   {"file": "src/sim/events.js", "find": "if (n === this.capacity) { this.dropped += channel.count - i; return; }", "replace": "if (n === this.capacity) return;", "why": "lost events are not counted", "test": "a full outbox counts what it loses and the simulation is not affected"},
   {"file": "src/sim/events.js", "find": "this.outbox = present ? new", "replace": "this.outbox = true ? new", "why": "a private channel is copied out anyway", "test": "a channel for the simulation alone has no outbox"},
   {"file": "src/sim/input.js", "find": "    p.count = 0;\n  }", "replace": "  }", "why": "old input is delivered again", "test": "input is seen by exactly the next tick, in order"},
-  {"file": "src/sim/input.js", "find": "if ((a | 0) !== a || (b | 0) !== b) throw", "replace": "if (false) throw", "why": "a fraction is silently cut off", "test": "input that cannot be recorded exactly is refused"}
+  {"file": "src/sim/input.js", "find": "if ((a | 0) !== a || (b | 0) !== b) throw", "replace": "if (false) throw", "why": "a fraction is silently cut off", "test": "input that cannot be recorded exactly is refused"},
+  {"file": "src/sim/events.js", "find": "seq.set(this.seq);", "replace": "", "why": "growth loses the emission numbers", "test": "a channel that grows keeps the emission numbers of the events before"},
+  {"file": "src/sim/input.js", "find": "wider.held = p.held;", "replace": "", "why": "a grown queue forgets it holds payloads", "test": "a queue that grows still lets the payloads go once they are seen"}
 ]

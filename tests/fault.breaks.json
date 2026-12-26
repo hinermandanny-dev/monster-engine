@@ -14,5 +14,9 @@
   {"file": "src/platform/fault.js", "find": "new Blob([report()], ", "replace": "new Blob([], ", "why": "the saved report is empty", "test": "the report can be saved and copied in chrome"},
   {"file": "src/platform/fault.js", "find": "new Blob([report()], ", "replace": "new Blob([], ", "why": "the saved report is empty", "test": "the report can be saved and copied in firefox"},
   {"file": "src/app/main.js", "find": "    loop.stop();\n    // The loop", "replace": "    // The loop", "why": "the loop goes on behind the fault screen", "test": "a fault stops the running program in chrome"},
-  {"file": "src/app/main.js", "find": "    loop.stop();\n    // The loop", "replace": "    // The loop", "why": "the loop goes on behind the fault screen", "test": "a fault stops the running program in firefox"}
+  {"file": "src/app/main.js", "find": "    loop.stop();\n    // The loop", "replace": "    // The loop", "why": "the loop goes on behind the fault screen", "test": "a fault stops the running program in firefox"},
+  {"file": "src/platform/fault.js", "find": "[NO_FAULT];", "replace": "[''];", "why": "a report with no fault has no heading", "test": "with nothing thrown there is a report, and the panel saves it, in chrome"},
+  {"file": "src/platform/fault.js", "find": "[NO_FAULT];", "replace": "[''];", "why": "a report with no fault has no heading", "test": "with nothing thrown there is a report, and the panel saves it, in firefox"},
+  {"file": "src/app/diagnostics.js", "find": "button.blur(); act();", "replace": "act();", "why": "the button keeps the focus", "test": "with nothing thrown there is a report, and the panel saves it, in chrome"},
+  {"file": "src/app/main.js", "find": "panel.button('Save report', () => fault.save());", "replace": "", "why": "nothing offers to save a report", "test": "with nothing thrown there is a report, and the panel saves it, in firefox"}
 ]

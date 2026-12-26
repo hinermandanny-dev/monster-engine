@@ -419,3 +419,20 @@ test('a thousand random acquires and releases with loads ending in any order lea
   assert.equal(alive.size, 0);
   assert.ok(made > 100 && made === disposed, `${made} values made, ${disposed} disposed`);
 });
+
+test('what has been applied is not applied again when the arrays change back', () => {
+  const registry = createRegistry(), disposed = [];
+  registry.loader('n', { load: (n) => n, dispose: (n) => disposed.push(n) });
+  const frames = () => { registry.update(); registry.update(); };
+  const a = registry.acquire('n', 'a', 1);
+  frames();
+  registry.acquire('n', 'b', 2);
+  frames();
+  registry.release(a);
+  frames();
+  registry.acquire('n', 'c', 3);
+  frames();
+  registry.acquire('n', 'd', 4);
+  frames();
+  assert.deepEqual(disposed, [1]);
+});

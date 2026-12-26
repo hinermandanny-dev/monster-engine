@@ -1,4 +1,4 @@
-// Per-entity functions of core in loops of their own, for alloc.test: heap growth over 20,000 calls. Run in a child Node
+// Per-entity functions of core, and the registry's idle frame, in loops of their own, for alloc.test: heap growth over 20,000 calls. Run in a child Node
 // process, with and without inlining. Inputs and outputs are typed arrays, as plan.md section 4 asks. Complete for vec
 // (alloc.test sees to it); of the other modules it is a chosen set of the functions, not all of them.
 import { vec2, vec3, vec4 } from '../../src/core/vec.js';
@@ -13,6 +13,7 @@ import * as springs from '../../src/core/springs.js';
 import { createStreams } from '../../src/core/rng.js';
 import { hashReset, hashWords, hashDigestInto, hash3At, HASH_STATE_WORDS } from '../../src/core/hash.js';
 import { Clock } from '../../src/core/time.js';
+import { createRegistry } from '../../src/assets/registry.js';
 
 const A = new Float64Array(64), B = new Float64Array(64), C = new Float64Array(64);
 const U = new Uint32Array(32), H = new Int32Array(HASH_STATE_WORDS), M = new Float64Array(48);
@@ -26,7 +27,14 @@ const BOX = Float64Array.of(-1, -1, -1, 1, 1, 1), RAY = Float64Array.of(-3, 0.1,
 mat4.perspective(M, 0, Float64Array.of(1, 1.5, 0.1), 0);
 frustum.fromViewProjection(F, 0, M, 0);
 
+// A registry as a settled frame finds it: assets ready, some depending on others, nothing under way.
+const registry = createRegistry();
+registry.loader('thing', { deps: (desc) => desc, load: () => 1 });
+for (let i = 0; i < 50; i++) registry.acquire('thing', String(i), i ? [{ type: 'thing', key: '0', desc: [] }] : []);
+for (let i = 0; i < 4; i++) registry.update();
+
 export const KERNELS = {
+  registry: () => { registry.update(); },
   vec3: () => { vec3.add(C, 0, A, 0, B, 0); vec3.cross(C, 4, A, 4, B, 4); vec3.normalize(C, 8, C, 0); vec3.lerp(C, 12, A, 0, B, 0, T, 0); },
   mat4: () => { mat4.compose(M, 16, A, 8, A, 0, BOX, 3); mat4.mul(M, 32, M, 0, M, 16); mat4.invertAffine(M, 32, M, 16); mat4.transformPoint(C, 0, M, 16, A, 0); },
   perspective: () => { mat4.perspective(M, 0, T, 0); },
