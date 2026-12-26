@@ -7,7 +7,7 @@
 // setBlendConstant, setStencilReference, draw, drawIndexed, endPass(), copyBufferToBuffer(source, offset, destination, offset,
 // size), copyBufferToTexture(layout, box), copyTextureToBuffer(box, layout), copyTextureToTexture(box, box), finish() }, where
 // layout and box are copycheck.js's, and the backend has submit(list, count).
-import { LIMITS, RhiError } from './types.js';
+import { LIMITS, RhiError, codeOf } from './types.js';
 import { createPassValidator, newTarget, checkColor } from './passcheck.js';
 import { createCopyChecks } from './copycheck.js';
 
@@ -227,7 +227,7 @@ export function createEncoding({ device, isLive, surface, validate, diag, stats,
     check: validate ? createPassValidator({ isLive, surface }) : null,
     copies: createCopyChecks({ isLive }),
     caught(e) {
-      diag.error(e.code ?? 'threw', e.message, '');
+      diag.error(codeOf(e, 'threw'), e.message, '');
       throw e;
     },
     refuse(code, label, message) { shared.caught(new RhiError(code, message, label)); },

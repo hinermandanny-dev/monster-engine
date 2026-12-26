@@ -1,0 +1,21 @@
+[
+  {"file": "src/rhi/webgl2/compile.js", "find": "if (!parallel) return jobs.shift();", "replace": "if (!parallel) { for (const job of jobs) start(job); return jobs.shift(); }", "why": "without the extension everything is compiled in one step"},
+  {"file": "src/rhi/rhi.js", "find": "onProgress?.(settled - before, asked - before);", "replace": "onProgress?.(asked - pending.size - before, asked - before - pending.size);", "why": "the progress has no true total"},
+  {"file": "src/rhi/webgl2/compile.js", "find": "const done = (entry) => !!entry.linked || !!entry.error || gl.getProgramParameter(entry.program, parallel.COMPLETION_STATUS_KHR);", "replace": "const done = () => true;", "why": "the poll ignores the completion status"},
+  {"file": "src/rhi/webgl2/compile.js", "find": "if (!entry) module.native.programs.set(", "replace": "if (!entry || !entry.linked) module.native.programs.set(", "why": "a program under way is compiled again"},
+  {"file": "src/rhi/webgl2/compile.js", "find": "    warm.draw(pipeline, desc);\n", "replace": "", "why": "the warm-up is skipped"},
+  {"file": "src/rhi/webgl2/warm.js", "find": "state.sampler(pair.unit, sampler(pair.sampler !== null && groups[pair.sampler.group][pair.sampler.entry].sampler.type === 'comparison'));", "replace": "state.sampler(pair.unit, sampler(false));", "why": "a shadow sampler is warmed without comparison"},
+  {"file": "src/rhi/webgl2/warm.js", "find": "const samples = desc.multisample.count > 1 ? desc.multisample.count : 0;", "replace": "const samples = 0;", "why": "the warm-up targets are not multisampled"},
+  {"file": "src/rhi/webgl2/warm.js", "find": "for (const r of made.renderbuffers) gl.deleteRenderbuffer(r);", "replace": "", "why": "the warm-up targets stay"},
+  {"file": "src/rhi/webgl2/warm.js", "find": "for (const native of dummies.values()) textures.destroy(native);", "replace": "", "why": "the stand-in textures are never freed"},
+  {"file": "src/rhi/webgl2/warm.js", "find": "if (error !== gl.NO_ERROR && error !== gl.CONTEXT_LOST_WEBGL) throw", "replace": "if (false) throw", "why": "what the warm-up draw raises is ignored"},
+  {"file": "src/rhi/encoder.js", "find": "this.ready = pipeline.state === 'ready';", "replace": "this.ready = pipeline.state !== 'pending';", "why": "a failed pipeline is drawn with", "test": "a warm-up draw the driver refuses fails the pipeline, and it is never drawn with"},
+  {"file": "src/rhi/webgl2/warm.js", "find": "        earlier();\n", "replace": "", "why": "an old error is blamed on the pipeline"},
+  {"file": "src/rhi/webgl2/programs.js", "find": "if (!module.gl.blocks[name]) throw", "replace": "if (false) throw", "why": "an unplaced block is read from wherever"},
+  {"file": "src/rhi/webgl2/programs.js", "find": "if (!module.gl.textures[name] && name !== module.gl.firstInstance) {", "replace": "if (false) {", "why": "an unplaced sampler is taken"},
+  {"file": "src/rhi/webgl2/programs.js", "find": "if (name.startsWith('gl_') || gl.getActiveUniforms(program, [i], gl.UNIFORM_BLOCK_INDEX)[0] !== -1) continue;", "replace": "if (name.startsWith('gl_')) continue;", "why": "a block member is taken for a loose uniform"},
+  {"file": "src/rhi/webgl2/compile.js", "find": "if (missing) throw", "replace": "if (false) throw", "why": "an attribute without a buffer is taken"},
+  {"file": "src/rhi/webgl2/backend.js", "find": "if (record.kind === 'render-pipeline') compiler.cancel(record.id);", "replace": "if (record.kind === 'render-pipeline') {}", "why": "a destroyed pipeline is built all the same"},
+  {"file": "src/rhi/webgl2/programs.js", "find": "for (const s of started.shaders) gl.deleteShader(s);\n  started.shaders = [];\n", "replace": "", "why": "the shaders of a program under way stay"},
+  {"file": "src/rhi/webgl2/compile.js", "find": "if (gl.isContextLost()) {", "replace": "if (false) {", "why": "a lost context is waited on"}
+]

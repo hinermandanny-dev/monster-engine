@@ -387,6 +387,8 @@ for (const kind of KINDS) {
     assert.deepEqual(progress.at(-1), [2, 2]);
     assert.deepEqual([good.state, bad.state], ['ready', 'failed']);
     assert.match(bad.error.message, /broken/);
+    // A browser's own refusal carries a number for a code, which is not passed on.
+    assert.equal(bad.error.code, kind === 'webgpu' ? 'pipeline' : 'shader');
     assert.match(bad.error.message, kind === 'webgpu' ? /the driver says no/ : /vertex stage.*#error/s);
     assert.deepEqual(rhi.describe().pipelines, { pending: 0, ready: 1, failed: [{ label: 'broken', error: bad.error.message }] });
     assert.ok(rhi.diag.entries().some((e) => e.label === 'broken'));

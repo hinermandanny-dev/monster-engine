@@ -3,6 +3,7 @@
 import { LIMITS } from '../types.js';
 import { formatInfo, mipSize } from '../formats.js';
 import { OP, CLEAR, DISCARD, STENCIL_CLEAR, STENCIL_DISCARD } from './stream.js';
+import { applyPipeline } from './pipeline.js';
 
 // deps: { gl, state, targets, vertex, copies, fallback (the sampler of a pair without one), check(label), frame: { fresh } }
 export function createReplay({ gl, state, targets, vertex, copies, fallback, check, frame }) {
@@ -154,37 +155,6 @@ export function createReplay({ gl, state, targets, vertex, copies, fallback, che
     check(label);
   }
 
-  function applyState(p) {
-    state.program(p.linked.program);
-    state.enable(gl.CULL_FACE, p.cull !== 0);
-    if (p.cull) state.cullFace(p.cull);
-    state.frontFace(p.front);
-    state.enable(gl.DEPTH_TEST, p.depthTest);
-    if (p.depthTest) {
-      state.depthFunc(p.depthFunc);
-      state.depthMask(p.depthWrite);
-    }
-    state.enable(gl.POLYGON_OFFSET_FILL, p.bias !== 0 || p.slope !== 0);
-    state.polygonOffset(p);
-    state.enable(gl.STENCIL_TEST, p.stencil !== null);
-    if (p.stencil) {
-      for (let face = 0; face < 2; face++) {
-        const f = p.stencil[face];
-        state.stencilFunc(face, f.func, reference, p.stencilRead);
-        state.stencilOp(face, f.fail, f.zfail, f.pass);
-        state.stencilMask(face, p.stencilWrite);
-      }
-    }
-    state.enable(gl.SAMPLE_ALPHA_TO_COVERAGE, p.alphaToCoverage);
-    // One state for all targets unless they differ, which the front allows only where each can have its own.
-    const n = p.independent ? p.targets.length : Math.min(1, p.targets.length);
-    for (let i = 0; i < n; i++) {
-      const t = p.targets[i], at = p.independent ? i : -1;
-      state.blend(at, t.blend, t.colorOp, t.alphaOp, t.srcColor, t.dstColor, t.srcAlpha, t.dstAlpha);
-      state.colorMask(at, t.mask);
-    }
-  }
-
   // Everything but the draw call itself. -> false where there is nothing to draw with.
   function prepare(baseVertex, firstInstance) {
     const p = pipeline;
@@ -193,7 +163,7 @@ export function createReplay({ gl, state, targets, vertex, copies, fallback, che
     for (let g = 0; g < p.uniforms.length; g++) if (!groups[g]) return false;
     for (let slot = 0; slot < p.vertex.buffers.length; slot++) if (!buffers[slot]?.native) return false;
     if (applied !== p) {
-      applyState(p);
+      applyPipeline(gl, state, p, reference);
       applied = p;
     }
     for (let g = 0; g < p.uniforms.length; g++) {

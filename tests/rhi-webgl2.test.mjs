@@ -19,7 +19,11 @@ async function setup({ pipeline: state = {}, buffers = floats(2), ...options } =
   const pipeline = kit.pipeline('p', module, { buffers, ...state });
   const vertices = kit.vertices('v', new Array(64).fill(0));
   await got.rhi.pipelinesReady();
+  // The warm-up draws of the pipelines built so far are rhi-pipeline.test's; here the frame's own are counted.
+  got.fake.model.draws.length = 0;
   const gl = got.fake.gl;
+  // What is built later is built the same way: its warm-up draws are not the frame's.
+  const built = async () => { await got.rhi.pipelinesReady(); got.fake.model.draws.length = 0; };
   // Records what `record` puts into an open pass, and submits it.
   const run = (record, desc = clearPass('pass', out.view)) => {
     const encoder = got.rhi.createCommandEncoder('frame');
@@ -29,7 +33,7 @@ async function setup({ pipeline: state = {}, buffers = floats(2), ...options } =
     got.rhi.queue.submit([encoder.finish()]);
   };
   const ready = (pass, p = pipeline) => { pass.setPipeline(p); pass.setVertexBuffer(0, vertices); };
-  return { ...got, gl, kit, out, module, pipeline, vertices, run, ready, draws: got.fake.model.draws };
+  return { ...got, gl, kit, out, module, pipeline, vertices, run, ready, built, draws: got.fake.model.draws };
 }
 const depthState = (more = {}) => ({ depthStencil: { format: 'depth24plus-stencil8', depthWriteEnabled: true, depthCompare: 'greater', ...more } });
 const depthPass = (kit, view, more = {}) => {
@@ -71,7 +75,7 @@ test("a pass starts from WebGPU's defaults, and a clear is not limited by what w
     stencilFront: { passOp: 'replace' } }) } });
   const { gl } = s;
   const plain = s.kit.pipeline('plain', s.module, { buffers: floats(2), ...depthState() });
-  await s.rhi.pipelinesReady();
+  await s.built();
   const desc = depthPass(s.kit, s.out.view);
   s.run((pass) => {
     pass.setViewport(0, 0, 2, 2, 0.5, 0.5);
@@ -127,7 +131,7 @@ test('what a command was given is copied when it is recorded', async () => {
   const pipeline = s.kit.pipeline('u', module, { buffers: floats(2), groups: [layout] });
   const buffer = s.kit.buffer('u', B.UNIFORM, new Float32Array(256));
   const group = s.kit.group('g', layout, [{ buffer, size: 16 }, { buffer, offset: 768, size: 32 }]);
-  await s.rhi.pipelinesReady();
+  await s.built();
   const offsets = new Uint32Array([256, 512]), color = [0.5, 0, 0, 1];
   const desc = clearPass('pass', s.out.view, color);
   const encoder = s.rhi.createCommandEncoder('frame');
@@ -156,7 +160,7 @@ test("textures and samplers reach their units, with the view's levels and a plai
   const sampler = s.rhi.createSampler({ label: 'mine', magFilter: 'linear' });
   const one = kit.group('one', layout, [texture.createView({ baseMipLevel: 1, mipLevelCount: 2 }), sampler]);
   const all = kit.group('all', layout, [texture.createView(), sampler]);
-  await s.rhi.pipelinesReady();
+  await s.built();
   const seen = [];
   const draw = (group) => {
     s.run((pass) => { s.ready(pass, pipeline); pass.setBindGroup(0, group); pass.draw(3); });
@@ -185,7 +189,7 @@ test('attribute pointers move only when the start of a draw moves', async () => 
   const pipeline = s.kit.pipeline('i', first, { buffers });
   const instances = s.kit.vertices('instances', new Array(30).fill(0));
   const indices = s.kit.buffer('indices', B.INDEX, new Uint16Array(16), { indexFormat: 'uint16' });
-  await s.rhi.pipelinesReady();
+  await s.built();
   const pointers = () => s.fake.calls.filter((c) => /vertexAttribI?Pointer/.test(c[0])).map((c) => [c[1], c.at(-1)]);
   const record = (draw) => {
     s.fake.clear();
@@ -381,9 +385,9 @@ test('targets that differ are blended and masked one by one', async () => {
   s.run((pass) => { s.ready(pass); pass.draw(3); }, desc);
   assert.deepEqual(s.draws[0].targets.slice(0, 2).map((t) => [t.on, t.dstColor, t.mask]), [[true, gl.ONE, 15], [false, gl.ZERO, 8]]);
   const shared = s.kit.pipeline('shared', s.module, { buffers: floats(2), targets: [targets[0], targets[0]] });
-  await s.rhi.pipelinesReady();
+  await s.built();
   s.run((pass) => { s.ready(pass, shared); pass.draw(3); }, desc);
-  assert.deepEqual(s.draws[1].targets.slice(0, 2).map((t) => [t.on, t.dstColor, t.mask]), [[true, gl.ONE, 15], [true, gl.ONE, 15]]);
+  assert.deepEqual(s.draws[0].targets.slice(0, 2).map((t) => [t.on, t.dstColor, t.mask]), [[true, gl.ONE, 15], [true, gl.ONE, 15]]);
   assert.equal(s.rhi.diag.errors, 0);
 });
 
@@ -391,6 +395,7 @@ test("a read is made when asked for, fetched after its fence, and packed into th
   const waits = [];
   const s = await setup({ timers: { setTimeout: (fn, ms) => { waits.push(ms); queueMicrotask(fn); } } });
   const { gl, fake } = s;
+  waits.length = 0;   // the compiler's steps run on the same timers
   const make = (format, more = {}) => s.rhi.createTexture({ label: format, size: [2, 1], format, usage: T.COPY_SRC | T.RENDER_ATTACHMENT, ...more });
   fake.model.source.value = (i) => i + 1;
   fake.model.waits.push(gl.TIMEOUT_EXPIRED, gl.TIMEOUT_EXPIRED);
@@ -496,7 +501,7 @@ test('without validation a draw that lacks something, or uses what is gone, draw
   assert.equal(s.draws.length, 0);
   const layout = uniformLayout(s.kit), module = s.kit.shader('u', { ...BODY, blocks: { A: [0, 0], B: [0, 1] } });
   const grouped = s.kit.pipeline('u', module, { groups: [layout] });
-  await s.rhi.pipelinesReady();
+  await s.built();
   s.run((pass) => { pass.setPipeline(grouped); pass.draw(3); });
   assert.equal(s.draws.length, 0);
 });

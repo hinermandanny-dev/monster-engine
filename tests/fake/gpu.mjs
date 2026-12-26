@@ -131,7 +131,7 @@ export function fakeGpu({ features = ALL_FEATURES, limits = {}, adapter = true, 
     const message = failing.get(name);
     failing.delete(name);
     // A real compile answers in a later task.
-    return new Promise((done, fail) => setImmediate(() => (message ? fail(new Error(message)) : done(thing('pipeline', desc)))));
+    return new Promise((done, fail) => setImmediate(() => (message ? fail(Object.assign(new Error(message), { code: 0 })) : done(thing('pipeline', desc)))));
   }
 
   const gpu = {

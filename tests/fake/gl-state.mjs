@@ -80,8 +80,16 @@ export function fakeState(gl, { method, extensions, track, untrack, error }) {
     (texture.parameters ??= new Map()).set(name, value);
   });
 
-  method('enable', (cap) => (cap === gl.BLEND ? s.targets.forEach((t) => { t.on = true; }) : s.caps.add(cap)));
-  method('disable', (cap) => (cap === gl.BLEND ? s.targets.forEach((t) => { t.on = false; }) : s.caps.delete(cap)));
+  // As Chrome: a global switch of BLEND that says what the last global one said is dropped, whatever the targets were set to
+  // in between.
+  let blendAll = false;
+  const blendSwitch = (on) => {
+    if (blendAll === on) return;
+    blendAll = on;
+    s.targets.forEach((t) => { t.on = on; });
+  };
+  method('enable', (cap) => (cap === gl.BLEND ? blendSwitch(true) : s.caps.add(cap)));
+  method('disable', (cap) => (cap === gl.BLEND ? blendSwitch(false) : s.caps.delete(cap)));
   method('viewport', (...v) => { s.viewport = v; });
   method('scissor', (...v) => { s.scissor = v; });
   method('depthRange', (near, far) => { s.depthRange = [near, far]; });

@@ -146,15 +146,24 @@ export async function run(backend) {
   const readbacks = await readBack(rhi, keep);
   const gl = backend === 'webgl2' ? canvas.getContext('webgl2') : null;
   const out = { formats: [...rhi.formats.keys()], software: rhi.info.software, compiled, clean, good: good.state, bad: bad.state,
-    badError: bad.error?.message, readbacks, blockSizeWrong: null, glError: gl?.getError() ?? 0,
+    badError: bad.error?.message, readbacks, misfits: {}, glError: gl?.getError() ?? 0,
     errors: rhi.diag.entries().filter((e) => !/broken|bad/.test(e.label)), report: rhi.report().count };
 
-  // A block that does not fit its layout is found by the real driver too.
-  if (gl) {
-    const wide = shader('wide', { glsl: { vertex: VERTEX, fragment: FRAGMENT.replace('vec4 color;', 'vec4 color; vec4 more;') } });
-    const p = keep(rhi.createRenderPipeline({ label: 'too wide', ...desc, vertex: { module: wide, buffers }, fragment: { module: wide, targets: [{ format: 'rgba8unorm' }] } }));
+  // What does not fit is found by the real driver too, when the pipeline is made and not at its first draw in play: a block
+  // wider than its layout, a fragment output of another type than its target, an attribute that no buffer gives.
+  const misfits = {
+    block: { wgsl: WGSL.replace('color: vec4f }', 'color: vec4f, more: vec4f }').replace('* u.color', '* u.color * u.more'),
+      fragment: FRAGMENT.replace('vec4 color;', 'vec4 color; vec4 more;').replace('* color;', '* color * more;') },
+    output: { wgsl: WGSL.replace('@location(0) vec4f {', '@location(0) vec4u {').replace('return textureSample(t, s, v.uv) * u.color;', 'return vec4u(textureSample(t, s, v.uv) * u.color);'),
+      fragment: FRAGMENT.replace('out vec4 o;', 'out highp uvec4 o;').replace('texture(t_s, uv) * color', 'uvec4(texture(t_s, uv) * color)') },
+    attribute: { wgsl: WGSL.replace('@location(0) p: vec2f)', '@location(0) p: vec2f, @location(1) q: vec2f)').replace('V(vec4f(p, 0.0, 1.0), p)', 'V(vec4f(p, 0.0, 1.0), q)'),
+      vertex: VERTEX.replace('out vec2 uv;', 'layout(location=1) in vec2 q;\nout vec2 uv;').replace('uv = p;', 'uv = q;') },
+  };
+  for (const [name, m] of Object.entries(misfits)) {
+    const module = shader(`misfit ${name}`, { wgsl: m.wgsl, glsl: { vertex: m.vertex ?? VERTEX, fragment: m.fragment ?? FRAGMENT } });
+    const p = keep(rhi.createRenderPipeline({ label: name, ...desc, vertex: { module, buffers }, fragment: { module, targets: [{ format: 'rgba8unorm' }] } }));
     await rhi.pipelinesReady();
-    out.blockSizeWrong = p.error?.message ?? p.state;
+    out.misfits[name] = p.error ? [p.error.code, p.error.message] : [p.state];
   }
   for (const object of made.reverse()) object.destroy();
   out.left = rhi.report().count;

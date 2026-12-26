@@ -7,7 +7,7 @@
 // createEncoder(), submit(encoders, count), readTexture(label, native, region), readBuffer(label, native, offset, size),
 // configure(canvas, readable) -> { format, usage }, surfaceTexture() }.
 // `record.desc` is the normalised descriptor, whose references are wrappers: `wrapper.record.native` is the native object.
-import { RhiError, LIMITS, BufferUsage } from './types.js';
+import { RhiError, LIMITS, BufferUsage, codeOf } from './types.js';
 import { createEncoding } from './encoder.js';
 import { checkReadTexture, checkReadBuffer } from './passcheck.js';
 import { formatInfo, formatSupport, textureBytes } from './formats.js';
@@ -92,6 +92,8 @@ export async function createRhi({ canvas, gpu, backend = 'auto', validate = fals
   const { device, reason } = await openBackend({ backend, gpu, canvas, diag, validate, force, readableSurface, timers, stats });
   const support = formatSupport(device.name, device.features);
   const cache = new Map(), pending = new Set();
+  // Pipelines ever asked for and ever answered, so that progress only goes forward, also when more are asked for meanwhile.
+  let asked = 0, settled = 0;
   // internal: whether what is being created now is the rhi's own.
   let disposed = false, internal = false, mipmaps = null;
   const rings = [];
@@ -136,7 +138,7 @@ export async function createRhi({ canvas, gpu, backend = 'auto', validate = fals
   function guard(fn) {
     if (disposed) throw new RhiError('disposed', 'the rhi was disposed');
     try { return fn(); }
-    catch (e) { diag.error(e.code ?? 'threw', e.message, ''); throw e; }
+    catch (e) { diag.error(codeOf(e, 'threw'), e.message, ''); throw e; }
   }
 
   function make(kind, desc, { deps, bytes, key } = {}) {
@@ -172,10 +174,11 @@ export async function createRhi({ canvas, gpu, backend = 'auto', validate = fals
       }, (error) => {
         if (!records.isLive(record)) return;
         wrapper.state = 'failed';
-        wrapper.error = new RhiError(error.code ?? 'pipeline', error.message, record.label);
+        wrapper.error = new RhiError(codeOf(error, 'pipeline'), error.message, record.label);
         diag.error(wrapper.error.code, error.message, record.label);
-      }).finally(() => pending.delete(done));
+      }).finally(() => { pending.delete(done); settled++; });
       pending.add(done);
+      asked++;
       return wrapper;
     });
   }
@@ -193,7 +196,7 @@ export async function createRhi({ canvas, gpu, backend = 'auto', validate = fals
     // What the checks refuse, guard() has kept already; what the driver refuses later is kept here.
     const pending = guard(fn);
     try { return await pending; }
-    catch (e) { diag.error(e.code ?? 'threw', e.message, e.label ?? ''); throw e; }
+    catch (e) { diag.error(codeOf(e, 'threw'), e.message, e.label ?? ''); throw e; }
   }
 
   const rhi = {
@@ -276,10 +279,10 @@ export async function createRhi({ canvas, gpu, backend = 'auto', validate = fals
 
     // Resolves when no pipeline is compiling and every check of the driver asked for so far has answered.
     async pipelinesReady(onProgress) {
-      const total = pending.size;
+      const before = settled;
       while (pending.size) {
         await Promise.race(pending);
-        onProgress?.(total - Math.min(total, pending.size), total);
+        onProgress?.(settled - before, asked - before);
       }
       await device.checked();
       let ready = 0, failed = 0;
@@ -397,7 +400,7 @@ export async function createRhi({ canvas, gpu, backend = 'auto', validate = fals
   }
   mipmaps = createMipmaps(rhi, own);
   uploads = createUploads({ writeBuffer: device.writeBuffer, writeTexture: device.writeTexture,
-    failed: (error, label) => diag.error(error.code ?? 'threw', error.message, label) });
+    failed: (error, label) => diag.error(codeOf(error, 'threw'), error.message, label) });
   const ringDeps = { stats, write: device.writeBuffer, check: validate ? (b, offset, bytes) => check.writeBuffer(b, offset, bytes, true) : null,
     createGroup: (desc) => own(() => rhi.createBindGroup(desc)), destroy: (object) => rhi.destroy(object),
     isLive: (layout) => isLive(layout, 'bind-group-layout') };

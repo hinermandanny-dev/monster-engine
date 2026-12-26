@@ -33,7 +33,10 @@ for (const [kind, backend, name] of CONFIGURATIONS) {
     assert.deepEqual([got.good, got.bad], ['ready', 'failed']);
     if (backend === 'webgl2') {
       assert.match(got.badError, /bad: broken, vertex stage.*nonsense/s);
-      assert.match(got.blockSizeWrong, /block Color_block of wide is 32 bytes, the layout says 16/);
+      assert.match(got.misfits.block[1], /block Color_block of misfit block is 32 bytes, the layout says 16/);
+      assert.deepEqual([got.misfits.block[0], got.misfits.output[0], got.misfits.attribute[0]], ['block-size', 'draw', 'attribute'], JSON.stringify(got.misfits));
+    } else {
+      assert.deepEqual(Object.values(got.misfits).map((m) => m[0]), ['pipeline', 'pipeline', 'pipeline'], JSON.stringify(got.misfits));
     }
     assert.ok(got.report > 150, `only ${got.report} objects were made`);
     assert.deepEqual(got.readbacks.wrong, []);

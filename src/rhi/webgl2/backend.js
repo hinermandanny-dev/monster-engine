@@ -2,11 +2,12 @@
 import { BufferUsage, TextureUsage, RhiError } from '../types.js';
 import { FAMILIES } from '../formats.js';
 import { createTextures } from './textures.js';
-import { bindingPoints, linkProgram } from './programs.js';
+import { bindingPoints } from './programs.js';
+import { createCompiler } from './compile.js';
+import { createWarmup } from './warm.js';
 import { createState } from './state.js';
 import { createTargets, SURFACE_ID } from './targets.js';
 import { createVertexArrays } from './vertex.js';
-import { glPipeline } from './pipeline.js';
 import { createRecorder } from './stream.js';
 import { createReplay } from './replay.js';
 import { createPresent } from './present.js';
@@ -66,6 +67,8 @@ export async function openWebGL2({ canvas, diag, validate, force, timers, stats 
   const targets = createTargets(gl, state, () => present.surface());
   const vertex = createVertexArrays(gl, state);
   const readback = createReadback(gl, glc, state, targets, fallback, timers);
+  const warm = createWarmup(gl, glc, state, textures, diag);
+  const compiler = createCompiler({ gl, state, parallel: ext.get('KHR_parallel_shader_compile') ?? null, clipControl: !!clip, vertex, warm, timers });
 
   // The driver's own check of what was just asked, so that an error names the object.
   function check(label) {
@@ -116,13 +119,7 @@ export async function openWebGL2({ canvas, diag, validate, force, timers, stats 
       state.forget(native);
       gl.deleteSampler(native);
     },
-    'shader-module'(native) {
-      for (const p of native.programs.values()) {
-        state.forget(p.program);
-        gl.deleteProgram(p.program);
-      }
-      native.programs.clear();
-    },
+    'shader-module': (native) => compiler.drop(native),
   };
 
   const debug = gl.getExtension('WEBGL_debug_renderer_info');
@@ -144,21 +141,12 @@ export async function openWebGL2({ canvas, diag, validate, force, timers, stats 
       return native;
     },
     destroy(record) {
-      if (record.native) free[record.kind]?.(record.native, record);
+      // A pipeline has no native until it is built, and may be in the compiler's list.
+      if (record.kind === 'render-pipeline') compiler.cancel(record.id);
+      else if (record.native) free[record.kind]?.(record.native, record);
     },
     createView: () => null,   // a GL view is the texture with a level range, set when it is bound
-    async compile({ label, desc }) {
-      await null;   // never inside the call that asked, as on WebGPU
-      const module = desc.vertex.module.record, layout = desc.layout.record;
-      if (!module.native) throw new RhiError('destroyed', 'the module is gone', label);
-      let program = module.native.programs.get(layout.id);
-      if (!program) {
-        program = linkProgram(gl, state, label, module.desc, layout.native, !!clip);
-        module.native.programs.set(layout.id, program);
-        check(label);
-      }
-      return glPipeline(gl, desc, program, layout.native, vertex.layout(desc.vertex.buffers));
-    },
+    compile: compiler.compile,
     writeBuffer(record, offset, bytes, from, length) {
       if (!record.native) return;
       gl.bufferSubData(bindBuffer(record.desc.usage, record.native), offset, bytes, from, length);
@@ -195,6 +183,7 @@ export async function openWebGL2({ canvas, diag, validate, force, timers, stats 
     readBuffer: (label, native, offset, size, usage) => readback.readBuffer(label, native, usage, offset, size),
     async checked() {},
     dispose() {
+      warm.dispose();
       present?.dispose();
       readback.dispose();
       copies.dispose();

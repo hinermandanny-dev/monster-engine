@@ -1,0 +1,92 @@
+// The pipelines of the WebGL2 twin, built a step at a time from a timer, so that the page stays alive and a progress bar
+// moves (plan.md section 10). With KHR_parallel_shader_compile every program is asked for at once and each pipeline is
+// finished when the driver says its program is done; without it, one program is compiled per step. Either way a step
+// finishes at most one pipeline, its warm-up draw included.
+import { RhiError } from '../types.js';
+import { startProgram, finishProgram, dropProgram } from './programs.js';
+import { glPipeline } from './pipeline.js';
+
+// parallel: the extension or null. warm: warm.js. timers: { setTimeout }.
+export function createCompiler({ gl, state, parallel, clipControl, vertex, warm, timers }) {
+  const jobs = [];
+  let scheduled = false;
+
+  function schedule() {
+    if (scheduled || !jobs.length) return;
+    scheduled = true;
+    timers.setTimeout(step, 0);
+  }
+
+  // One program for a module and a layout, shared by every pipeline of the two and kept with the module.
+  function start(job) {
+    if (job.entry) return;
+    const module = job.desc.vertex.module.record, layout = job.desc.layout.record;
+    let entry = module.native.programs.get(layout.id);
+    if (!entry) module.native.programs.set(layout.id, entry = { ...startProgram(gl, module.desc, clipControl), linked: null, error: null });
+    job.entry = entry;
+  }
+
+  const done = (entry) => !!entry.linked || !!entry.error || gl.getProgramParameter(entry.program, parallel.COMPLETION_STATUS_KHR);
+
+  function finish({ desc, entry }) {
+    const module = desc.vertex.module.record, points = desc.layout.record.native;
+    if (entry.error) throw entry.error;
+    if (!entry.linked) {
+      try { entry.linked = finishProgram(gl, state, module.desc, points, entry); }
+      catch (e) { entry.error = e; throw e; }
+    }
+    const given = desc.vertex.buffers.flatMap((b) => b.attributes.map((a) => a.shaderLocation));
+    const missing = entry.linked.attributes.find((a) => !given.includes(a.location));
+    if (missing) throw new RhiError('attribute', `${module.label} reads ${missing.name} at location ${missing.location}, which no vertex buffer gives`);
+    const pipeline = glPipeline(gl, desc, entry.linked, points, vertex.layout(desc.vertex.buffers));
+    warm.draw(pipeline, desc);
+    return pipeline;
+  }
+
+  // The job to finish now, taken from the list; null while the driver is still working on all of them.
+  function next() {
+    if (!parallel) return jobs.shift();
+    for (const job of jobs) start(job);
+    const at = jobs.findIndex((job) => done(job.entry));
+    return at < 0 ? null : jobs.splice(at, 1)[0];
+  }
+
+  function step() {
+    scheduled = false;
+    // A lost context answers nothing, so nothing here would ever end.
+    if (gl.isContextLost()) {
+      for (const job of jobs.splice(0)) job.reject(new RhiError('lost', 'the context was lost while it was built'));
+      return;
+    }
+    let job = null;
+    try {
+      job = next();
+      if (job) {
+        start(job);
+        job.resolve(finish(job));
+      }
+    } catch (e) { job?.reject(e); }
+    schedule();
+  }
+
+  return {
+    // -> a promise of the pipeline as replay.js takes it, or of null where it was cancelled.
+    compile({ id, desc }) {
+      return new Promise((resolve, reject) => {
+        if (!desc.vertex.module.record.native) return reject(new RhiError('destroyed', 'the module is gone'));
+        jobs.push({ id, desc, entry: null, resolve, reject });
+        schedule();
+      });
+    },
+    // The pipeline was destroyed before it was built. A program already asked for stays with its module.
+    cancel(id) {
+      const at = jobs.findIndex((job) => job.id === id);
+      if (at >= 0) jobs.splice(at, 1)[0].resolve(null);
+    },
+    // The module is going: its programs, finished or not.
+    drop(native) {
+      for (const entry of native.programs.values()) dropProgram(gl, state, entry);
+      native.programs.clear();
+    },
+  };
+}

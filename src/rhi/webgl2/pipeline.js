@@ -57,3 +57,35 @@ export function glPipeline(gl, desc, linked, points, vertexLayout) {
     independent: targets.some(differs),
   };
 }
+
+// Everything about a draw that the pipeline says, for replay.js and the warm-up alike. reference: the stencil reference.
+export function applyPipeline(gl, state, p, reference) {
+  state.program(p.linked.program);
+  state.enable(gl.CULL_FACE, p.cull !== 0);
+  if (p.cull) state.cullFace(p.cull);
+  state.frontFace(p.front);
+  state.enable(gl.DEPTH_TEST, p.depthTest);
+  if (p.depthTest) {
+    state.depthFunc(p.depthFunc);
+    state.depthMask(p.depthWrite);
+  }
+  state.enable(gl.POLYGON_OFFSET_FILL, p.bias !== 0 || p.slope !== 0);
+  state.polygonOffset(p);
+  state.enable(gl.STENCIL_TEST, p.stencil !== null);
+  if (p.stencil) {
+    for (let face = 0; face < 2; face++) {
+      const f = p.stencil[face];
+      state.stencilFunc(face, f.func, reference, p.stencilRead);
+      state.stencilOp(face, f.fail, f.zfail, f.pass);
+      state.stencilMask(face, p.stencilWrite);
+    }
+  }
+  state.enable(gl.SAMPLE_ALPHA_TO_COVERAGE, p.alphaToCoverage);
+  // One state for all targets unless they differ, which the front allows only where each can have its own.
+  const n = p.independent ? p.targets.length : Math.min(1, p.targets.length);
+  for (let i = 0; i < n; i++) {
+    const t = p.targets[i], at = p.independent ? i : -1;
+    state.blend(at, t.blend, t.colorOp, t.alphaOp, t.srcColor, t.dstColor, t.srcAlpha, t.dstAlpha);
+    state.colorMask(at, t.mask);
+  }
+}

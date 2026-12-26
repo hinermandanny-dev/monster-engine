@@ -37,3 +37,7 @@ export class RhiError extends Error {
     this.label = label;
   }
 }
+
+// The code of anything thrown. A DOMException, which is what a browser refuses with, has a numeric `code` of its own that
+// says nothing (0 for a GPUPipelineError): only a word is taken.
+export const codeOf = (error, fallback) => (typeof error.code === 'string' ? error.code : fallback);

@@ -41,6 +41,16 @@ export function createState(gl, ext) {
   }
   const same = (kept, a, b, c, d) => kept[0] === a && kept[1] === b && kept[2] === c && kept[3] === d;
   const keep = (kept, a, b, c, d) => { kept[0] = a; kept[1] = b; kept[2] = c; kept[3] = d; };
+  // With indexed blending there is, it is switched one target at a time only: Chrome drops a global enable or disable of
+  // BLEND that says what the last global one said, whatever the targets were set to in between.
+  const toggle = (i, on) => {
+    if (indexed) {
+      for (let t = i < 0 ? 0 : i; t < (i < 0 ? TARGETS : i + 1); t++) {
+        if (on) indexed.enableiOES(gl.BLEND, t); else indexed.disableiOES(gl.BLEND, t);
+      }
+    } else if (on) gl.enable(gl.BLEND);
+    else gl.disable(gl.BLEND);
+  };
   const setMask = (mask, i) => {
     const r = (mask & 1) !== 0, g = (mask & 2) !== 0, b = (mask & 4) !== 0, a = (mask & 8) !== 0;
     if (i < 0) gl.colorMask(r, g, b, a);
@@ -116,12 +126,11 @@ export function createState(gl, ext) {
           b.srcColor = srcColor; b.dstColor = dstColor; b.srcAlpha = srcAlpha; b.dstAlpha = dstAlpha; factors = true;
         }
       }
+      if (toggled) toggle(i, on);
       if (i < 0) {
-        if (toggled) { if (on) gl.enable(gl.BLEND); else gl.disable(gl.BLEND); }
         if (ops) gl.blendEquationSeparate(colorOp, alphaOp);
         if (factors) gl.blendFuncSeparate(srcColor, dstColor, srcAlpha, dstAlpha);
       } else {
-        if (toggled) { if (on) indexed.enableiOES(gl.BLEND, i); else indexed.disableiOES(gl.BLEND, i); }
         if (ops) indexed.blendEquationSeparateiOES(i, colorOp, alphaOp);
         if (factors) indexed.blendFuncSeparateiOES(i, srcColor, dstColor, srcAlpha, dstAlpha);
       }

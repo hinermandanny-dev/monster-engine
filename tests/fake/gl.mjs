@@ -11,7 +11,12 @@ const PARAMETERS = { MAX_SAMPLES: 4, MAX_UNIFORM_BLOCK_SIZE: 65536, UNIFORM_BUFF
   MAX_3D_TEXTURE_SIZE: 2048, MAX_ARRAY_TEXTURE_LAYERS: 256, RENDERER: 'fake renderer', VENDOR: 'fake', VERSION: 'WebGL 2.0 (fake)' };
 export const ALL_EXTENSIONS = [...Object.keys(REAL.extensions), 'KHR_parallel_shader_compile'];
 
-export function fakeGl({ extensions = ALL_EXTENSIONS, parameters = {}, context = true, blockSizes = {} } = {}) {
+// The value of KHR_parallel_shader_compile's COMPLETION_STATUS_KHR, which the harvest lacks: Chrome here has no such extension.
+const COMPLETION = 0x91b1;
+
+// active: what every program says it has: { blocks: [name], uniforms: [name], attributes: [[name, location]] }.
+// compileQueries: how often a program says it is still being built before it says it is done.
+export function fakeGl({ extensions = ALL_EXTENSIONS, parameters = {}, context = true, blockSizes = {}, active = {}, compileQueries = 0 } = {}) {
   const calls = [], errors = [], failing = new Map(), live = new Set(), bound = new Map();
   let lost = false, ids = 0, model = null;
   const gl = { ...REAL.context };
@@ -38,13 +43,31 @@ export function fakeGl({ extensions = ALL_EXTENSIONS, parameters = {}, context =
   }
   for (const name of ['bindRenderbuffer', 'pixelStorei', 'texStorage2D', 'texStorage3D', 'renderbufferStorageMultisample', 'texSubImage2D',
     'texSubImage3D', 'compressedTexSubImage2D', 'compressedTexSubImage3D', 'samplerParameteri', 'samplerParameterf', 'compileShader',
-    'attachShader', 'linkProgram', 'uniform1i', 'uniformBlockBinding']) method(name);
+    'uniform1i', 'uniformBlockBinding']) method(name);
+  method('attachShader', (program, shader) => { (program.shaders ??= []).push(shader); });
+  method('linkProgram', (program) => { program.queries = 0; });
   const extended = {};
   model = fakeState(gl, { method, extensions: extended, track, untrack, error: (code) => errors.push(code) });
   method('shaderSource', (shader, source) => { shader.source = source; });
-  method('getShaderParameter', (shader) => !shader.source.includes('#error'));
+  const compiles = (shader) => !shader.source.includes('#error');
+  const { blocks = [], uniforms = [], attributes = [] } = active;
+  method('getShaderParameter', compiles);
   method('getShaderInfoLog', () => '0:1: the fake compiler found #error');
-  method('getProgramParameter', () => !failing.has('link'));
+  method('getProgramParameter', (program, what) => {
+    if (what === gl.LINK_STATUS) return !failing.has('link') && program.shaders.every(compiles);
+    if (what === gl.ACTIVE_UNIFORM_BLOCKS) return blocks.length;
+    if (what === gl.ACTIVE_UNIFORMS) return uniforms.length;
+    if (what === gl.ACTIVE_ATTRIBUTES) return attributes.length;
+    if (what === COMPLETION && extensions.includes('KHR_parallel_shader_compile')) return program.queries++ >= compileQueries;
+    errors.push(gl.INVALID_ENUM);
+    return null;
+  });
+  method('getActiveUniformBlockName', (program, i) => blocks[i]);
+  method('getActiveUniform', (program, i) => ({ name: uniforms[i].replace('block.', '') }));
+  // A uniform written "block.name" is a member of a block.
+  method('getActiveUniforms', (program, list) => list.map((i) => (uniforms[i].startsWith('block.') ? 0 : -1)));
+  method('getActiveAttrib', (program, i) => ({ name: attributes[i][0] }));
+  method('getAttribLocation', (program, name) => attributes.find((a) => a[0] === name)[1]);
   method('getProgramInfoLog', () => 'the fake linker refuses');
   method('getUniformBlockIndex', (program, name) => (name.startsWith('unused') ? gl.INVALID_INDEX : (program.blocks ??= []).push(name) - 1));
   method('getActiveUniformBlockParameter', (program, index) => blockSizes[program.blocks[index]] ?? 16);
@@ -60,6 +83,7 @@ export function fakeGl({ extensions = ALL_EXTENSIONS, parameters = {}, context =
     if (!extensions.includes(name)) return null;
     calls.push(['getExtension', name]);
     const extension = { ...(REAL.extensions[name] ?? {}) };
+    if (name === 'KHR_parallel_shader_compile') extension.COMPLETION_STATUS_KHR = COMPLETION;
     if (name === 'EXT_clip_control') extension.clipControlEXT = (...args) => call('clipControlEXT', args);
     for (const [fn, real] of Object.entries(extended[name] ?? {})) extension[fn] = (...args) => { call(fn, args); return real(...args); };
     return extension;
