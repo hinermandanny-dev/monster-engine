@@ -54,6 +54,13 @@
    "testsRed": false,
    "changed": true,
    "said": "d nothing on buffer ownership or reuse, promised zero per-frame allocation that the graphics APIs can't meet, and didn't say a `file://` page can't measure its own memory in Firefox.\n**Changed:** fixed those in sections 2, 12 and 14, and added the sourced research, including an upload trap for pass 2 (`bufferSubData` length 0 writes everything, while `writeBuffer` size 0 writes nothing).\n**Owed:** pass 2 should skip empty writes in the WebGL2 backend with a check for it, passes 2 and 5 should time uniform uploads on real hardware, and pass 10 or 15 should build the lend-and-return buffer pool."
+  },
+  {
+   "role": "fixer",
+   "brief": "Owner's research task 2 of 2, documents only (docs/), in its own session. Research GitHub methods and ways of collaborating that would help this project: how long-running, mostly automated game and en",
+   "testsRed": false,
+   "changed": true,
+   "said": "(https://github.com/ruffle-rs/ruffle/blob/master/tests/README.md).\n\n**Please page the owner about item 1 in section 1 now.** It is a privacy fault in `tools/brain`, which I'm not allowed to fix.\n\n1. **Wrong:** there was no written review of GitHub use; it turned up one urgent privacy fault (item 1), plus idle runner use and missing repository protections.\n2. **Changed:** added `docs/GITHUB.md` with proposals, sources and licences, and one line in `docs/PLAN.md`; nothing is applied.\n3. **Owed:** the owner acts on section 1, item 1 first; until then, treat every session's closing text as public."
   }
  ],
  "pausedTold": 8078723883
