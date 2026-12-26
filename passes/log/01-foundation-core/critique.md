@@ -1,127 +1,91 @@
-# Pass 01, foundation-core: critique
+# Pass 01, foundation-core: critique, second round
 
-Verdict: **FAIL**. Findings 1 to 3 would force later rewrites. Findings 4 and 5 are promised things that are missing.
+Verdict: **FAIL**, on finding 1: a promised guarantee does not hold. It is narrow and cheap to fix now. Findings 2 and 3 should
+be fixed in the same session. This round's faults are much smaller than the last round's.
 
 ## What was run, and what held up
-- `npm test`: 256 of 256 pass (2 min 10 s).
-- Proof run (`node tools/brain/prove.mjs`, in a scratch clone): 319 breaks caught in 33 files. No JS break is only a syntax error.
-- 15 breaks of my own, in a scratch copy. 13 were caught, among them: last-tick copy, state walk past one chunk, command and
-  event buffer growth, query order, system conflicts, verify mode on resources, inline job pumping, stopping on a fault.
-  Two survived (finding 8).
-- Asset registry: 3,000 random runs of acquire, release, retry, rebuild and failing loads. No leak and no double dispose.
-- The `core` kernels that `kernel-probe.js` leaves out showed no allocation, apart from the scalar forms under "Smaller".
-- Screenshots of the start page and the fault screen in Chrome and Firefox are legible. They are diagnostics; no ART-BAR visual
-  rule applies yet.
+- `npm test`: 272 of 272 pass (2 min 59 s).
+- `npm run prove`, in a scratch clone: 346 breaks caught in 33 files. No JS break is only a syntax error.
+- 27 breaks of my own, in another clone. 23 were caught, including: restore keeping queued input or outbox events, migration
+  defaults and archetype merging, both schedule rules for structure and events, the structural checks on commands, a stale
+  worker transport, the frame and after-fault job pumps, and query order. Four survived (finding 3).
+- The eight findings of the first critique: fixed as described, apart from what findings 1, 3 and 5 say here.
+- A fresh build in Chrome and Firefox: no console message, determinism "match", 3 workers. I looked at the start page and fault
+  screen at full size in both: legible. The pass commits no images. ART-BAR's scene rules do not apply yet.
 
-Measurements below were taken here with throwaway scripts. They are Node or headless-browser figures, not hardware claims.
+Timings below are Node on this machine. They are not hardware claims.
 
-## 1. The shipped game allocates every tick and grows without bound
-`app/main.js:110` always attaches a `Recorder`. `tests/golden/alloc-probe.js` never does, so "zero bytes" is measured on a
-configuration the page does not run. `sim/replay.js:35` pushes a new array per input record, and every 60 ticks it hashes the
-whole state and builds more objects.
+## 1. Two systems can depend on each other's order by name alone, and `build()` accepts it
+`sim/schedule.js:80` counts a system as touching entities only if it is structural or declares a component. A system can see
+which entities exist without declaring any: iterate a query (`chunk.count`, `chunk.entities`), call `ctx.locate(at, eid)`, or
+call `ctx.has`. Such a system is never ordered against one that destroys, spawns or reshapes.
 
-| Proving scenario, after warm-up | Allocated per tick | Retained after 10 simulated minutes |
-|---|---|---|
-| no recorder, one command a tick | 6 B | 680 B |
-| recorder, no input | 724 B | 84 KB |
-| recorder, one command a tick | 910 B | 4.1 MB (about 25 MB an hour) |
+Reproduced with verify mode on, using only the context and a query made at setup. Phase `late`: `kill` (`structural: true`)
+destroys one tagged entity; `census` (writes a resource) counts the tag and asks whether a stored handle is alive.
+`build()` accepts both namings:
 
-- The pass's own soak goes red when its input is a held stick instead of one command in 97 ticks. I changed only the `tick`
-  line of `soak-probe.js` to push one command a tick: heap 1,980,816 -> 4,534,924 against a bound of 1,000,000.
-- The hitch grows with the world. `hashState` alone took 0.13 ms at 1,000 entities, 1.3 ms at 10,000, 13 ms at 100,000 and
-  36 ms at 250,000, once a second, in the running page.
-- The fault report turns the whole recording into text and puts it in a textarea (`app/main.js`, `fault.setContext`). Its size
-  has no limit, at the moment the report matters most.
-- `ARCHITECTURE.md` section 2 says "Zero per-frame allocation in render and sim hot paths; a test counts it". That is not true of
-  the page.
-- **Later rewrite:** a recording can only start at tick 0 (`replay.js:10`), and `restore` refuses while one runs
-  (`state.js:217`). Once pass 29 loads a save, that session cannot be recorded, so its fault report has no replay.
+| Name of the census system | Order | Count | Target alive |
+|---|---|---|---|
+| `a-census` | census, kill | 2 | yes |
+| `z-census` | kill, census | 1 | no |
 
-**Fixed looks like:** input kept in typed-array rings of fixed size; a recording that starts from a snapshot (a keyframe, renewed
-now and then, with the input since it), so it is bounded and works after a load; a hash cadence that costs nothing noticeable in a
-large world, or is off in play. `alloc.test` and `soak.test` run with the recorder attached and a command every tick. A tool in
-`tools/` plays a saved report; today nothing outside the tests can.
+Renaming a system changes the simulation. Plan section 8 promises that conflicting systems of a phase must be ordered. Spawn
+limits, "is my target still there", battle directors and population counts have this shape. Every one written from now on can
+carry a silent dependency, to be found one at a time later.
 
-## 2. A system cannot reach another entity by its handle
-There is an `eid` field type, and events carry handles, but `Context` offers only `read`/`write` on a chunk. It has no way to
-ask whether a handle is alive or to find its row. Targets, followers, attachments, look-at and battle moves all need this.
+**Fixed looks like:** a structural system conflicts with every system of its phase, or `locate`, `has` and query iteration need
+a declaration. I tried the first (`const entities = () => true`): the proving scenario still builds, and of the schedule, sim,
+ECS, state, replay and events tests only "a structural system conflicts with everything that touches entities" fails, the one
+that states the old rule. Add the census case as a test, with a break.
 
-The only route is to capture `world` in a closure and call `world.get(eid, field)` (`sim/ecs/world.js:424`). Unlike `set`, it has
-no in-tick guard. I ran it in a system with `verify: true` that declared no access to `pos`: it read another entity's `pos.x`
-with no complaint. So the scheduler cannot order that system against the writer of `pos`, which voids "declared reads and
-writes". It also returns a double (allocates, plan section 4) and returns `undefined` for a dead handle outside strict mode.
+## 2. A direct change to the world while recording is accepted, and the replay is then wrong
+`world.spawn/destroy/add/remove/set` and writes to resources are refused only inside a tick. The page records every run
+(`app/main.js:116`), and `sim/replay.js` sees only input records. Reproduced: record 30 ticks, `sim.world.spawn(prefab)`,
+30 more: `playReplay` gives `ok: false, tick 40, the state hash is ...`. Nothing said anything when the spawn happened.
 
-**Later rewrite:** every system written this way has to be redone when a checked lookup appears.
+The obvious code for zone loading (passes 15-16), the editor (28) and applying a job's result does exactly this. Plan section 10
+says a job result "becomes state only through a command at a tick", but nothing enforces that, and the only road from outside
+is an input record of two ints and three doubles. The fault report would then replay something other than what happened.
 
-**Fixed looks like:** a context call such as `ctx.locate(eid, outSlot)` that gives chunk and row without allocating and says
-"dead" plainly, with `read`/`write` checks unchanged; `world.get`/`has` throwing inside a tick; a test that an undeclared access
-by handle fails; the proving scenario using it; the alloc test covering it.
+**Fixed looks like:** after setup, a direct change while a recorder is attached either throws, or marks the recording so that it
+starts again from a new keyframe (a change counter on the world is enough; resources written from outside need a stated way
+too). Say how a job result with a variable-length payload enters the sim. A test for each, with breaks.
 
-## 3. A snapshot cannot survive any change, so saves cannot be migrated
-`plan.md` section 17 promises: "Pass 29: snapshot walk (add versioned migrations there; the walk carries the format version and
-schema fingerprint)". The snapshot is bare words in walk order. It holds no component, field or resource names, types or
-lengths, only one XXH32 fingerprint. Component ids in signatures follow declaration order.
+## 3. Lines that matter and that no test watches
+Each was removed or changed; the tests of that code stayed green.
+- **`assets/registry.js`, `e.loads += 1` in `rebuild()`.** Without it, a load that was in flight at the device loss and lands
+  before the next `update()` is handed out: `get(h)` returns `OLD-DEVICE value`, waiters get it, and it is never disposed.
+  With the line it is disposed. The break on `turn !== e.loads` covers only a late value arriving after the restart. Pass 2's
+  "losing the device during every test still ends in the right picture" stands on this.
+- **`app/watch.js`, the `world.deadOps` row** replaced by `() => 0`. In the release page, acting on dead handles again leaves
+  no trace, which was the first round's finding 5. `world.retired` and most other rows are not asserted either.
+- **`sim/ecs/walk.js`, `world.retired = retired`** removed. No restore test has a retired slot, so a restore that forgets it
+  passes. The header is hashed, so the restored world would disagree with the original.
+- Smaller: the worker pool size replaced by 1 in `app/main.js` goes unnoticed.
 
-Reproduced: take a snapshot, add one field (`pos.y`), restore: `the snapshot is of other components or resources`. A migration
-cannot be written, because the old layout is recorded nowhere. Every game update would void every save.
+**Fixed looks like:** the rebuild-then-land-before-update case in `registry.test`; a dead-handle operation in the built page's
+log test; a retired slot in the restore test. Breaks for all three.
 
-Related, in the same walk:
-- Resources are fixed-length typed arrays in a frozen object (`resource.js:11`), and their lengths are part of the fingerprint.
-  Plan section 8 says "Variable data belongs in resources; strings are interned ids". Nothing can grow, and there is no interner
-  anywhere in `src`.
-- Every resource is hashed and snapshotted at full length every time. Components have `hash: false`; resources have nothing for
-  static data such as terrain heights that collision will need.
+## 4. A snapshot says what its fields are called, not which version of the game wrote it
+`migrate(doc)` gets `seed, tick, components, resources, archetypes, random, entities`, and no version number of the game's own.
+A change of meaning with the same layout (units, the numbering of a species id, a rule for `hp`) cannot be told from current
+data, so it cannot be migrated. `FORMAT` is the walk's format, not the content's. Plan section 17 asks pass 29 for "versioned
+migrations" and still speaks of a "schema fingerprint", which no longer exists.
 
-**Fixed looks like:** a snapshot that describes itself (component, field, resource names, types, lengths); restore matching by
-name, with defaults for new fields and a migration hook; a test that loads a snapshot written by an older schema; a growable
-resource walked by its used length; a way to mark static data; an interner, or that sentence struck.
+**Fixed looks like:** a schema version given to `Sim`, written into the snapshot and shown as `doc.version`, with a test that
+migrates by it. Or a written decision that pass 29's save file carries it around the snapshot. Correct section 17.
 
-## 4. Every log line in the running game says tick 0
-`log.setTick` (`core/log.js:44`) is called only by `tests/log.test.mjs`, never by the program. The fault screenshots show
-`#1 tick 0 2570ms` at tick 151. The test passes because it sets the tick itself. The tick is the one thing that ties a log line
-to the replay.
+## 5. The keyframe still walks and hashes the whole state inside a tick
+`Recorder.renew` calls `keyframeInto`, which serialises and then hashes everything (`sim/state.js:196`), in the shipped page.
+Median here, with position, velocity and rotation per entity: 0.35 ms at 1,000 entities, 1.4 ms at 10,000, 15 ms at 100,000,
+38 ms at 250,000 (a report is then 29 MB of base64 per keyframe). At one input record a tick it comes once a minute; at 8, every
+9 s, and the recording reaches back only 10 s. Harmless at the sizes now planned.
 
-**Fixed looks like:** the log gets the tick from the simulation (for example a `tick: () => sim.tick` option), and a page test
-reads a non-zero tick from the fault report.
+**Fixed looks like:** do not hash at the keyframe (hash the stored words when a report is made), and write down the entity
+budget at which the keyframe must be spread or switched off, for pass 16.
 
-## 5. "Counted, logged, reported" is only counted
-Plan section 15: "Entity capacity or command buffer exceeded: buffers double (counted, logged)". Section 8: "Outbox overflow is
-counted and reported". Nothing in `src` reads `world.grown`, `commands.grown`, `input.grown`, `channel.grown`,
-`outbox.dropped`, `world.deadOps` or `retired` for a report, and nothing logs them. In the release page a system acting on dead
-handles, or an outbox losing battle events, leaves no trace. The log's counters are used by nothing.
-
-**Fixed looks like:** a once-a-second look at these counters that logs a change, lines for them in the fault report, and a test
-that overflows an outbox and a buffer in the built page and finds both.
-
-## 6. A self-check that cannot run takes the game down
-`app/main.js:79` has `.then` and no `.catch`. I made the `determinism` job throw in a built page: fault screen
-`JobError: Error: worker trouble`, loop stopped. A worker crash or time limit during the check does the same. Plan section 15 says
-a crashing worker leaves the game running.
-
-**Fixed looks like:** the rejection is caught, the panel says the check could not run and why, the log has an error, and a test
-with a throwing job shows the loop still running.
-
-## 7. The layer guard lets pure code use the platform and its clocks
-`tools/layers.mjs:16` is a list of banned names. A `src/sim` file using `addEventListener`, `location`, `indexedDB`,
-`XMLHttpRequest`, `WebSocket`, `AudioContext`, `queueMicrotask`, `postMessage`, `new Worker`, `sessionStorage`, `matchMedia`,
-`Image`, `WeakRef`, `process.hrtime`, `setImmediate`, `screen` and `devicePixelRatio` passes with exit 0. Several break
-determinism, and most do not exist in Node, where these layers are to run.
-
-**Fixed looks like:** in `core` and the pure layers, an allow list of globals (exact `Math`, typed arrays, the plain language
-objects), with fixtures for the names above and a break.
-
-## 8. Wiring that no test watches
-Both of these left the tests of the code concerned green:
-- `browserHost().onVisibility` made a no-op (`platform/loop.js:8`). The hidden-tab rule is tested only through a fake host.
-- `verify: __DEV__` replaced by `false` (`app/main.js:108`). No test opens a `--dev` build, and there is no `npm run` for one.
-  (By hand it does build and start.)
-
-**Fixed looks like:** a browser test that fires `visibilitychange` on the built page and sees the clock reset, and one that
-builds with `dev` and sees an undeclared write refused.
-
-## Smaller
-- `vec2/3/4` `scale`, `madd`, `lerp` and `set` take doubles. `vec3.scale`/`madd` cost 32 B a call with inlining off, against
-  rule 1 of plan section 4. `kernel-probe.js` says it covers "every per-entity function of core" and does not.
-- `alloc.test` accepts any clean one of three attempts (`alloc-probe.js:10`), so an allocation rarer than about once in 1,000
-  ticks can pass. State the limit in plan section 18.
-- `soak.test`'s built-page run soaks an empty world. It proves the loop and recorder over nothing.
+## For the next passes (additions, not rewrites; not part of the verdict)
+- Pass 2 wants a black screen "diagnosable from one saved report". `ME_FAULT.report()` returns `""` when nothing has thrown,
+  and there is no button to save one then. A silent black screen produces no report.
+- Pass 4: nothing above `sim` can read component columns in bulk in a sanctioned way. `cols` is private to `sim/ecs`,
+  `drawnInto` gives only interpolated floats, and `world.get` is per entity. Extracting a model or clip id will need a read view.
