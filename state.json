@@ -1,0 +1,12 @@
+{
+ "done": [
+  "01-foundation-core"
+ ],
+ "gate": null,
+ "pass": "02-foundation-gpu",
+ "stage": "build",
+ "sessions": 10,
+ "rounds": 0,
+ "idle": 0,
+ "hardened": 0
+}
