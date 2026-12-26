@@ -161,7 +161,7 @@
   "test": "the default share stops after eight sessions in one window"
  },
  {"file": "tools/brain/run.mjs", "find": "if (asked) { await priv.say", "replace": "if (false) { await priv.say", "why": "the owner hears nothing while usage is unreadable", "test": "with no usage reading nothing runs and the owner is told once per message"},
- {"file": "tools/brain/run.mjs", "find": "state.pausedTold = asked.id; save();", "replace": "save();", "why": "the pause notice repeats every tick", "test": "with no usage reading nothing runs and the owner is told once per message"},
+ {"file": "tools/brain/run.mjs", "find": "state.pausedTold = asked.id; await save();", "replace": "await save();", "why": "the pause notice repeats every tick", "test": "with no usage reading nothing runs and the owner is told once per message"},
  {"file": "tools/brain/private.mjs", "find": "of (await buses()).reverse())", "replace": "of (await buses()).filter((i) => i.state !== 'closed'))", "why": "mail on a rotated bus is lost", "test": "mail left on a rotated bus is still read"},
  {"file": "tools/brain/run.mjs", "find": ".catch(() => priv.usage()).catch(", "replace": ".catch(", "why": "a dropped request loses the session cost", "test": "one dropped usage request does not lose a session cost"},
  {"file": "tools/brain/run.mjs", "find": "'--strict-mcp-config', '--disable-slash-commands', '--disallowedTools', 'Agent,Task'];", "replace": "'--disallowedTools', 'Agent,Task'];", "why": "every work turn re-reads tools it cannot use", "test": "work sessions load only the tools work uses"},
@@ -178,5 +178,26 @@
   "replace": "",
   "why": "a story session rewrites the owner's brief",
   "test": "the story lane writes all its steps, can only change story/, and leaves the pass share alone"
+ },
+ {
+  "file": "tools/brain/run.mjs",
+  "find": "JSON.stringify(only((k) => PUBLIC.includes(k)), null, 1)",
+  "replace": "JSON.stringify(state, null, 1)",
+  "why": "the whole state, mail and all, is published",
+  "test": "nothing from the private side reaches the public state branch, and it survives a restart"
+ },
+ {
+  "file": "tools/brain/private.mjs",
+  "find": "await send().catch(send)",
+  "replace": "await send()",
+  "why": "one dropped connection ends the shift",
+  "test": "a request on a connection that died during a long session is sent again"
+ },
+ {
+  "file": "tools/brain/run.mjs",
+  "find": "git(root, 'checkout', '-q', 'story', '--', 'story'); git(root, 'checkout', '-q', 'origin/main', '--', 'story/BRIEF.md');",
+  "replace": "git(root, 'checkout', '-q', 'story', '--', 'story');",
+  "why": "a stale brief from the story branch overwrites the owner's",
+  "test": "a brief changed after the story track began still counts, and is not undone at the end"
  }
 ]

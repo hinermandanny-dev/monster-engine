@@ -122,7 +122,7 @@ function world({ gate = '', agreement = null, blind = false, flaky = false, more
   w.run = (extra = {}) => { let ticks = 0; return shift({ root, stateDir, now: () => (w.clock += 1000), log: (l) => w.logs.push(l),
     sleep: async () => { if (++ticks >= w.ticks) w.clock += 24 * H; },
     env: { ...process.env, CLAUDE_BIN: bin, FAKE_DIR: dir, BRAIN_PROVE: 'test ! -f "$FAKE_DIR/vacuous"', BRAIN_TEST: 'test ! -f src/red && { test ! -f "$FAKE_DIR/redmain" || test "$(git branch --show-current)" != main; }', CLAUDE_TOKEN: 'claude-token-value-123', PRIVATE_TOKEN: 'private-token-value-1', GIT_TOKEN: '', PRIVATE_REPO: 'x/y', ...extra },
-    priv: { usage: async () => { if (flaky && (w.flip = !w.flip)) throw new Error('other side closed'); return blind ? null : raw(40, 5, w.clock); }, ledger: async () => w.ledger, saveLedger: async (l) => { w.ledger = l; }, agreement: async () => w.agreement, mail: async () => w.mail, say: async (to, t) => { w.said.push([to, t]); } } }); };
+    priv: { usage: async () => { if (flaky && (w.flip = !w.flip)) throw new Error('other side closed'); return blind ? null : raw(40, 5, w.clock); }, ledger: async () => w.ledger, saveLedger: async (l) => { w.ledger = l; }, agreement: async () => w.agreement, state: async () => w.kept, saveState: async (s) => { w.kept = JSON.parse(JSON.stringify(s)); }, mail: async () => w.mail, say: async (to, t) => { w.said.push([to, t]); } } }); };
   return w;
 }
 const rich = { at: NOW - H, until: new Date(NOW + 60 * H).toISOString(), signed: ['monster', 'sister'], monster: { sessions: 200, perWindow: 12 } };
@@ -182,6 +182,7 @@ test('the story lane writes all its steps, can only change story/, and leaves th
   assert.equal(await w.run({ BRAIN_LANE: 'story' }), 'done');
   assert.equal(w.calls().length, 22); assert.equal(w.main('story/5.md').status, 0); assert.equal(w.main('story/README.md').status, 0);
   assert.equal(w.main('story/BRIEF.md').stdout, 'brief'); assert.notEqual(w.main('outside.txt').status, 0);
+  assert.equal(spawnSync('git', ['show', 'story:story/BRIEF.md'], { cwd: w.origin, encoding: 'utf8' }).stdout, 'brief', 'a session changed the brief on the story branch');
   assert.equal(core.mayStart({ usage: { week: { pct: 1 }, window: { pct: 1, resetsAt: NOW + H } }, ledger: w.ledger.map((x) => ({ ...x, at: NOW })), agreement: { sessions: 1, perWindow: 1, from: 0 }, now: NOW, cfg }).ok, true);
 });
 test('switched off means nothing runs', async () => {
@@ -226,4 +227,25 @@ test('the owner has a plain status page without usage figures', async () => {
   const w = world({ agreement: rich, gate: 'Gate: SLICE' }); await w.run();
   const t = spawnSync('git', ['show', 'brain-state:STATUS.md'], { cwd: w.origin, encoding: 'utf8' }).stdout;
   assert.match(t, /Waiting for your sign-off: SLICE/); assert.match(t, /\[x\] 01-one/); assert.ok(!/%|session/.test(t));
+});
+test('nothing from the private side reaches the public state branch, and it survives a restart', async () => {
+  const w = world({ agreement: rich }); w.mail = [{ id: 4242, body: 'to: monster\nfrom: commander\n\nMARKED-MAIL week 41 pct' }];
+  writeFileSync(join(w.stateDir, 'order.json'), JSON.stringify({ role: 'fixer', brief: 'MARKED-BRIEF' })); writeFileSync(join(w.stateDir, 'manager-note.md'), 'MARKED-NOTE\n');
+  await w.run();
+  const pub = spawnSync('git', ['log', '-p', '--format=%B', 'brain-state'], { cwd: w.origin, encoding: 'utf8' }).stdout;
+  assert.match(pub, /state\.json/); assert.ok(!/MARKED|4242|mailCursor|managerWindow|manager-note|order\.json/.test(pub), 'private material is public');
+  assert.equal(w.kept.fields.mailCursor, 4242); assert.equal(w.kept.fields.orders[0].brief, 'MARKED-BRIEF');
+  writeFileSync(join(w.stateDir, 'state.json'), spawnSync('git', ['show', 'brain-state:state.json'], { cwd: w.origin, encoding: 'utf8' }).stdout);   // a new runner starts from the public copy
+  w.ticks = 1; w.mail = []; await w.run();
+  assert.equal(w.state().mailCursor, 4242); assert.equal(w.state().orders[0].brief, 'MARKED-BRIEF');
+});
+test('a request on a connection that died during a long session is sent again', async () => {
+  let n = 0;
+  const fetchFn = async () => { if (!n++) throw new TypeError('fetch failed'); return { ok: true, status: 200, json: async () => ({}), text: async () => '[1]' }; };
+  assert.deepEqual(await open({ token: 't', repo: 'x/y', fetchFn }).ledger(), [1]);
+});
+test('a brief changed after the story track began still counts, and is not undone at the end', async () => {
+  const w = world(); mkdirSync(join(w.root, 'story')); const put = (t) => { writeFileSync(join(w.root, 'story/BRIEF.md'), t); w.g(w.root, 'add', '-A'); w.g(w.root, 'commit', '-qm', t); };
+  put('old'); w.g(w.root, 'push', '-q', 'origin', 'HEAD:story'); put('new'); w.g(w.root, 'push', '-q', 'origin', 'main');
+  assert.equal(await w.run({ BRAIN_LANE: 'story' }), 'done'); assert.equal(w.main('story/BRIEF.md').stdout, 'new');
 });

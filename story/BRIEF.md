@@ -11,6 +11,10 @@ reviews each, and then a defender and the critic seriously debate, and their con
 
 And: "tell it to take it seriously". This is a major piece of design, not filler. Do your best work.
 
+Added later (26 Dec): gyms and the other usual Pokemon story inclusions are optional, at each story's leisure. At least one of the
+five includes them the vanilla way (the traditional gyms and the rest), at least one does without them, and the other three choose.
+Where a story has them, they still obey everything else here. This applies to drafts, reviews and finals, and the index says which is which.
+
 ## His fangame, for the format (using its ideas is optional)
 The government runs the region (the President is the Champion, town mayors are the elite four). The player is drafted into a company,
 Steelion Co., whose hidden head is the final boss. Two competent syndicates. A rival of the same rank. It opens on a small errand to a
