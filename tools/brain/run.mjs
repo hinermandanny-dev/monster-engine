@@ -68,7 +68,9 @@ export async function shift({ root, stateDir, env = process.env, priv, now = () 
     const login = (r.status !== 0 || j?.is_error) && /401|authenticat|invalid.*token|please run \/login/i.test(all);
     return { failed: (r.status !== 0 || j?.is_error === true) && j?.subtype !== 'error_max_turns', limit, login, text, usd: j?.total_cost_usd ?? null };
   };
-  const usageNow = async () => readUsage(await priv.usage().catch(() => null), now(), cfg);
+  // Read twice before giving up: a session blocks this process for minutes, the kept-alive connection dies meanwhile, and the first request
+  // afterwards fails. That left every work session in the ledger without its cost.
+  const usageNow = async () => readUsage(await priv.usage().catch(() => priv.usage()).catch(() => null), now(), cfg);
   const book = async (stage, before, at, r) => {
     const after = await usageNow();
     ledger.push({ at, min: Math.round((now() - at) / 60e3), pass: state.pass || null, stage, usd: r.usd, windowId: before.window.resetsAt, windowIdAfter: after?.window.resetsAt, windowBefore: before.window.pct, windowAfter: after?.window.pct, weekBefore: before.week.pct, weekAfter: after?.week.pct });
