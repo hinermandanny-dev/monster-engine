@@ -23,5 +23,5 @@
   {"file": "src/rhi/rhi.js", "find": "catch (e) { why = e.message; diag.warn('no-webgpu', why); }", "replace": "catch (e) { why = e.message; }", "why": "the fallback is silent"},
   {"file": "src/rhi/diag.js", "find": "if (entry) { entry.count++; return; }", "replace": "if (entry) return;", "why": "repeats are not counted"},
   {"file": "src/rhi/rhi.js", "find": "catch (e) { diag.error(e.code ?? 'threw', e.message, ''); throw e; }", "replace": "catch (e) { throw e; }", "why": "a refusal is not kept for the report"},
-  {"file": "src/rhi/rhi.js", "find": "    catch (e) { device.dispose(); throw e; }", "replace": "    catch (e) { throw e; }", "why": "a refused device is not given back"}
+  {"file": "src/rhi/rhi.js", "find": "} catch (e) { device.dispose(); throw e; }", "replace": "} catch (e) { throw e; }", "why": "a refused device is not given back"}
 ]

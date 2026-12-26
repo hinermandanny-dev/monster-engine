@@ -20,6 +20,7 @@ const USER_TEXTURE = TextureUsage.COPY_SRC | TextureUsage.COPY_DST | TextureUsag
 const MAX_BUFFER = 256 * 1024 * 1024;
 const MAIN = /\bvoid\s+main\s*\(\s*(?:void\s*)?\)/g;
 
+const SURFACE_BGRA = Object.freeze({ name: 'bgra8unorm', depth: false, cost: 8, renderable: true, blendable: true });
 const fail = (code, label, message) => { throw new RhiError(code, message, label); };
 const whole = (v, min, max = Number.MAX_SAFE_INTEGER) => Number.isInteger(v) && v >= min && v <= max;
 
@@ -44,7 +45,7 @@ function restorer(desc, label) {
 }
 
 // caps: the backend's flags. support: formatSupport(). isLive(object, kind): a live object of this rhi.
-export function createValidator({ backend, caps, support, isLive }) {
+export function createValidator({ backend, caps, support, isLive, surfaceFormat }) {
   const live = (object, kind, label, what) => {
     if (!isLive(object, kind)) fail('destroyed', label, `${what} is not a live ${kind} of this rhi`);
     return object;
@@ -234,6 +235,7 @@ export function createValidator({ backend, caps, support, isLive }) {
 
   function viewBinding(v, entry, label) {
     const at = `binding ${entry.binding}`;
+    if (v?.surface) fail('usage', label, `${at}: the surface is only drawn into`);
     if (!v?.texture) fail('resource', label, `${at} needs a texture view`);
     const t = live(v.texture, 'texture', label, `the texture of ${at}`).record.desc, info = formatInfo(t.format);
     if (!v.sampled) fail('view-shape', label, `${at}: this view is for drawing into, not for a shader`);
@@ -344,7 +346,8 @@ export function createValidator({ backend, caps, support, isLive }) {
     const out = list.map((t) => {
       if (!t) fail('color-target', label, 'a color target cannot be empty');
       fields(t, label, 'color target', ['format', 'blend', 'writeMask']);
-      const { info, can } = format(t.format, label);
+      // bgra8unorm is no format a caller can create; a pipeline that draws to the screen still names it.
+      const { info, can } = t.format === surfaceFormat && surfaceFormat === 'bgra8unorm' ? { info: SURFACE_BGRA, can: SURFACE_BGRA } : format(t.format, label);
       if (info.depth || !can.renderable) fail('not-renderable', label, `${info.name} cannot be a color target`);
       bytes += info.cost;
       const target = { format: info.name, writeMask: t.writeMask ?? 15 };

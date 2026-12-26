@@ -8,7 +8,7 @@ const DEFAULT_LIMITS = { maxBindGroups: 4, maxUniformBufferBindingSize: 65536, m
 export const ALL_FEATURES = ['texture-compression-bc', 'texture-compression-etc2', 'texture-compression-astc', 'float32-filterable',
   'float32-blendable', 'rg11b10ufloat-renderable', 'depth32float-stencil8', 'timestamp-query', 'indirect-first-instance'];
 
-export function fakeGpu({ features = ALL_FEATURES, limits = {}, adapter = true, messages = [] } = {}) {
+export function fakeGpu({ features = ALL_FEATURES, limits = {}, adapter = true, messages = [], format = 'bgra8unorm', context = true } = {}) {
   const calls = [], uncaptured = [], failing = new Map(), scopes = [];
   const live = new Set();
   let requested = null;
@@ -24,6 +24,56 @@ export function fakeGpu({ features = ALL_FEATURES, limits = {}, adapter = true, 
     return true;
   }
   const alive = (object) => { if (object?.dead) report(`${object.label} is destroyed`); };
+  // What a buffer the CPU reads holds: a pattern that says which byte was read from where.
+  const pattern = (i) => i % 251;
+  function mappable(object) {
+    object.mapAsync = async (mode) => {
+      calls.push(['mapAsync', object.label, mode]);
+      const message = failing.get('mapAsync');
+      failing.delete('mapAsync');
+      if (message) throw Object.assign(new Error(message), { name: message.split(':')[0] });
+    };
+    object.getMappedRange = () => Uint8Array.from({ length: object.desc.size }, (_, i) => pattern(i)).buffer;
+    object.unmap = () => calls.push(['unmap', object.label]);
+  }
+  // A command encoder remembers what it was given, so that submit can refuse what was destroyed since.
+  function commandEncoder(desc) {
+    const used = [];
+    const use = (...objects) => used.push(...objects.filter(Boolean));
+    const record = (name) => (...args) => { call(name, ...args); };
+    return {
+      label: desc.label,
+      // The descriptor is the caller's to refill, so the fake keeps a copy of what it said.
+      beginRenderPass(d) {
+        const colors = d.colorAttachments.map((a) => ({ ...a }));
+        call('beginRenderPass', { label: d.label, colorAttachments: colors, depthStencilAttachment: d.depthStencilAttachment && { ...d.depthStencilAttachment } });
+        for (const a of colors) use(a.view.texture, a.resolveTarget?.texture);
+        use(d.depthStencilAttachment?.view.texture);
+        return {
+          setPipeline: record('setPipeline'), setViewport: record('setViewport'), setScissorRect: record('setScissorRect'),
+          setBlendConstant: record('setBlendConstant'), setStencilReference: record('setStencilReference'),
+          draw: record('draw'), drawIndexed: record('drawIndexed'), end: record('end'),
+          setBindGroup(index, group, ...rest) { call('setBindGroup', index, group, ...rest); for (const { resource } of group.desc.entries) use(resource.buffer ?? resource.texture); },
+          setVertexBuffer(slot, buffer, offset, size) { call('setVertexBuffer', slot, buffer, offset, size); use(buffer); },
+          setIndexBuffer(buffer, format, offset, size) { call('setIndexBuffer', buffer, format, offset, size); use(buffer); },
+        };
+      },
+      copyTextureToBuffer(from, to, size) { call('copyTextureToBuffer', from, to, size); use(from.texture, to.buffer); },
+      copyBufferToBuffer(from, at, to, toAt, size) { call('copyBufferToBuffer', from, at, to, toAt, size); use(from, to); },
+      finish() { call('finish', desc.label); return { label: desc.label, used }; },
+    };
+  }
+  let presented = 0;
+  const canvasContext = {
+    configure: (desc) => call('configure', desc),
+    getCurrentTexture() {
+      const texture = { type: 'canvas texture', label: `canvas ${++presented}`, dead: false };
+      texture.createView = () => ({ type: 'view', label: texture.label, texture });
+      return texture;
+    },
+  };
+  const canvas = { width: 300, height: 150, getContext: (type) => (context && type === 'webgpu' ? canvasContext : null) };
+
   function thing(type, desc, holdsMemory) {
     const object = { type, label: desc.label, desc, dead: false };
     if (holdsMemory) {
@@ -38,7 +88,13 @@ export function fakeGpu({ features = ALL_FEATURES, limits = {}, adapter = true, 
     addEventListener: (type, listener) => { if (type === 'uncapturederror') uncaptured.push(listener); },
     pushErrorScope: () => scopes.push({ error: null }),
     popErrorScope() { const scope = scopes.pop(); return Promise.resolve(scope.error); },
-    createBuffer(desc) { call('createBuffer', desc); return thing('buffer', desc, true); },
+    createBuffer(desc) {
+      call('createBuffer', desc);
+      const buffer = thing('buffer', desc, true);
+      mappable(buffer);
+      return buffer;
+    },
+    createCommandEncoder(desc) { calls.push(['createCommandEncoder', desc.label]); return commandEncoder({ label: desc.label }); },
     createTexture(desc) {
       call('createTexture', desc);
       const texture = thing('texture', desc, true);
@@ -62,6 +118,7 @@ export function fakeGpu({ features = ALL_FEATURES, limits = {}, adapter = true, 
     queue: {
       writeBuffer(buffer, offset, data) { call('writeBuffer', buffer, offset, data.slice()); alive(buffer); },
       writeTexture(dst, data, layout, size) { call('writeTexture', dst, data, layout, size); alive(dst.texture); },
+      submit(list) { call('submit', list.map((c) => c.label)); for (const commands of list) commands.used.forEach(alive); },
     },
     destroy: () => calls.push(['destroyDevice']),
   };
@@ -74,12 +131,13 @@ export function fakeGpu({ features = ALL_FEATURES, limits = {}, adapter = true, 
   }
 
   const gpu = {
+    getPreferredCanvasFormat: () => format,
     requestAdapter: async () => (adapter ? {
       features: new Set(features), info: { vendor: 'fake', architecture: 'none', device: '', description: 'a fake adapter' },
       requestDevice: async (desc) => { requested = desc; return Object.assign(device, { features: new Set(desc.requiredFeatures) }); },
     } : null),
   };
-  return { gpu, device, calls, live: () => live.size, requested: () => requested,
+  return { gpu, device, calls, canvas, pattern, live: () => live.size, requested: () => requested,
     fail: (name, message) => failing.set(name, message),
     named: (name) => calls.filter((c) => c[0] === name) };
 }

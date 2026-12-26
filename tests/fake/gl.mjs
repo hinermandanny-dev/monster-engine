@@ -71,7 +71,7 @@ export function fakeGl({ extensions = ALL_EXTENSIONS, parameters = {}, context =
     return extension;
   };
 
-  const canvas = { getContext(type, attributes) { calls.push(['getContext', type, attributes]); return context ? gl : null; } };
+  const canvas = { getContext(type, attributes) { calls.push(['getContext', type, attributes]); return context && type === 'webgl2' ? gl : null; } };
   return { gl, canvas, calls, errors, live: () => live.size, lose: () => { lost = true; },
     fail: (name, error = gl.INVALID_OPERATION) => failing.set(name, error),
     named: (name) => calls.filter((c) => c[0] === name), clear: () => { calls.length = 0; } };

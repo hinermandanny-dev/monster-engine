@@ -436,7 +436,9 @@ test('what WebGL2 cannot do is refused by the name of its flag, and allowed on W
 
 test('auto takes WebGPU, falls back with the reason and says when there is nothing', async () => {
   const gpu = fakeGpu(), gl = fakeGl();
-  const first = await createRhi({ gpu: gpu.gpu, canvas: gl.canvas });
+  // A page's canvas, which gives either kind of context.
+  const either = { getContext: (type, options) => (type === 'webgpu' ? gpu.canvas.getContext(type) : gl.canvas.getContext(type, options)) };
+  const first = await createRhi({ gpu: gpu.gpu, canvas: either });
   assert.equal(first.backend, 'webgpu');
   assert.equal(gl.named('getContext').length, 0, 'the canvas is left alone');
   const log = createLog();
@@ -446,6 +448,10 @@ test('auto takes WebGPU, falls back with the reason and says when there is nothi
   assert.ok(second.describe().log.some((e) => e.code === 'no-webgpu' && /no adapter/.test(e.message)));
   assert.ok(log.entries().some((e) => e.channel === 'rhi' && e.code === 'no-webgpu'), 'and the page log has it');
   assert.equal((await createRhi({ canvas: gl.canvas })).backend, 'webgl2');
+  const refused = fakeGpu();
+  const fourth = await createRhi({ gpu: refused.gpu, canvas: gl.canvas });
+  assert.deepEqual([fourth.backend, refused.named('destroyDevice').length], ['webgl2', 1]);
+  assert.match(fourth.reason, /no WebGPU context/);
   const small = fakeGpu({ limits: { maxTextureDimension2D: 2048 } });
   const third = await createRhi({ gpu: small.gpu, canvas: gl.canvas });
   assert.deepEqual([third.backend, small.named('destroyDevice').length], ['webgl2', 1], 'a device that offers too little is given back');

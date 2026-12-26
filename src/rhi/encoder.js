@@ -1,0 +1,231 @@
+// Command encoders and render passes, in front of both backends (plan.md sections 4 and 7.2). Objects are pooled and a pass is
+// re-pointed, so a warmed frame allocates nothing here. An encoder is its own command buffer: finish() returns it, and once
+// submitted it may be handed out again by createCommandEncoder().
+//
+// A backend's encoder is { begin(label), beginPass(desc), setPipeline(record), setBindGroup(i, record, offsets, start, count),
+// setVertexBuffer(slot, record, offset, size), setIndexBuffer(record, format, offset, size), setViewport, setScissorRect,
+// setBlendConstant, setStencilReference, draw, drawIndexed, endPass(), finish() }, and the backend has submit(list, count).
+import { LIMITS, RhiError } from './types.js';
+import { createPassValidator, newTarget, checkColor } from './passcheck.js';
+
+class RenderPass {
+  constructor(encoder) {
+    this.encoder = encoder;
+    this.label = '';
+    // What a draw is checked against, and whether its pipeline can draw yet.
+    this.state = { pipeline: null, groups: new Array(LIMITS.bindGroups).fill(null), vertex: new Array(LIMITS.vertexBuffers).fill(null),
+      vertexSize: new Array(LIMITS.vertexBuffers).fill(0), index: null, indexSize: 0, target: newTarget() };
+    this.ready = false;
+  }
+
+  reset() {
+    const s = this.state;
+    s.pipeline = null;
+    s.index = null;
+    s.groups.fill(null);
+    s.vertex.fill(null);
+    this.ready = false;
+  }
+
+  open() {
+    const e = this.encoder;
+    if (e.state !== 'pass') e.shared.refuse('pass-ended', this.label, 'the pass has ended');
+    return e.shared;
+  }
+
+  setPipeline(pipeline) {
+    const shared = this.open();
+    if (shared.check) {
+      try { shared.check.pipeline(pipeline, this.state.target); } catch (e) { shared.caught(e); }
+      this.encoder.use(pipeline);
+    }
+    this.state.pipeline = pipeline;
+    this.ready = pipeline.state === 'ready';
+    if (this.ready) this.encoder.native.setPipeline(pipeline.record);
+  }
+
+  setBindGroup(index, group, offsets, start = 0, count = offsets ? offsets.length - start : 0) {
+    const shared = this.open();
+    if (shared.check) {
+      try { shared.check.bindGroup(index, group, offsets, start, count, this.label); } catch (e) { shared.caught(e); }
+      this.encoder.use(group);
+    }
+    this.state.groups[index] = group;
+    this.encoder.native.setBindGroup(index, group.record, offsets, start, count);
+  }
+
+  setVertexBuffer(slot, buffer, offset = 0, size = buffer.size - offset) {
+    const shared = this.open();
+    if (shared.check) {
+      try { shared.check.vertexBuffer(slot, buffer, offset, size, this.label); } catch (e) { shared.caught(e); }
+      this.encoder.use(buffer);
+    }
+    this.state.vertex[slot] = buffer;
+    this.state.vertexSize[slot] = size;
+    this.encoder.native.setVertexBuffer(slot, buffer.record, offset, size);
+  }
+
+  setIndexBuffer(buffer, format, offset = 0, size = buffer.size - offset) {
+    const shared = this.open();
+    if (shared.check) {
+      try { shared.check.indexBuffer(buffer, format, offset, size, this.label); } catch (e) { shared.caught(e); }
+      this.encoder.use(buffer);
+    }
+    this.state.index = buffer;
+    this.state.indexSize = size;
+    this.encoder.native.setIndexBuffer(buffer.record, format, offset, size);
+  }
+
+  setViewport(x, y, width, height, minDepth = 0, maxDepth = 1) {
+    const shared = this.open(), t = this.state.target;
+    if (shared.check && !(x >= 0 && y >= 0 && width >= 0 && height >= 0 && x + width <= t.width && y + height <= t.height &&
+        minDepth >= 0 && maxDepth <= 1 && minDepth <= maxDepth)) {
+      shared.refuse('viewport', this.label, `viewport ${x},${y} ${width}x${height} depth ${minDepth}..${maxDepth} leaves ${t.width}x${t.height} or 0..1`);
+    }
+    this.encoder.native.setViewport(x, y, width, height, minDepth, maxDepth);
+  }
+
+  setScissorRect(x, y, width, height) {
+    const shared = this.open(), t = this.state.target;
+    if (shared.check && !(Number.isInteger(x) && Number.isInteger(y) && Number.isInteger(width) && Number.isInteger(height) &&
+        x >= 0 && y >= 0 && width >= 0 && height >= 0 && x + width <= t.width && y + height <= t.height)) {
+      shared.refuse('scissor', this.label, `scissor ${x},${y} ${width}x${height} is not whole texels inside ${t.width}x${t.height}`);
+    }
+    this.encoder.native.setScissorRect(x, y, width, height);
+  }
+
+  setBlendConstant(color) {
+    const shared = this.open();
+    if (shared.check) try { checkColor(color, this.label, 'the blend constant'); } catch (e) { shared.caught(e); }
+    this.encoder.native.setBlendConstant(color);
+  }
+
+  setStencilReference(reference) {
+    const shared = this.open();
+    if (shared.check && !(Number.isInteger(reference) && reference >= 0 && reference <= 255)) {
+      shared.refuse('stencil', this.label, `stencil reference ${reference} is not 0 to 255`);
+    }
+    this.encoder.native.setStencilReference(reference);
+  }
+
+  draw(vertexCount, instanceCount = 1, firstVertex = 0, firstInstance = 0) {
+    const shared = this.open();
+    if (shared.check) try { shared.check.draw(this.state, vertexCount, instanceCount, firstVertex, 0, firstInstance, false); } catch (e) { shared.caught(e); }
+    // A pipeline that is not ready is never waited for.
+    if (!this.ready) { shared.stats.skippedDraws++; return; }
+    this.encoder.native.draw(vertexCount, instanceCount, firstVertex, firstInstance);
+  }
+
+  drawIndexed(indexCount, instanceCount = 1, firstIndex = 0, baseVertex = 0, firstInstance = 0) {
+    const shared = this.open();
+    if (shared.check) try { shared.check.draw(this.state, indexCount, instanceCount, firstIndex, baseVertex, firstInstance, true); } catch (e) { shared.caught(e); }
+    if (!this.ready) { shared.stats.skippedDraws++; return; }
+    this.encoder.native.drawIndexed(indexCount, instanceCount, firstIndex, baseVertex, firstInstance);
+  }
+
+  end() {
+    this.open();
+    this.encoder.state = 'recording';
+    this.encoder.native.endPass();
+  }
+}
+
+class CommandEncoder {
+  constructor(shared, native) {
+    this.shared = shared;
+    this.native = native;
+    this.label = '';
+    this.state = 'free';
+    this.pass = new RenderPass(this);
+    // What was referred to, to see at submit that it still exists. Only when validating.
+    this.used = [];
+    this.uses = 0;
+  }
+
+  use(object) { this.used[this.uses++] = object; }
+
+  beginRenderPass(desc) {
+    const shared = this.shared, pass = this.pass;
+    if (this.state !== 'recording') shared.refuse('encoder-state', this.label, `beginRenderPass while ${this.state}`);
+    pass.reset();
+    pass.label = desc.label;
+    const target = pass.state.target;
+    if (shared.check) {
+      try { shared.check.renderPass(desc, target); } catch (e) { shared.caught(e); }
+      for (let i = 0; i < target.textures.length; i++) this.use(target.textures[i]);
+    }
+    this.native.beginPass(desc);
+    this.state = 'pass';
+    return pass;
+  }
+
+  finish() {
+    if (this.state !== 'recording') this.shared.refuse('encoder-state', this.label, `finish while ${this.state === 'pass' ? 'a pass is open' : this.state}`);
+    this.native.finish();
+    this.state = 'finished';
+    return this;
+  }
+}
+
+// device: the backend. isLive(object, kind). surface(): the surface's view or null. stats: counters shared with the rhi.
+export function createEncoding({ device, isLive, surface, validate, diag, stats }) {
+  const pool = [], natives = [];
+  const shared = {
+    stats,
+    check: validate ? createPassValidator({ isLive, surface }) : null,
+    caught(e) {
+      diag.error(e.code ?? 'threw', e.message, '');
+      throw e;
+    },
+    refuse(code, label, message) { shared.caught(new RhiError(code, message, label)); },
+  };
+
+  // Destroying between recording and submitting leaves the driver with nothing to draw with.
+  function alive(encoder) {
+    const own = surface()?.texture;
+    for (let i = 0; i < encoder.uses; i++) {
+      const object = encoder.used[i];
+      if (object !== own && !(object.owner && isLive(object, object.record.kind))) {
+        shared.refuse('destroyed', object.label, `destroyed before ${encoder.label} was submitted`);
+      }
+    }
+  }
+
+  return {
+    createCommandEncoder(label) {
+      if (typeof label !== 'string' || !label) shared.refuse('label', '', 'a command encoder needs a label');
+      const encoder = pool.pop() ?? new CommandEncoder(shared, device.createEncoder());
+      encoder.label = label;
+      encoder.state = 'recording';
+      encoder.uses = 0;
+      encoder.native.begin(label);
+      return encoder;
+    },
+
+    submit(list) {
+      let n = 0;
+      try {
+        for (; n < list.length; n++) {
+          const encoder = list[n];
+          if (encoder?.shared !== shared || encoder.state !== 'finished') {
+            shared.refuse('encoder-state', encoder?.label ?? '', 'submit takes each finished command buffer of this rhi once');
+          }
+          encoder.state = 'submitting';
+          natives[n] = encoder.native;
+          if (shared.check) alive(encoder);
+        }
+      } catch (e) {
+        // Nothing was submitted: what was finished stays finished.
+        for (let i = 0; i <= n; i++) if (list[i]?.state === 'submitting') list[i].state = 'finished';
+        throw e;
+      }
+      stats.submits++;
+      device.submit(natives, n);
+      for (let i = 0; i < n; i++) {
+        list[i].state = 'free';
+        list[i].used.fill(null);
+        pool.push(list[i]);
+      }
+    },
+  };
+}

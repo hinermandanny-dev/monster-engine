@@ -2,9 +2,13 @@
 // over a record; checking, naming, sharing, counting and reporting happen here, once, and a backend only talks to its API.
 //
 // A backend is { name, info, features, limits, caps, create(record), destroy(record), createView(texture, desc),
-// compile(record) -> Promise, writeBuffer(record, offset, bytes), writeTexture(record, region, bytes), checked(), dispose() }.
+// compile(record) -> Promise, writeBuffer(record, offset, bytes), writeTexture(record, region, bytes), checked(), dispose(),
+// createEncoder(), submit(encoders, count), readTexture(label, native, region), readBuffer(label, native, offset, size),
+// configure(canvas, readable) -> { format, usage }, surfaceTexture() }.
 // `record.desc` is the normalised descriptor, whose references are wrappers: `wrapper.record.native` is the native object.
 import { RhiError, LIMITS } from './types.js';
+import { createEncoding } from './encoder.js';
+import { checkReadTexture, checkReadBuffer } from './passcheck.js';
 import { formatInfo, formatSupport, textureBytes } from './formats.js';
 import { createRecords } from './records.js';
 import { createValidator } from './validate.js';
@@ -50,7 +54,7 @@ function checkLimits(limits) {
   }
 }
 
-async function openBackend({ backend, gpu, canvas, diag, validate, force }) {
+async function openBackend({ backend, gpu, canvas, diag, validate, force, readableSurface }) {
   const backends = {
     webgpu: () => openWebGPU({ gpu, diag, validate }),
     webgl2: () => openWebGL2({ canvas, diag, validate, force }),
@@ -58,8 +62,11 @@ async function openBackend({ backend, gpu, canvas, diag, validate, force }) {
   // A backend whose driver offers too little is one that could not be opened.
   const open = async (name) => {
     const device = await backends[name]();
-    try { checkLimits(device.limits); }
-    catch (e) { device.dispose(); throw e; }
+    try {
+      checkLimits(device.limits);
+      // A canvas that will not take this backend's context is a reason to take the other one.
+      if (canvas && device.configure) device.screen = device.configure(canvas, readableSurface);
+    } catch (e) { device.dispose(); throw e; }
     return device;
   };
   if (backend !== 'auto') {
@@ -74,9 +81,9 @@ async function openBackend({ backend, gpu, canvas, diag, validate, force }) {
 }
 
 // canvas, gpu (navigator.gpu) and log are handed in, so this runs against fakes in Node.
-export async function createRhi({ canvas, gpu, backend = 'auto', validate = false, log = null, force = {} } = {}) {
+export async function createRhi({ canvas, gpu, backend = 'auto', validate = false, log = null, force = {}, readableSurface = false } = {}) {
   const diag = createDiag(log);
-  const { device, reason } = await openBackend({ backend, gpu, canvas, diag, validate, force });
+  const { device, reason } = await openBackend({ backend, gpu, canvas, diag, validate, force, readableSurface });
   const support = formatSupport(device.name, device.features);
   const cache = new Map(), pending = new Set();
   let disposed = false;
@@ -88,7 +95,31 @@ export async function createRhi({ canvas, gpu, backend = 'auto', validate = fals
   });
   const isLive = (object, kind) => object instanceof Resource && object.owner === rhi && object.record.kind === kind &&
     object.record.owners > 0 && records.isLive(object.record);
-  const check = createValidator({ backend: device.name, caps: device.caps, support, isLive });
+  // The canvas as a texture: one object for as long as the rhi lives, though what is behind it changes every frame.
+  let surface = null, surfaceView = null;
+  if (device.screen) {
+    const { format, usage } = device.screen;
+    const texture = Object.freeze({ label: 'surface', format, usage, sampleCount: 1, mipLevelCount: 1, depthOrArrayLayers: 1,
+      get width() { return canvas.width; }, get height() { return canvas.height; }, createView: () => surfaceView });
+    surfaceView = Object.freeze({ surface: true, texture, dimension: '2d', baseMipLevel: 0, mipLevelCount: 1, baseArrayLayer: 0,
+      arrayLayerCount: 1, aspect: 'all', sampled: false, native: null });
+    surface = Object.freeze({
+      format,
+      getCurrentTexture: () => texture,
+      resize(width, height) {
+        guard(() => {
+          if (!Number.isInteger(width) || !Number.isInteger(height) || width < 1 || height < 1 || width > LIMITS.textureSize2d || height > LIMITS.textureSize2d) {
+            throw new RhiError('size', `the surface cannot be ${width}x${height}`, 'surface');
+          }
+          if (canvas.width !== width) canvas.width = width;
+          if (canvas.height !== height) canvas.height = height;
+        });
+      },
+    });
+  }
+  const check = createValidator({ backend: device.name, caps: device.caps, support, isLive, surfaceFormat: surface?.format });
+  const stats = { submits: 0, skippedDraws: 0 };
+  const encoding = createEncoding({ device, isLive: (object, kind) => isLive(object, kind), surface: () => surfaceView, validate, diag, stats });
 
   // Every mistake is kept for the report before it is thrown where it was made.
   function guard(fn) {
@@ -145,8 +176,38 @@ export async function createRhi({ canvas, gpu, backend = 'auto', validate = fals
     return new Uint8Array(data.buffer, data.byteOffset + dataOffset * unit, length * unit);
   }
 
+  // A read is asked for now and copied now, so that it sees what was submitted before it and nothing after.
+  async function read(fn) {
+    // What the checks refuse, guard() has kept already; what the driver refuses later is kept here.
+    const pending = guard(fn);
+    try { return await pending; }
+    catch (e) { diag.error(e.code ?? 'threw', e.message, e.label ?? ''); throw e; }
+  }
+
   const rhi = {
     backend: device.name,
+    surface,
+    stats,
+    createCommandEncoder(label) {
+      if (disposed) throw new RhiError('disposed', 'the rhi was disposed');
+      return encoding.createCommandEncoder(label);
+    },
+    // -> { data, width, height, layers, bytesPerRow, format }: tight rows, row 0 first, in the texture's own bytes.
+    async readTexture(texture, options = {}) {
+      let region;
+      const data = await read(() => {
+        region = checkReadTexture(texture, options, { isLive, surface: surfaceView });
+        const native = surfaceView && texture === surfaceView.texture ? device.surfaceTexture() : texture.record.native;
+        return device.readTexture(texture.label, native, region);
+      });
+      return { data, width: region.width, height: region.height, layers: region.depth, bytesPerRow: region.width * region.bytes, format: region.format };
+    },
+    readBuffer(buffer, offset = 0, size = (buffer?.size ?? 0) - offset) {
+      return read(() => {
+        checkReadBuffer(buffer, offset, size, { isLive });
+        return device.readBuffer(buffer.label, buffer.record.native, offset, size);
+      });
+    },
     reason,
     caps: Object.freeze({ ...device.caps }),
     info: Object.freeze({ ...device.info }),
@@ -212,6 +273,10 @@ export async function createRhi({ canvas, gpu, backend = 'auto', validate = fals
     },
 
     queue: {
+      submit(list) {
+        if (disposed) throw new RhiError('disposed', 'the rhi was disposed');
+        encoding.submit(list);
+      },
       writeBuffer(buffer, offset, data, dataOffset, size) {
         guard(() => {
           const bytes = bytesOf(data, dataOffset, size);
@@ -239,7 +304,8 @@ export async function createRhi({ canvas, gpu, backend = 'auto', validate = fals
       }
       return { backend: device.name, reason, info: { ...device.info }, features: [...device.features].sort(), limits: { ...device.limits },
         caps: { ...device.caps }, formats: [...support.keys()], errorCount: diag.errors, log: diag.entries(),
-        resources: { count: totals.count, bytes: totals.bytes, byKind: totals.byKind }, pipelines };
+        resources: { count: totals.count, bytes: totals.bytes, byKind: totals.byKind }, pipelines, stats: { ...stats },
+        surface: surface && { format: surface.format, width: canvas.width, height: canvas.height } };
     },
 
     dispose() {

@@ -1,5 +1,6 @@
 // WebGPU (plan.md section 6): the descriptors are already WebGPU's, so this forwards them with natives in place of wrappers.
-import { RhiError } from '../types.js';
+import { RhiError, TextureUsage } from '../types.js';
+import { createEncoding } from './encode.js';
 
 // Asked for only where the adapter lists them, so a request cannot fail on a strange adapter.
 const WANTED = ['texture-compression-bc', 'texture-compression-etc2', 'texture-compression-astc', 'float32-filterable',
@@ -65,8 +66,23 @@ export async function openWebGPU({ gpu, diag, validate }) {
   for (const [name, theirs] of Object.entries(LIMIT_NAMES)) limits[name] = device.limits[theirs];
   const { vendor = '', architecture = '', device: model = '', description = '' } = adapter.info ?? {};
 
+  let context = null;
+  const encoding = createEncoding(device, scoped, () => context);
+
   return {
+    ...encoding,
     name: 'webgpu',
+    // Separate from opening: a canvas that has given a WebGPU context never gives another kind, so it is asked only once this
+    // backend is the one. `readable` is for the tests' and the boot probe's canvases.
+    configure(canvas, readable) {
+      context = canvas.getContext('webgpu');
+      if (!context) throw new RhiError('no-webgpu', 'the canvas gives no WebGPU context');
+      const format = gpu.getPreferredCanvasFormat();
+      const usage = TextureUsage.RENDER_ATTACHMENT | (readable ? TextureUsage.COPY_SRC : 0);
+      scoped('surface', () => context.configure({ device, format, usage, alphaMode: 'opaque' }));
+      return { format, usage };
+    },
+    surfaceTexture: () => context.getCurrentTexture(),
     info: { vendor, architecture, device: model, description, software: /swiftshader|llvmpipe|software/i.test(`${vendor} ${architecture} ${description}`) },
     features: new Set(features), limits, caps,
 

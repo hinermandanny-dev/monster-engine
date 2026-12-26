@@ -1,0 +1,55 @@
+// The conformance suite (plan.md section 14): small scenes drawn through the rhi, their pictures read back. A scene is
+// { name, probes: [[output, x, y, [r, g, b, a], tolerance?]], build(kit) -> { outputs: { name: texture }, render(encoder) } }.
+// Probes hold bytes for 8-bit outputs and values for float ones; they catch what two equally wrong backends would agree on.
+import { createKit } from './kit.js';
+import clear from './scenes/clear.js';
+import orientation from './scenes/orientation.js';
+import winding from './scenes/winding.js';
+import position from './scenes/position.js';
+import depth from './scenes/depth.js';
+import offsets from './scenes/offsets.js';
+import groups from './scenes/groups.js';
+
+export const SCENES = [clear, orientation, winding, position, depth, offsets, groups];
+
+const half = (h) => {
+  const sign = h & 0x8000 ? -1 : 1, exponent = (h >> 10) & 31, rest = h & 1023;
+  return sign * (exponent === 31 ? (rest ? NaN : Infinity) : exponent ? (1024 + rest) * 2 ** (exponent - 25) : rest * 2 ** -24);
+};
+
+// A readback as four numbers per texel: bytes for the 8-bit formats (red first), values for the float one.
+export function picture({ data, width, height, format }) {
+  if (format === 'rgba16float') {
+    const halves = new Uint16Array(data.buffer, data.byteOffset, data.byteLength / 2);
+    return { width, height, float: true, values: Array.from(halves, half) };
+  }
+  if (!/^(rgba|bgra)8unorm/.test(format)) throw new Error(`conformance: no picture from ${format}`);
+  const values = Array.from(data);
+  if (format.startsWith('bgra')) for (let i = 0; i < values.length; i += 4) [values[i], values[i + 2]] = [values[i + 2], values[i]];
+  return { width, height, float: false, values };
+}
+
+export function probe(pictures, probes) {
+  const wrong = [];
+  for (const [output, x, y, want, tolerance] of probes) {
+    const p = pictures[output], limit = tolerance ?? (p?.float ? 1 / 255 : 1);
+    const got = p?.values.slice((y * p.width + x) * 4, (y * p.width + x) * 4 + 4);
+    if (!got || x >= p.width || y >= p.height || !got.every((v, i) => Math.abs(v - want[i]) <= limit)) wrong.push(`${output} ${x},${y}: ${got} not ${want}`);
+  }
+  return wrong;
+}
+
+// Builds, draws once, reads and frees one scene. -> { pictures, wrong }
+export async function runScene(rhi, scene) {
+  const kit = createKit(rhi);
+  try {
+    const built = scene.build(kit);
+    await rhi.pipelinesReady();
+    const encoder = rhi.createCommandEncoder(scene.name);
+    built.render(encoder);
+    rhi.queue.submit([encoder.finish()]);
+    const pictures = {};
+    for (const [name, texture] of Object.entries(built.outputs)) pictures[name] = picture(await rhi.readTexture(texture));
+    return { pictures, wrong: probe(pictures, scene.probes) };
+  } finally { kit.destroy(); }
+}

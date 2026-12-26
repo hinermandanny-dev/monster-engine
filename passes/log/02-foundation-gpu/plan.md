@@ -70,6 +70,7 @@ src/rhi/      rhi.js (createRhi, selection, frame, submit)   types.js (usage fla
               records.js (resource records, live list, leak and memory report)   validate.js   cache.js (keys, samplers,
               layouts, pipelines)   ring.js   uploads.js   mipmap.js   readback.js   loss.js   timing.js   diag.js
               probe.js   builtin.js (the few shaders rhi itself needs, WGSL and GLSL side by side)
+              encoder.js (the pooled encoders and passes in front of both backends)   passcheck.js (pass, draw and read rules)
 src/rhi/webgpu/  backend.js   encode.js
 src/rhi/webgl2/  backend.js   stream.js (record)   replay.js   state.js (cache)   programs.js   epilogue.js   textures.js
                  targets.js (framebuffers)   vertex.js (vertex arrays)   present.js
@@ -409,7 +410,11 @@ As built (part 2): the resource half of both backends is written too (`webgpu/ba
 `programs.js`, `epilogue.js`), because a contract with no real implementation cannot show that the format table and upload
 paths are right; `tests/rhi-browser.test.mjs` runs them on the three real drivers and found three rules the fakes could not
 (section 5). Part 3 adds encoders, passes, submit, readback and the surface to WebGPU; part 4 the same to WebGL2 with the state
-cache and vertex arrays, and routes part 2's direct binds through the cache; part 8 adds parallel compile and warm-up to
+cache and vertex arrays, and routes part 2's direct binds through the cache;
+(as built, part 3: the checks of passes and draws live in the front, so part 4 writes no rule, only a backend encoder of the
+shape `encoder.js` states, plus `configure`, `surfaceTexture`, `readTexture` and `readBuffer`; every scene's GLSL is written and
+links on both real drivers already. Readback of 24 bit and stencil depth is refused until part 6 adds the drawn path of
+section 9; `copy*` on the encoder comes with part 5, compute and timers with part 9, `beginFrame` with part 7.) part 8 adds parallel compile and warm-up to
 `compile`. The fakes' "lose before the N-th call" is added by part 10, which is the first to use it.
 
 Dependencies are in order. The "Finished means" lines are proven by parts 3-9 (matching pictures), 10 (loss) and 2 and 12

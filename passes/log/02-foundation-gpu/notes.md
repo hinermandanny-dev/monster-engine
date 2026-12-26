@@ -56,3 +56,28 @@ the button moved and two test helpers changed, and `fault`, `jobs`, `build` and 
 
 NEXT: part 3 (WebGPU draw path: plan sections 6 and 14). Start at `src/rhi/webgpu/encode.js`; `tests/fake/rhi.mjs` gives an rhi
 over either fake.
+
+## Part 3: the WebGPU draw path (done)
+**Done**
+- `rhi/encoder.js`: pooled command encoders (an encoder is its own command buffer), one re-pointed pass per encoder, state
+  rules, liveness of everything referred to at submit, skipped draws counted. `rhi/passcheck.js`: pass, draw, binding,
+  feedback and readback rules, one module for both backends.
+- `rhi/webgpu/encode.js`: kept pass descriptors, submit, readback (textures and buffers). Surface: configured while the
+  backend is opened, so a canvas that refuses WebGPU falls back.
+- `app/conformance/` (kit, runner, seven scenes: clear, orientation, winding, position, depth, offsets, groups), each with
+  WGSL and hand-written GLSL, restorable. `tests/conformance.test.mjs` runs them on Chrome WebGPU, reads the screen after 3
+  and 30 frames, and links every scene's GLSL on both real WebGL2 drivers. Pictures land in `dist/conformance/`; I looked at
+  all of them and at the canvas.
+- `tests/rhi-encode.test.mjs` on the fake, which now records encoders, maps buffers and has a canvas.
+
+**Weak**
+- WebGL2 has no encoder: `createCommandEncoder` there fails until part 4, and `rhi.surface` is null there.
+- The GLSL links but has never drawn. Part 4 may find scene shaders wrong as well as backend code.
+- The twin comparison and the difference pictures need a second backend: part 4.
+- The allocation proof is part 7. Known for it: `passcheck` refills arrays by `length = 0` and `checkColor` uses `every`
+  (validating only); WebGPU's `viewOf` asks the canvas for a view per pass (unavoidable).
+- Without `validate`, a pipeline that does not fit its pass is the driver's to notice; WebGL2 will not.
+- The surface has not been resized on a real driver, only on the fake.
+
+NEXT: part 4 (the WebGL2 twin: plan sections 7 and 14). Write `webgl2/{stream,replay,state,present,vertex,targets}.js` to the
+encoder shape in `rhi/encoder.js`; then run `tests/conformance.test.mjs`'s scenes there and compare with WebGPU's pictures.
