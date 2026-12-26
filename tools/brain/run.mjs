@@ -58,7 +58,7 @@ export async function shift({ root, stateDir, env = process.env, priv, now = () 
 
   const claude = (stage, prompt, extra) => {
     const e = { ...clean(), ...(extra || {}), CLAUDE_CODE_OAUTH_TOKEN: secrets[0], BASH_DEFAULT_TIMEOUT_MS: '600000', BASH_MAX_TIMEOUT_MS: '1500000' };
-    const tools = stage === 'commander' ? ['--allowedTools', 'Read,Bash(node tools/brain/pm.mjs:*)', '--disallowedTools', 'Agent,Task,Edit,Write,WebFetch,WebSearch']
+    const tools = stage === 'commander' ? ['--tools', 'Bash,Read,ToolSearch', '--strict-mcp-config', '--disable-slash-commands', '--allowedTools', 'Read,Bash(node tools/brain/pm.mjs:*)', '--disallowedTools', 'Agent,Task,Edit,Write,WebFetch,WebSearch']
       : ['--permission-mode', 'bypassPermissions', '--disallowedTools', 'Agent,Task'];
     const r = (stage === 'commander' ? run : lent)(env.CLAUDE_BIN || 'claude', ['-p', '--model', cfg.model, '--effort', cfg.effort[stage], '--max-turns', String(cfg.maxTurns[stage]), '--output-format', 'json', ...tools],
       { cwd: root, env: e, input: prompt, timeout: cfg.sessionLimitMin * 60e3 });
