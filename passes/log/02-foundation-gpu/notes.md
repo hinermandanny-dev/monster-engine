@@ -270,6 +270,10 @@ NEXT: part 10 (loss and restore: plan section 12).
 takes the calls meanwhile), `assets/gpu.js`, the loss suite (`tests/loss.test.mjs`: every scene, four configurations, a
 spread of eight operations each, the moments between operations, a real GPU process crash), `tests/rhi-loss.test.mjs`.
 
+**Every operation (`ME_LOSS=all`):** Chrome WebGPU passed, every scene at every operation, in 11 min 42 s (with the WebGL2
+run beside it). **Not finished:** Chrome WebGL2 was stopped at 18 min with no result, and Firefox and no-clip-control were
+not run; on those three only the spread of eight is proven. Part 12 should run them one at a time, or a few scenes a call.
+
 ## Part 11: boot, diagnosis, page (done)
 **Times:** `npm test` 572 tests, 6 min 20 s to 8 min here. `boot` and `rhi-boot` proven (28 breaks, 7 min), `surface` proven.
 **Done**
