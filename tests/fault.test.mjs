@@ -104,9 +104,11 @@ for (const kind of BROWSERS) {
       const button = [...document.querySelectorAll('#panel button')].find((b) => b.textContent === 'Save report');
       button.focus();
       button.click();
-      return { name, saved: await blob.text(), whole: ME_FAULT.report(), focused: document.activeElement.tagName, fault: ME.fault() };
+      const last = document.getElementById('panel').lastElementChild.contains(button);
+      return { name, saved: await blob.text(), whole: ME_FAULT.report(), focused: document.activeElement.tagName, fault: ME.fault(), last };
     })()`);
     assert.equal(got.fault, null);
+    assert.ok(got.last, 'the button sits between the rows');
     assert.ok(got.whole.startsWith(`Report, no fault\n\nbuild: ${built.id}\n`), got.whole);
     assert.match(got.whole, /^state hash: [0-9a-f]{16}$/m);
     assert.match(got.whole, /^replay: \{/m);

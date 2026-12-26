@@ -18,5 +18,6 @@
   {"file": "src/platform/fault.js", "find": "[NO_FAULT];", "replace": "[''];", "why": "a report with no fault has no heading", "test": "with nothing thrown there is a report, and the panel saves it, in chrome"},
   {"file": "src/platform/fault.js", "find": "[NO_FAULT];", "replace": "[''];", "why": "a report with no fault has no heading", "test": "with nothing thrown there is a report, and the panel saves it, in firefox"},
   {"file": "src/app/diagnostics.js", "find": "button.blur(); act();", "replace": "act();", "why": "the button keeps the focus", "test": "with nothing thrown there is a report, and the panel saves it, in chrome"},
-  {"file": "src/app/main.js", "find": "panel.button('Save report', () => fault.save());", "replace": "", "why": "nothing offers to save a report", "test": "with nothing thrown there is a report, and the panel saves it, in firefox"}
+  {"file": "src/app/main.js", "find": "panel.button('Save report', () => fault.save());", "replace": "", "why": "nothing offers to save a report", "test": "with nothing thrown there is a report, and the panel saves it, in firefox"},
+  {"file": "src/app/diagnostics.js", "find": "root.insertBefore(document.createElement('div'), buttons)", "replace": "root.appendChild(document.createElement('div'))", "why": "later rows go under the button", "test": "with nothing thrown there is a report, and the panel saves it, in chrome"}
 ]
