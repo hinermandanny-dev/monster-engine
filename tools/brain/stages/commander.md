@@ -30,6 +30,7 @@ Judge, in this order:
    written AGREED with terms, record exactly those with `sign`. Otherwise propose, and stop: their answer wakes you.
 3. Our project. If `trouble` is set, read the pass folder under passes/log and decide: `note` tells the next session what to do
    differently, and `order fixer "..."` or `order tester "..."` sends one of them first. Work resumes only after a note or an order. If the same trouble comes back, change the approach instead of repeating it.
+The story track (story/BRIEF.md) runs in its own lane beside the pass line. It spends usage, not our session share.
 4. The owner. When the critic has refused a pass three times, page `dan` with what still fails, then leave your note so work can go on. Otherwise page `dan` only for what he alone can do: a gate, a login, a disagreement you two could not settle after two rounds,
    or a choice that changes what the game is. One plain sentence with what he must do.
 

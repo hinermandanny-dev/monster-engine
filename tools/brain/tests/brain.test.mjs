@@ -97,6 +97,8 @@ if (stage === 'build' || stage === 'rework') {
 }
 if (stage === 'critique') result = mode === 'refuse' ? 'bad\\nVERDICT: FAIL' : 'good\\nVERDICT: PASS';
 if (stage === 'handoff') writeFileSync(f + '/handoff.md', 'handoff');
+const out = /Output file: (\\S+)/.exec(p);
+if (out) { mkdirSync(out[1].slice(0, out[1].lastIndexOf('/')), { recursive: true }); writeFileSync(out[1], 'text\\n<!-- done -->\\n'); writeFileSync('outside.txt', 'x'); writeFileSync('story/BRIEF.md', 'changed'); execSync('git add -A && git commit -qm x'); }
 if (mode === 'limit') { console.log(JSON.stringify({ is_error: true, result: 'usage limit reached' })); process.exit(1); }
 console.log(JSON.stringify({ result, total_cost_usd: 0.5 }));`;
 
@@ -117,9 +119,9 @@ function world({ gate = '', agreement = null, blind = false, flaky = false, more
   const w = { dir, root, stateDir, origin, g, said: [], ledger: [], logs: [], mail: [], clock: NOW, agreement, ticks: 3,
     mode: (m) => writeFileSync(join(dir, 'mode'), m), calls: () => (existsSync(join(dir, 'calls')) ? readFileSync(join(dir, 'calls'), 'utf8').trim().split('\n') : []),
     state: () => JSON.parse(readFileSync(join(stateDir, 'state.json'), 'utf8')), main: (f) => spawnSync('git', ['show', `main:${f}`], { cwd: origin, encoding: 'utf8' }) };
-  w.run = () => { let ticks = 0; return shift({ root, stateDir, now: () => (w.clock += 1000), log: (l) => w.logs.push(l),
+  w.run = (extra = {}) => { let ticks = 0; return shift({ root, stateDir, now: () => (w.clock += 1000), log: (l) => w.logs.push(l),
     sleep: async () => { if (++ticks >= w.ticks) w.clock += 24 * H; },
-    env: { ...process.env, CLAUDE_BIN: bin, FAKE_DIR: dir, BRAIN_PROVE: 'test ! -f "$FAKE_DIR/vacuous"', BRAIN_TEST: 'test ! -f src/red && { test ! -f "$FAKE_DIR/redmain" || test "$(git branch --show-current)" != main; }', CLAUDE_TOKEN: 'claude-token-value-123', PRIVATE_TOKEN: 'private-token-value-1', GIT_TOKEN: '', PRIVATE_REPO: 'x/y' },
+    env: { ...process.env, CLAUDE_BIN: bin, FAKE_DIR: dir, BRAIN_PROVE: 'test ! -f "$FAKE_DIR/vacuous"', BRAIN_TEST: 'test ! -f src/red && { test ! -f "$FAKE_DIR/redmain" || test "$(git branch --show-current)" != main; }', CLAUDE_TOKEN: 'claude-token-value-123', PRIVATE_TOKEN: 'private-token-value-1', GIT_TOKEN: '', PRIVATE_REPO: 'x/y', ...extra },
     priv: { usage: async () => { if (flaky && (w.flip = !w.flip)) throw new Error('other side closed'); return blind ? null : raw(40, 5, w.clock); }, ledger: async () => w.ledger, saveLedger: async (l) => { w.ledger = l; }, agreement: async () => w.agreement, mail: async () => w.mail, say: async (to, t) => { w.said.push([to, t]); } } }); };
   return w;
 }
@@ -174,6 +176,13 @@ test('a gate pages the owner once, hardens, and does not start the next pass', a
 test('a usage limit keeps the same stage for later', async () => {
   const w = world({ agreement: rich }); w.mode('limit'); await w.run();
   assert.equal(w.state().stage, 'study');
+});
+test('the story lane writes all its steps, can only change story/, and leaves the pass share alone', async () => {
+  const w = world(); mkdirSync(join(w.root, 'story')); writeFileSync(join(w.root, 'story/BRIEF.md'), 'brief'); w.g(w.root, 'add', '-A'); w.g(w.root, 'commit', '-qm', 'brief'); w.g(w.root, 'push', '-q', 'origin', 'main');
+  assert.equal(await w.run({ BRAIN_LANE: 'story' }), 'done');
+  assert.equal(w.calls().length, 22); assert.equal(w.main('story/5.md').status, 0); assert.equal(w.main('story/README.md').status, 0);
+  assert.equal(w.main('story/BRIEF.md').stdout, 'brief'); assert.notEqual(w.main('outside.txt').status, 0);
+  assert.equal(core.mayStart({ usage: { week: { pct: 1 }, window: { pct: 1, resetsAt: NOW + H } }, ledger: w.ledger.map((x) => ({ ...x, at: NOW })), agreement: { sessions: 1, perWindow: 1, from: 0 }, now: NOW, cfg }).ok, true);
 });
 test('switched off means nothing runs', async () => {
   const w = world(); writeFileSync(join(w.root, 'brain/switch'), 'off\n'); w.g(w.root, 'commit', '-qam', 'off'); w.g(w.root, 'push', '-q', 'origin', 'main');

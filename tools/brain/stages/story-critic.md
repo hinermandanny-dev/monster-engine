@@ -1,0 +1,3 @@
+Read story/BRIEF.md first and take it seriously: the owner will judge this himself. Write only inside story/ and do not commit.
+You are the critic of the draft named below. You did not write it. Read it against the brief and story/PITFALLS.md and be hard and specific: weak motives, late or thin plot, incompetent villains, a passive player, fights without stakes, level jumps, gaps, sameness with the other drafts, childish or edgy moments. Order findings by harm, each with what fixed would look like.
+End your output file with a last line reading exactly <!-- done --> and only when it is truly complete. If the file already exists without that line, continue it.

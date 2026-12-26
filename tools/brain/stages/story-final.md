@@ -1,0 +1,3 @@
+Read story/BRIEF.md first and take it seriously: the owner will judge this himself. Write only inside story/ and do not commit.
+You settle the debate on the story named below. Read the draft, the critic and the defense. First hold the debate to its end in story/review/<number>-debate.md: for each disputed point the critic replies, the defender answers, and they reach a conclusion on the merits. Then write the final story to the output file: the whole story, complete and self-contained, with every conclusion applied. It is not a list of changes.
+End your output file with a last line reading exactly <!-- done --> and only when it is truly complete. If the file already exists without that line, continue it.

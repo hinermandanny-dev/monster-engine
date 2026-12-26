@@ -7,6 +7,7 @@ import { readFileSync, writeFileSync, existsSync, mkdirSync, readdirSync, rmSync
 import { join, dirname } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { open, discover } from './private.mjs';
+import { nextStory, finished } from './story.mjs';
 import { readUsage, activeAgreement, mayStart, managerDue, advance, nextPass, leaks, forbidden, field } from './core.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -166,6 +167,46 @@ export async function shift({ root, stateDir, env = process.env, priv, now = () 
     save(); log(`[brain] ${id} ${stage} ends, next ${state.pass ? state.stage : 'pass'}`);
     return true;
   }
+
+  /** The story lane: its own runner beside the pass line, on the capacity the other project leaves free. Only the hard caps hold it back.
+   *  It works on the `story` branch and can only change story/, so it never collides with the pass; the finished set goes to main once. */
+  async function storyLane() {
+    let errors = 0;
+    const g = (...a) => run('git', ['-c', 'core.hooksPath=/dev/null', ...auth, ...a], { cwd: root });
+    while (true) {
+      fetchMain();
+      const power = git(root, 'show', 'origin/main:brain/switch');
+      if (!/^on$/.test(power)) { log('[brain] story: switched off'); return 'off'; }
+      const there = g('fetch', '-q', 'origin', '+story:refs/remotes/origin/story').status === 0;
+      git(root, 'checkout', '-q', '-f', '-B', 'story', there ? 'origin/story' : 'origin/main'); git(root, 'clean', '-fdq', '-e', 'node_modules');
+      const step = nextStory(root);
+      if (!step) break;
+      const t = now();
+      if (t - started >= cfg.shiftMin * 60e3) return 'again';
+      const usage = await usageNow();
+      const may = mayStart({ usage, ledger: await priv.ledger(), agreement: { sessions: Infinity, perWindow: Infinity, from: 0 }, now: t, cfg });
+      if (!may.ok) { log(`[brain] story waiting: ${may.why}`); await sleep(cfg.tickMin * 60e3); continue; }
+      const base = git(root, 'rev-parse', 'HEAD');
+      log(`[brain] ${step.stage} ${step.n || ''} starts`);
+      const at = now(), r = claude(step.stage, `${read(join(HERE, 'stages', `${step.stage}.md`))}\nStage: ${step.stage}. Story number: ${step.n || 'all'}. Output file: ${step.out}\n`);
+      ledger = await priv.ledger(); await book(step.stage, usage, at, r).catch(() => log('[brain] story session not booked'));
+      if (r.login) return 'login';
+      // whatever the session committed or touched, only story/ survives, and never the owner's brief
+      git(root, 'reset', '-q', base); git(root, 'add', '-A', '--', 'story'); git(root, 'reset', '-q', '--', 'story/BRIEF.md'); git(root, 'checkout', '-q', '--', '.'); git(root, 'clean', '-fdq', '-e', 'node_modules');
+      const wrote = !!git(root, 'diff', '--cached', '--name-only');
+      if (leaks(git(root, 'diff', '--cached'), secrets).length) { git(root, 'reset', '-q', '--hard', base); log('[brain] story blocked by the leak guard'); return 'stuck'; }
+      const done = finished(root, step);
+      if (wrote) { git(root, 'commit', '-q', '-m', `Story: ${step.stage} ${step.n || ''}`.trim()); push(root, 'story:story'); }
+      log(`[brain] ${step.stage} ${done ? 'done' : 'not finished'}`);
+      if (r.limit) { await sleep(cfg.tickMin * 60e3); continue; }
+      errors = done || (wrote && !r.failed) ? 0 : errors + 1;
+      if (errors >= 3) { await priv.say('dan', 'Monster game: the story track failed three times in a row and stopped. The game work goes on.'); return 'stuck'; }
+    }
+    git(root, 'checkout', '-q', '-f', '-B', 'main', 'origin/main'); git(root, 'checkout', '-q', 'story', '--', 'story');
+    if (git(root, 'status', '--porcelain', '--', 'story')) { git(root, 'commit', '-q', '-m', 'Story: five finished stories'); push(root, 'main:main'); await priv.say('dan', 'Monster game: all five stories are written, argued over and finished. Start at story/README.md in the repository.'); }
+    return 'done';
+  }
+  if (env.BRAIN_LANE === 'story') return storyLane();
 
   let worked = false;
   while (true) {
