@@ -82,6 +82,18 @@ export function createReadback(gl, glc, state, targets, fallback, timers) {
     });
   }
 
+  // The bytes a readPixels put into a pixel pack buffer, once they are there; the buffer goes with them.
+  async function packed(label, pack, size) {
+    try {
+      await finished(label);
+      const raw = new Uint8Array(size);
+      state.buffer(gl.PIXEL_PACK_BUFFER, pack);
+      gl.getBufferSubData(gl.PIXEL_PACK_BUFFER, 0, raw);
+      state.buffer(gl.PIXEL_PACK_BUFFER, null);
+      return raw;
+    } finally { state.forget(pack); gl.deleteBuffer(pack); }
+  }
+
   function framebuffer() {
     const f = gl.createFramebuffer();
     state.drawFramebuffer(f);
@@ -152,14 +164,21 @@ export function createReadback(gl, glc, state, targets, fallback, timers) {
         done();
       }
       state.buffer(gl.PIXEL_PACK_BUFFER, null);
-      try {
-        await finished(label);
-        const raw = new ArrayBuffer(layer * r.depth);
-        state.buffer(gl.PIXEL_PACK_BUFFER, pack);
-        gl.getBufferSubData(gl.PIXEL_PACK_BUFFER, 0, new Uint8Array(raw));
-        state.buffer(gl.PIXEL_PACK_BUFFER, null);
-        return how.pack(raw, texels * r.depth);
-      } finally { state.forget(pack); gl.deleteBuffer(pack); }
+      const raw = await packed(label, pack, layer * r.depth);
+      return how.pack(raw.buffer, texels * r.depth);
+    },
+
+    // The default framebuffer, which is what is shown: GL counts its rows from the bottom, ours are from the top.
+    async readCanvas(label, width, height) {
+      const pack = gl.createBuffer(), size = width * height * 4;
+      state.buffer(gl.PIXEL_PACK_BUFFER, pack);
+      gl.bufferData(gl.PIXEL_PACK_BUFFER, size, gl.STREAM_READ);
+      state.readFramebuffer(null);
+      gl.readPixels(0, 0, width, height, gl.RGBA, gl.UNSIGNED_BYTE, 0);
+      state.buffer(gl.PIXEL_PACK_BUFFER, null);
+      const raw = await packed(label, pack, size), out = new Uint8Array(size), row = width * 4;
+      for (let y = 0; y < height; y++) out.set(raw.subarray((height - 1 - y) * row, (height - y) * row), y * row);
+      return out;
     },
 
     async readBuffer(label, native, usage, offset, size) {

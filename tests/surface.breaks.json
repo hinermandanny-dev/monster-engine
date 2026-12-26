@@ -1,0 +1,6 @@
+[
+  {"file": "src/platform/surface.js", "find": "      if (!changed) return null;\n      changed = false;", "replace": "      if (!changed) return null;", "why": "the canvas is resized, and so cleared, every frame", "test": "a canvas has its size at once, and a change is given once"},
+  {"file": "src/platform/surface.js", "find": "if (device) note(device.inlineSize, device.blockSize);", "replace": "if (false) note(device.inlineSize, device.blockSize);", "why": "device pixels are ignored: the picture is blurred on a scaled screen", "test": "device pixels are taken where the browser says them, else css pixels times the ratio"},
+  {"file": "src/platform/surface.js", "find": "const scale = Math.min(1, max / width, max / height);", "replace": "const scale = 1;", "why": "a canvas larger than a picture can be is asked of the rhi", "test": "a canvas without pixels is hidden, and one beyond the largest picture keeps its shape"},
+  {"file": "src/platform/surface.js", "find": "      if (canvas === element) return;\n", "replace": "      if (element) return;\n", "why": "the canvas that replaced a dead one is never measured", "test": "another canvas is watched in its place and given the size, the same one is not watched again"}
+]

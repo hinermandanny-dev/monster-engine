@@ -197,6 +197,7 @@ function openContext(gl, { diag, validate, force, timers, stats, timings }) {
       return { format: 'rgba8unorm', usage: TextureUsage.RENDER_ATTACHMENT | (readable ? TextureUsage.COPY_SRC : 0) };
     },
     surfaceTexture: () => present.surface(),
+    readCanvas: readback.readCanvas,
     // The surface keeps its picture here; WebGPU's starts each frame empty, so the first pass to load it finds it so.
     beginFrame() { frame.fresh = true; },
     createEncoder: () => createRecorder(stats),

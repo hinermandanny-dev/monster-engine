@@ -95,6 +95,9 @@ export async function openWebGPU({ gpu, diag, validate, timings, onLost }) {
       return { format, usage };
     },
     surfaceTexture: () => context.getCurrentTexture(),
+    // The canvas's texture is what is shown.
+    readCanvas: (label, width, height) => encoding.readTexture(label, context.getCurrentTexture(),
+      { mipLevel: 0, x: 0, y: 0, z: 0, width, height, depth: 1, bytes: 4, format: gpu.getPreferredCanvasFormat(), aspect: 'all' }),
     info: { vendor, architecture, device: model, description, software: /swiftshader|llvmpipe|software/i.test(`${vendor} ${architecture} ${description}`) },
     features: new Set(features), limits, caps,
 

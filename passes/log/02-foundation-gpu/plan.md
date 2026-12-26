@@ -467,6 +467,15 @@ that names `needs` runs where the flags are and is held by its probes alone; the
 Times are in `rhi/timing.js` (shared) and `webgl2/timer.js`. Chrome's ANGLE on SwiftShader does answer timer queries;
 Firefox here has none.)
 
+(as built, part 11: the choice and the check are `rhi/boot.js` and `rhi/probe.js`, over `createRhi`, not inside it: the check
+draws through the rhi's own public calls, so it needs a whole one. The surface read of section 10 shows only our own texture
+on WebGL2, so the check reads the canvas itself through a new `rhi.readCanvas()` (after `present.js`, through a pixel pack
+buffer), which is what would catch a picture that never reaches the screen. A browser without WebGPU is noted at info level,
+so that a clean start prints nothing; a backend that fails its check is a warning. The canvas stays hidden until the first
+frame, because the check draws on it. `describe()` also says `boot` (backends given up, each with its steps and log) and
+`validating`; `pixelRatio` is added by the app. `fault.fatal(value, links)` carries the reload links. The body of the page
+must have no background: it is painted over a canvas behind it.)
+
 Dependencies are in order. The "Finished means" lines are proven by parts 3-9 (matching pictures), 10 (loss) and 2 and 12
 (nothing left). From part 3 on, every scene is written restorable, so part 10 changes no scene.
 

@@ -5,11 +5,11 @@
 // compile(record) -> Promise, writeBuffer(record, offset, bytes, from, length), writeTexture(record, region, bytes), checked(),
 // dispose(), beginFrame(),
 // createEncoder(), submit(encoders, count), readTexture(label, native, region), readBuffer(label, native, offset, size),
-// configure(canvas, readable) -> { format, usage }, surfaceTexture(), isLost(), lose(options), restored (a promise, or null
+// configure(canvas, readable) -> { format, usage }, surfaceTexture(), readCanvas(label, width, height), isLost(), lose(options), restored (a promise, or null
 // where a lost device is never handed back), abandon(), detach() }. Its opener takes onLost(info), and calls it when the
 // device goes; loss.js says what happens then.
 // `record.desc` is the normalised descriptor, whose references are wrappers: `wrapper.record.native` is the native object.
-import { RhiError, LIMITS, BufferUsage, codeOf } from './types.js';
+import { RhiError, LIMITS, BufferUsage, TextureUsage, codeOf } from './types.js';
 import { createEncoding } from './encoder.js';
 import { checkReadTexture, checkReadBuffer } from './passcheck.js';
 import { formatInfo, formatSupport, textureBytes } from './formats.js';
@@ -22,6 +22,7 @@ import { createRing, UNIFORM_RING } from './ring.js';
 import { createUploads } from './uploads.js';
 import { createTimings } from './timing.js';
 import { createRecovery, LOSS_LIMIT, RESTORE_WAIT_MS } from './loss.js';
+import { swapCanvas } from './canvas.js';
 import { openWebGPU } from './webgpu/backend.js';
 import { openWebGL2 } from './webgl2/backend.js';
 
@@ -89,17 +90,11 @@ async function openBackend({ backend, gpu, canvas, diag, validate, force, readab
 }
 
 // canvas, gpu (navigator.gpu), log and timers are handed in, so this runs against fakes in Node.
-// A canvas element like this one, in its place; null where there is no document to do that in.
-function swapCanvas(old) {
-  if (!old.cloneNode || !old.replaceWith) return null;
-  const next = old.cloneNode(false);
-  old.replaceWith(next);
-  return next;
-}
-
+// reason and boot: what boot.js says about the choice of backend, for the report.
 // lossLimit, restoreWait and replaceCanvas(old) -> canvas are loss.js's, given by tests and by whoever owns the canvas.
 export async function createRhi({ canvas, gpu, backend = 'auto', validate = false, log = null, force = {}, readableSurface = false,
-  timers = globalThis, now = () => performance.now(), lossLimit = LOSS_LIMIT, restoreWait = RESTORE_WAIT_MS, replaceCanvas = swapCanvas } = {}) {
+  timers = globalThis, now = () => performance.now(), lossLimit = LOSS_LIMIT, restoreWait = RESTORE_WAIT_MS, replaceCanvas = swapCanvas,
+  reason = null, boot = null } = {}) {
   const diag = createDiag(log);
   const stats = { submits: 0, skippedDraws: 0, skippedDispatches: 0, droppedSubmits: 0, streamGrowths: 0, ringPages: 0, untimedPasses: 0 };
   const timings = createTimings(stats);
@@ -132,7 +127,6 @@ export async function createRhi({ canvas, gpu, backend = 'auto', validate = fals
     dead: (why) => tell('dead', why),
   });
   const opened = await openBackend({ backend, gpu, canvas, diag, validate, force, readableSurface, timers, stats, timings, listener: recovery.listener });
-  const { reason } = opened;
   device = opened.device;
   const support = formatSupport(device.name, device.features);
   const cache = new Map(), pending = new Set();
@@ -373,13 +367,24 @@ export async function createRhi({ canvas, gpu, backend = 'auto', validate = fals
       });
       return { data, width: region.width, height: region.height, layers: region.depth, bytesPerRow: region.width * region.bytes, format: region.format };
     },
+    // What the screen is given of the surface: asked for in the task that drew it, as readTexture of the surface is, but read
+    // from the canvas, after whatever a backend does to show it. -> as readTexture, the whole canvas.
+    async readCanvas() {
+      const width = canvas?.width, height = canvas?.height;
+      const data = await read(() => {
+        if (!surface) throw new RhiError('usage', 'there is no canvas to read', 'surface');
+        if (!(surfaceView.texture.usage & TextureUsage.COPY_SRC)) throw new RhiError('usage', 'the surface was not made to be read', 'surface');
+        return device.readCanvas('canvas', width, height);
+      });
+      return { data, width, height, layers: 1, bytesPerRow: width * 4, format: surface.format };
+    },
     readBuffer(buffer, offset = 0, size = (buffer?.size ?? 0) - offset) {
       return read(() => {
         checkReadBuffer(buffer, offset, size, { isLive });
         return device.readBuffer(buffer.label, buffer.record.native, offset, size, buffer.usage);
       });
     },
-    reason,
+    reason: reason ?? opened.reason,
     caps: Object.freeze({ ...device.caps }),
     info: Object.freeze({ ...device.info }),
     limits: LIMITS,
@@ -551,7 +556,7 @@ export async function createRhi({ canvas, gpu, backend = 'auto', validate = fals
         if (r.wrapper.state === 'failed') pipelines.failed.push({ label: r.label, error: r.wrapper.error.message });
         else if (r.wrapper.state) pipelines[r.wrapper.state]++;
       }
-      return { backend: device.name, state: recovery.state, losses: recovery.losses, reason, internalResources: totals.internal, info: { ...device.info }, features: [...device.features].sort(), limits: { ...device.limits },
+      return { backend: device.name, state: recovery.state, losses: recovery.losses, reason: rhi.reason, boot, validating: validate, internalResources: totals.internal, info: { ...device.info }, features: [...device.features].sort(), limits: { ...device.limits },
         caps: { ...device.caps }, formats: [...support.keys()], errorCount: diag.errors, log: diag.entries(), timings: { ...timings.values },
         resources: { count: totals.count, bytes: totals.bytes, byKind: totals.byKind }, pipelines, stats: { ...stats },
         surface: surface && { format: surface.format, width: canvas.width, height: canvas.height } };

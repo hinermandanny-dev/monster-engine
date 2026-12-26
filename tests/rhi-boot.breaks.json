@@ -1,0 +1,7 @@
+[
+  {"file": "src/rhi/probe.js", "find": "const offsets = new Uint32Array([256]);", "replace": "const offsets = [256];", "why": "the check breaks a portable rule, and real WebGPU throws", "test": "the self-check keeps every portable rule on both, reads its pictures, and each step says what it expected and got"},
+  {"file": "src/rhi/boot.js", "find": "    if (boot.tried.length) canvas = replaceCanvas(canvas) ?? canvas;\n", "replace": "", "why": "the next backend is given a canvas that already has another context", "test": "a backend that is given up leaves the canvas, and the next one gets a fresh one"},
+  {"file": "src/rhi/boot.js", "find": "backend === 'auto' ? ['webgpu', 'webgl2'] : [backend]", "replace": "['webgpu', 'webgl2']", "why": "?backend= is not obeyed", "test": "a backend asked for by name is the only one tried, and an unknown name is refused"},
+  {"file": "src/rhi/boot.js", "find": "log?.write(e.code === 'no-webgpu' ? 'info' : 'warn',", "replace": "log?.write('info',", "why": "a backend that fails its check is passed over in silence", "test": "a browser without WebGPU is noted quietly, a backend that fails its check is warned of"},
+  {"file": "src/rhi/probe.js", "find": "const steps = await Promise.race([drawn(), late]);", "replace": "const steps = await drawn();", "why": "a driver that never answers leaves the page waiting for ever", "test": "a driver that never answers is given up"}
+]

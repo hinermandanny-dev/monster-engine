@@ -9,7 +9,7 @@ const TITLES = {
   fatal: 'The program cannot continue.',
 };
 const NO_FAULT = 'Report, no fault';
-let first = null, later = 0, booted = false, context = () => ({}), attached = () => ({}), countLine = null;
+let first = null, later = 0, actions = [], booted = false, context = () => ({}), attached = () => ({}), countLine = null;
 const listeners = [];
 
 function describe(value) {
@@ -70,16 +70,19 @@ function show() {
     area.value = shown;
   });
   button('Save report', save);
+  // Where to go from here, as whoever raised it says.
+  for (const { label, href } of actions) element(bar, 'a', label, 'margin-right:12px;color:inherit').href = href;
   countLine = element(screen, 'p');
 }
 
-function raise(kind, message, stack = '') {
+function raise(kind, message, stack = '', links = []) {
   if (first) {
     later++;
     countLine.textContent = `Further faults after this one: ${later}`;
     return;
   }
   first = { kind, message, stack };
+  actions = links;
   // Stop first, so that what the report says about the program no longer moves.
   for (const fn of listeners) {
     try { fn(); } catch { /* the screen matters more than a listener */ }
@@ -107,7 +110,8 @@ addEventListener('load', () => { if (!booted) raise('boot', 'The main script sto
 
 window.ME_FAULT = {
   booted() { booted = true; },
-  fatal(value) { const d = describe(value); raise('fatal', d.message, d.stack); },
+  // links: [{ label, href }], shown with the report: what the player can do now.
+  fatal(value, links) { const d = describe(value); raise('fatal', d.message, d.stack, links); },
   // fn returns the lines a report should carry about the running program: { name: string or array of strings }. attach
   // returns the long ones, { name: string }, which go into the copied and saved report but not onto the screen.
   setContext(fn, attach = () => ({})) { context = fn; attached = attach; },

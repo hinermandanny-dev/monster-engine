@@ -62,7 +62,14 @@ test('the page carries the hash of the first 600 ticks of the proving scenario',
 
 test('a big-endian machine is refused in words', async (t) => {
   const { html } = await page(copy(t));
-  class Swapped { constructor() { return [0]; } }
+  // A view of two bytes shows them the other way round; every other array is as ever, for modules make their tables with
+  // them as they are loaded.
+  class Swapped extends Uint8Array {
+    constructor(...of) {
+      super(...of);
+      if (of[0]?.byteLength === 2 && this[0] === 1) this.reverse();
+    }
+  }
   assert.match(run(html, { Uint8Array: Swapped }), /big-endian/);
 });
 

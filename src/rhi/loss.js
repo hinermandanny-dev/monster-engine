@@ -23,7 +23,7 @@ export function lostDevice({ name, info, features, limits, caps, screen }) {
   return { name, info, features, limits, caps, screen,
     create: () => null, destroy: nothing, createView: () => null, writeBuffer: nothing, writeTexture: nothing, beginFrame: nothing,
     createEncoder: () => NO_ENCODER, submit: nothing, surfaceTexture: () => null,
-    readTexture: gone, readBuffer: (label) => gone(label),
+    readTexture: gone, readBuffer: (label) => gone(label), readCanvas: (label) => gone(label),
     // Pipelines asked for now are built with the others, when there is a device again.
     compile: null,
     checked: () => Promise.resolve(), isLost: () => true, lose: nothing, restored: null, abandon: nothing, detach: nothing, dispose: nothing };

@@ -1,0 +1,68 @@
+// Which backend the game takes, and the self-check behind the choice (rhi/boot.js, rhi/probe.js), over the fakes. They draw
+// no pixels, so here the check runs to its reads and refuses what comes back; that it passes on a driver that draws is
+// boot.test.mjs's.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { bootRhi } from '../src/rhi/boot.js';
+import { fakeGpu } from './fake/gpu.mjs';
+import { fakeGl } from './fake/gl.mjs';
+
+// Both fakes behind one set of options, and what was done with the canvas. The canvases that replace a spent one are the
+// WebGL2 fake's.
+function machine({ webgpu = true, gpu, gl } = {}) {
+  const a = fakeGpu(gpu), b = fakeGl(gl);
+  const replaced = [], written = [];
+  const options = { gpu: webgpu ? a.gpu : undefined, canvas: webgpu ? a.canvas : b.canvas,
+    replaceCanvas: (old) => { replaced.push(old); return b.canvas; },
+    log: { write: (level, system, code, message) => written.push({ level, code, message }) } };
+  return { a, b, options, replaced, written };
+}
+const refused = (promise) => promise.then(() => assert.fail('a backend that draws nothing was taken'), (e) => e);
+const STEPS = ['clear', 'textured triangle, uniform at a dynamic offset', 'depth test', 'on the canvas: clear',
+  'on the canvas: textured triangle, uniform at a dynamic offset', 'on the canvas: depth test', 'no error from the driver'];
+
+test('the self-check keeps every portable rule on both, reads its pictures, and each step says what it expected and got', async () => {
+  const m = machine();
+  const error = await refused(bootRhi({ ...m.options, validate: true }));
+  assert.equal(error.code, 'no-graphics');
+  assert.deepEqual(error.boot.tried.map((t) => [t.backend, t.code]), [['webgpu', 'probe'], ['webgl2', 'probe']]);
+  for (const tried of error.boot.tried) {
+    assert.deepEqual(tried.steps.map((s) => s.name), STEPS, `${tried.backend}: ${tried.error}`);
+    assert.deepEqual(tried.steps.at(-1), { name: 'no error from the driver', expected: [0], got: [0], ok: true }, `${tried.backend}: ${JSON.stringify(tried.log)}`);
+    assert.match(tried.error, /failed at "clear": expected 0,0,255,255, got /);
+  }
+  assert.match(error.message, /^WebGPU: .*self-check.*; WebGL2: .*self-check/);
+});
+
+test('a backend that is given up leaves the canvas, and the next one gets a fresh one', async () => {
+  const m = machine();
+  await refused(bootRhi(m.options));
+  assert.equal(m.replaced.length, 1);
+  assert.equal(m.replaced[0], m.a.canvas);
+  assert.equal(m.a.live(), 0, 'the WebGPU that was given up holds something');
+  assert.equal(m.b.live(), 0, 'the WebGL2 that was given up holds something');
+});
+
+test('a backend asked for by name is the only one tried, and an unknown name is refused', async () => {
+  const m = machine({ webgpu: false });
+  const error = await refused(bootRhi({ ...m.options, backend: 'webgl2' }));
+  assert.deepEqual(error.boot.tried.map((t) => t.backend), ['webgl2']);
+  assert.equal(error.boot.asked, 'webgl2');
+  assert.equal(m.replaced.length, 0);
+  await assert.rejects(bootRhi({ ...m.options, backend: 'metal' }), { code: 'backend' });
+});
+
+test('a browser without WebGPU is noted quietly, a backend that fails its check is warned of', async () => {
+  const m = machine({ webgpu: false });
+  const error = await refused(bootRhi(m.options));
+  assert.equal(error.boot.tried[0].code, 'no-webgpu');
+  assert.deepEqual(m.written.filter((w) => w.code === 'backend-refused').map((w) => [w.level, w.message.split(':')[0]]), [['info', 'webgpu'], ['warn', 'webgl2']]);
+});
+
+test('a driver that never answers is given up', async () => {
+  const m = machine({ webgpu: false });
+  // The rhi's own timers run; only the check's long one comes at once.
+  const timers = { setTimeout: (fn, ms) => setTimeout(fn, ms === 12_345 ? 0 : ms), clearTimeout };
+  const error = await refused(bootRhi({ ...m.options, backend: 'webgl2', timers, probeTimeout: 12_345 }));
+  assert.match(error.message, /no answer in 12.345 s/);
+});
