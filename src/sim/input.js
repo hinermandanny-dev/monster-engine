@@ -14,13 +14,16 @@ export class Input {
     this.pending = records(Math.max(1, capacity));
     this.current = records(Math.max(1, capacity));   // the running tick's: count, type, a, b, x, y, z
     this.grown = 0;
+    this.scratch = new Float64Array(3);
   }
 
-  push(type, a = 0, b = 0, x = 0, y = 0, z = 0) {
+  // x, y and z are read from src[at..at+2], so that a command queued every frame boxes no number (plan.md section 4): for
+  // a source that runs that often. src is a Float64Array; another kind of array would make the reads here box again.
+  pushAt(type, a, b, src, at) {
     if (!(Number.isInteger(type) && type >= 0 && type <= 0xffff)) throw new Error(`input type ${type}: need a whole number from 0 to 65535`);
     if ((a | 0) !== a || (b | 0) !== b) throw new Error(`input ${type}: a and b must be 32-bit whole numbers`);
     // A recording is text, which has no way to say NaN, an infinity or -0: none of them reaches the sim.
-    if (!(Number.isFinite(x) && Number.isFinite(y) && Number.isFinite(z))) throw new Error(`input ${type}: x, y and z must be finite numbers`);
+    if (!(Number.isFinite(src[at]) && Number.isFinite(src[at + 1]) && Number.isFinite(src[at + 2]))) throw new Error(`input ${type}: x, y and z must be finite numbers`);
     let p = this.pending;
     const n = p.count;
     if (n === p.type.length) {
@@ -30,8 +33,15 @@ export class Input {
       p = this.pending = wider;
       this.grown += 1;
     }
-    p.type[n] = type; p.a[n] = a; p.b[n] = b; p.x[n] = x + 0; p.y[n] = y + 0; p.z[n] = z + 0;
+    p.type[n] = type; p.a[n] = a; p.b[n] = b; p.x[n] = src[at] + 0; p.y[n] = src[at + 1] + 0; p.z[n] = src[at + 2] + 0;
     p.count = n + 1;
+  }
+
+  push(type, a = 0, b = 0, x = 0, y = 0, z = 0) {
+    const s = this.scratch;
+    // Anything that is not a finite number goes in as NaN, to be refused, not converted.
+    s[0] = Number.isFinite(x) ? x : NaN; s[1] = Number.isFinite(y) ? y : NaN; s[2] = Number.isFinite(z) ? z : NaN;
+    this.pushAt(type, a, b, s, 0);
   }
 
   // The start of a tick. `into` is the object systems hold on to; its arrays change places with the queue's.

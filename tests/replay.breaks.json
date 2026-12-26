@@ -4,5 +4,8 @@
   {"file": "src/sim/replay.js", "find": "ticks: sim.tick + (failed ? 1 : 0), failed,", "replace": "ticks: sim.tick, failed,", "why": "the tick that failed is left off", "test": "a run that failed fails again when played"},
   {"file": "src/sim/replay.js", "find": "return { tick: x.tick, sections: [...names].filter((n) => x.sections?.[n] !== y.sections?.[n]) };", "replace": "return { tick: x.tick, sections: [...names] };", "why": "the finder names everything", "test": "the desync finder names the first tick and the parts that differ"},
   {"file": "src/sim/replay.js", "find": "if (sim.tick !== 0 || sim.broken) throw", "replace": "if (false) throw", "why": "a recording starts in the middle of a run", "test": "a recording starts at tick 0, is alone, and is not restored into"},
-  {"file": "src/sim/input.js", "find": "p.x[n] = x + 0;", "replace": "p.x[n] = x;", "why": "-0 reaches the sim and is lost in the text", "test": "input that a recording could not hold is refused or made plain"}
+  {"file": "src/sim/input.js", "find": "p.y[n] = src[at + 1] + 0;", "replace": "p.y[n] = src[at + 1];", "why": "-0 reaches the sim and is lost in the text", "test": "input that a recording could not hold is refused or made plain"},
+  {"file": "src/sim/input.js", "find": "s[0] = Number.isFinite(x) ? x : NaN;", "replace": "s[0] = x;", "why": "text is turned into a number", "test": "input that a recording could not hold is refused or made plain"},
+  {"file": "src/sim/input.js", "find": "p.z[n] = src[at + 2] + 0;", "replace": "p.z[n] = src[2] + 0;", "why": "the offset is ignored", "test": "input read from an array arrives the same and is held to the same rules"},
+  {"file": "src/sim/input.js", "find": "Number.isFinite(src[at + 2])", "replace": "true", "why": "NaN read from an array reaches the sim", "test": "input read from an array arrives the same and is held to the same rules"}
 ]

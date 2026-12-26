@@ -250,8 +250,15 @@ As built (part 9, first session): `sim/proving/scenario.js`, `alloc.test`, `dete
 worded in section 14, both forced by measurement. V8 itself now and then puts something on the heap once, in one slice (an
 empty loop shows it too), so the ten slices may be taken up to three times and one set must be exactly baseline throughout;
 background compilation is off while counting. Input is queued between slices, outside the count: a rarely run `input.push`
-stays in a slow compiler tier and costs about 100 bytes a command there. The build stamp and the page's self-check are not
+stays in a slow compiler tier and costs about 100 bytes a command there (see below: this no longer holds). The build stamp and the page's self-check are not
 built yet.
+
+Input, settled at closing: queuing now happens inside the count, a command every tick. Two causes were found. Code run once
+in 97 ticks is interpreted, where every double is boxed; that is V8, and nothing a held input does. And a call taking x, y, z
+as arguments boxes each one that is not a small integer wherever it is not inlined, which is the hot-path rule of section 4
+broken by the API. `input.pushAt(type, a, b, src, at)` reads them from a `Float64Array` and allocates nothing, also with
+inlining off; `push` stays as the scalar form for cold code and copies into such an array (a plain array there made the
+reads in `pushAt` box again). Pass 24 queues held sticks with `pushAt`.
 
 ## 10. Jobs
 ```

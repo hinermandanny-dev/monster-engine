@@ -97,4 +97,16 @@ test('input that a recording could not hold is refused or made plain', () => {
   sim.input.push(1, 0, 0, -0, -0, -0);
   const p = sim.input.pending;
   assert.ok(Object.is(p.x[0], 0) && Object.is(p.y[0], 0) && Object.is(p.z[0], 0));
+  // Not converted: a number as text is not a number.
+  assert.throws(() => sim.input.push(1, 0, 0, '2'), /finite/);
+});
+
+test('input read from an array arrives the same and is held to the same rules', () => {
+  const sim = make(9), src = Float64Array.of(9, 0.5, -0, -2.25, NaN);
+  sim.input.pushAt(3, 4, -5, src, 1);
+  const p = sim.input.pending;
+  assert.deepEqual([p.count, p.type[0], p.a[0], p.b[0], p.x[0], p.y[0], p.z[0]], [1, 3, 4, -5, 0.5, 0, -2.25]);
+  assert.ok(Object.is(p.y[0], 0));
+  assert.throws(() => sim.input.pushAt(3, 0, 0, src, 2), /finite/);
+  assert.equal(p.count, 1);
 });

@@ -29,9 +29,16 @@ export function probe(used, gc) {
   const channel = sim.channels[0];
   const seen = new Uint32Array(1);
   const see = (outbox, i) => { seen[0] += outbox.data.cell[i]; };
-  // A tick, and what presentation does after it. Input is queued between slices, outside what is counted: the claim is
-  // about ticks. Queuing a command is an event from outside and does cost a little (notes.md).
-  const step = () => { sim.step(); channel.outbox.drain(see); };
+  // A tick as play makes it: a held stick queues a command before it, and presentation drains the outbox after it. The
+  // command goes by pushAt, the form for input that comes every frame; it adds nothing to the wind (a = 0).
+  const stick = new Float64Array(3);
+  const step = () => {
+    stick[0] = (sim.tick & 7) * 0.125 - 0.5;
+    stick[2] = (sim.tick & 3) * 0.25 - 0.4;
+    sim.input.pushAt(PUFF, 0, 0, stick, 0);
+    sim.step();
+    channel.outbox.drain(see);
+  };
   const kept = new Array(64).fill(null);
   const slice = () => { for (let i = 0; i < TICKS; i++) step(); };
   const leaky = () => {

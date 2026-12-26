@@ -1,4 +1,4 @@
-// Zero bytes per entity update, measured (plan.md section 14, part 9), in the two engines that can count.
+// Zero bytes per entity update, with a command of input in every tick, measured (plan.md section 14, part 9), in the two engines that can count.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';

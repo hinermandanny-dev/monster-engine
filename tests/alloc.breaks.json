@@ -1,5 +1,7 @@
 [
   { "file": "src/sim/proving/scenario.js", "find": "const chunk = still.chunks[c];\n        const px = ctx.write", "replace": "const chunk = still.chunks[c];\n        T.last = { chunk };\n        const px = ctx.write", "why": "a system allocates one object per chunk" },
   { "file": "tests/golden/alloc-probe.js", "find": "kept[c & 63] = { chunk: c };", "replace": "kept[c & 63] = c;", "why": "the control stops allocating, so nothing shows that allocation can be seen", "test": "a million entity updates allocate nothing in node" },
-  { "file": "src/core/quat.js", "find": "const s = a[ao] * b[bo] + a[ao + 1] * b[bo + 1] + a[ao + 2] * b[bo + 2] + a[ao + 3] * b[bo + 3] < 0 ? -u : u;", "replace": "const s = dot(a, ao, b, bo) < 0 ? -u : u;", "why": "a kernel returns a double, which is boxed where it is not inlined", "test": "the per-entity functions of core allocate nothing, also with inlining off" }
+  { "file": "src/core/quat.js", "find": "const s = a[ao] * b[bo] + a[ao + 1] * b[bo + 1] + a[ao + 2] * b[bo + 2] + a[ao + 3] * b[bo + 3] < 0 ? -u : u;", "replace": "const s = dot(a, ao, b, bo) < 0 ? -u : u;", "why": "a kernel returns a double, which is boxed where it is not inlined", "test": "the per-entity functions of core allocate nothing, also with inlining off" },
+  {"file": "src/sim/input.js", "find": "p.count = n + 1;", "replace": "p.count = n + 1; this.last = { x: src[at] };", "why": "queuing a command makes garbage", "test": "a million entity updates allocate nothing in node"},
+  {"file": "src/sim/input.js", "find": "p.count = n + 1;", "replace": "p.count = n + 1; this.last = { x: src[at] };", "why": "queuing a command makes garbage", "test": "a million entity updates allocate nothing in chrome"}
 ]
