@@ -1,0 +1,136 @@
+// The WebGL2 twin (plan.md section 7).
+import { BufferUsage, RhiError } from '../types.js';
+import { FAMILIES } from '../formats.js';
+import { createTextures } from './textures.js';
+import { bindingPoints, linkProgram } from './programs.js';
+
+export const CONTEXT_ATTRIBUTES = { alpha: false, antialias: false, depth: false, stencil: false, preserveDrawingBuffer: false,
+  powerPreference: 'high-performance' };
+export const EXTENSIONS = ['EXT_color_buffer_float', 'OES_texture_float_linear', 'EXT_float_blend', 'OES_draw_buffers_indexed',
+  'EXT_clip_control', 'KHR_parallel_shader_compile', 'EXT_texture_filter_anisotropic', 'EXT_disjoint_timer_query_webgl2',
+  ...new Set(Object.values(FAMILIES).flatMap(([, linear, srgb]) => (srgb ? [linear, srgb] : [linear])))];
+// For tests and diagnosis: behave as a driver without the extension.
+const FORCED = { noClipControl: 'EXT_clip_control', noParallelCompile: 'KHR_parallel_shader_compile', noDrawBuffersIndexed: 'OES_draw_buffers_indexed' };
+
+export async function openWebGL2({ canvas, diag, validate, force }) {
+  const gl = canvas?.getContext('webgl2', CONTEXT_ATTRIBUTES);
+  if (!gl) throw new RhiError('no-webgl2', 'this browser gives no WebGL2 context');
+  const hidden = new Set(Object.entries(FORCED).filter(([name]) => force[name]).map(([, extension]) => extension));
+  const ext = new Map(), constants = new Map();
+  for (const name of EXTENSIONS) {
+    const got = !hidden.has(name) && gl.getExtension(name);   // asking is what enables it
+    if (!got) continue;
+    ext.set(name, got);
+    for (const key in got) if (typeof got[key] === 'number') constants.set(key, got[key]);
+  }
+  if (!ext.has('EXT_color_buffer_float')) throw new RhiError('extension', 'WebGL2 here lacks EXT_color_buffer_float');
+  const glc = (name) => {
+    const value = gl[name] ?? constants.get(name);
+    if (value === undefined) throw new RhiError('constant', `WebGL2 has no constant ${name}`);
+    return value;
+  };
+  const get = (name) => gl.getParameter(gl[name]);
+  if (get('MAX_SAMPLES') < 4) throw new RhiError('limit', `the driver's MAX_SAMPLES is ${get('MAX_SAMPLES')}, the game needs 4`);
+  const limits = {
+    uniformBindingSize: get('MAX_UNIFORM_BLOCK_SIZE'),
+    uniformOffsetAlignment: get('UNIFORM_BUFFER_OFFSET_ALIGNMENT'),
+    uniformBuffersPerStage: Math.min(get('MAX_VERTEX_UNIFORM_BLOCKS'), get('MAX_FRAGMENT_UNIFORM_BLOCKS')),
+    texturesPerStage: Math.min(get('MAX_TEXTURE_IMAGE_UNITS'), get('MAX_VERTEX_TEXTURE_IMAGE_UNITS')),
+    texturePairsPerProgram: get('MAX_COMBINED_TEXTURE_IMAGE_UNITS') - 1,
+    vertexAttributes: get('MAX_VERTEX_ATTRIBS'),
+    colorTargets: Math.min(get('MAX_COLOR_ATTACHMENTS'), get('MAX_DRAW_BUFFERS')),
+    interStageVariables: get('MAX_VARYING_VECTORS'),
+    textureSize2d: get('MAX_TEXTURE_SIZE'),
+    textureSize3d: get('MAX_3D_TEXTURE_SIZE'),
+    textureLayers: get('MAX_ARRAY_TEXTURE_LAYERS'),
+  };
+  // Zero to one depth, as WebGPU has it.
+  const clip = ext.get('EXT_clip_control');
+  if (clip) clip.clipControlEXT(clip.LOWER_LEFT_EXT, clip.ZERO_TO_ONE_EXT);
+  const textures = createTextures(gl, glc, ext);
+
+  // The driver's own check of what was just asked, so that an error names the object.
+  function check(label) {
+    if (!validate) return;
+    const error = gl.getError();
+    if (error !== gl.NO_ERROR && error !== gl.CONTEXT_LOST_WEBGL) diag.error('driver', `GL error 0x${error.toString(16)}`, label);
+  }
+
+  // An index buffer lives on the one target WebGL2 lets it, which is part of the bound vertex array.
+  function bindBuffer(usage, buffer) {
+    const target = usage & BufferUsage.INDEX ? gl.ELEMENT_ARRAY_BUFFER : gl.ARRAY_BUFFER;
+    if (target === gl.ELEMENT_ARRAY_BUFFER) gl.bindVertexArray(null);
+    gl.bindBuffer(target, buffer);
+    return target;
+  }
+
+  // null from a create call means the context is lost; everything downstream accepts it (plan.md 7.6).
+  const make = {
+    buffer({ size, usage }) {
+      const buffer = gl.createBuffer();
+      if (buffer) gl.bufferData(bindBuffer(usage, buffer), size, usage & BufferUsage.COPY_DST ? gl.DYNAMIC_DRAW : gl.STATIC_DRAW);
+      return buffer;
+    },
+    texture: textures.create,
+    sampler: textures.createSampler,
+    'bind-group-layout': () => null,
+    'pipeline-layout': (d) => bindingPoints(d.bindGroupLayouts),
+    'bind-group': () => null,
+    // Programs are linked per layout when a pipeline first asks, and belong to the module.
+    'shader-module': () => ({ programs: new Map() }),
+  };
+  const free = {
+    buffer: (native) => gl.deleteBuffer(native),
+    texture: textures.destroy,
+    sampler: (native) => gl.deleteSampler(native),
+    'shader-module': (native) => { for (const p of native.programs.values()) gl.deleteProgram(p.program); native.programs.clear(); },
+  };
+
+  const debug = gl.getExtension('WEBGL_debug_renderer_info');
+  const renderer = String(gl.getParameter(debug ? debug.UNMASKED_RENDERER_WEBGL : gl.RENDERER));
+  const vendor = String(gl.getParameter(debug ? debug.UNMASKED_VENDOR_WEBGL : gl.VENDOR));
+
+  return {
+    name: 'webgl2',
+    gl,
+    info: { vendor, renderer, version: String(gl.getParameter(gl.VERSION)), software: /swiftshader|llvmpipe|software/i.test(renderer) },
+    features: new Set(ext.keys()), limits,
+    caps: { compute: false, storageBuffers: false, storageTextures: false, indirect: false, indirectFirstInstance: false,
+      timestamps: ext.has('EXT_disjoint_timer_query_webgl2'), float32Filter: ext.has('OES_texture_float_linear'),
+      float32Blend: ext.has('EXT_float_blend'), independentBlend: ext.has('OES_draw_buffers_indexed'), depthBiasClamp: false },
+
+    create(record) {
+      const native = make[record.kind](record.desc);
+      check(record.label);
+      return native;
+    },
+    destroy(record) {
+      if (record.native) free[record.kind]?.(record.native);
+    },
+    createView: () => null,   // a GL view is the texture with a level range, set when it is bound
+    async compile({ label, desc }) {
+      await null;   // never inside the call that asked, as on WebGPU
+      const module = desc.vertex.module.record, layout = desc.layout.record;
+      if (!module.native) throw new RhiError('destroyed', 'the module is gone', label);
+      let program = module.native.programs.get(layout.id);
+      if (!program) {
+        program = linkProgram(gl, label, module.desc, layout.native, !!clip);
+        module.native.programs.set(layout.id, program);
+        check(label);
+      }
+      return program;
+    },
+    writeBuffer(record, offset, bytes) {
+      if (!record.native) return;
+      gl.bufferSubData(bindBuffer(record.desc.usage, record.native), offset, bytes);
+      check(record.label);
+    },
+    writeTexture(record, region, bytes) {
+      if (!record.native) return;
+      textures.write(record.desc, record.native, region, bytes);
+      check(record.label);
+    },
+    async checked() {},
+    dispose: () => textures.dispose(),
+  };
+}

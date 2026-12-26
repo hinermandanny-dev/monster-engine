@@ -1,0 +1,247 @@
+// The hardware layer's front (plan.md section 4): one interface shaped like WebGPU. Everything a caller holds is a wrapper
+// over a record; checking, naming, sharing, counting and reporting happen here, once, and a backend only talks to its API.
+//
+// A backend is { name, info, features, limits, caps, create(record), destroy(record), createView(texture, desc),
+// compile(record) -> Promise, writeBuffer(record, offset, bytes), writeTexture(record, region, bytes), checked(), dispose() }.
+// `record.desc` is the normalised descriptor, whose references are wrappers: `wrapper.record.native` is the native object.
+import { RhiError, LIMITS } from './types.js';
+import { formatInfo, formatSupport, textureBytes } from './formats.js';
+import { createRecords } from './records.js';
+import { createValidator } from './validate.js';
+import { createDiag } from './diag.js';
+import { cacheKey } from './cache.js';
+import { openWebGPU } from './webgpu/backend.js';
+import { openWebGL2 } from './webgl2/backend.js';
+
+class Resource {
+  constructor(owner, record) { this.owner = owner; this.record = record; }
+  get id() { return this.record.id; }
+  get label() { return this.record.label; }
+  destroy() { this.owner.destroy(this); }
+}
+class Buffer extends Resource {
+  get size() { return this.record.desc.size; }
+  get usage() { return this.record.desc.usage; }
+}
+class Texture extends Resource {
+  constructor(owner, record) { super(owner, record); this.views = new Map(); }
+  get width() { return this.record.desc.width; }
+  get height() { return this.record.desc.height; }
+  get depthOrArrayLayers() { return this.record.desc.depthOrArrayLayers; }
+  get format() { return this.record.desc.format; }
+  get mipLevelCount() { return this.record.desc.mipLevelCount; }
+  get sampleCount() { return this.record.desc.sampleCount; }
+  get usage() { return this.record.desc.usage; }
+  createView(desc) { return this.owner.view(this, desc); }
+}
+class Pipeline extends Resource {
+  constructor(owner, record) { super(owner, record); this.state = 'pending'; this.error = null; }
+}
+const CLASSES = { buffer: Buffer, texture: Texture, sampler: Resource, 'bind-group-layout': Resource, 'bind-group': Resource,
+  'pipeline-layout': Resource, 'shader-module': Resource, 'render-pipeline': Pipeline, 'compute-pipeline': Pipeline };
+
+// The driver must offer at least the portable limits; a smaller one stops the boot by name.
+function checkLimits(limits) {
+  for (const [name, want] of Object.entries(LIMITS)) {
+    const got = limits[name];
+    if (got === undefined) continue;
+    // An alignment is the one limit that must not be larger.
+    if (name === 'uniformOffsetAlignment' ? got > want : got < want) throw new RhiError('limit', `the driver's ${name} is ${got}, the game needs ${want}`);
+  }
+}
+
+async function openBackend({ backend, gpu, canvas, diag, validate, force }) {
+  const open = {
+    webgpu: () => openWebGPU({ gpu, diag, validate }),
+    webgl2: () => openWebGL2({ canvas, diag, validate, force }),
+  };
+  if (backend !== 'auto') {
+    if (!open[backend]) throw new RhiError('backend', `there is no backend "${backend}"`);
+    return { device: await open[backend](), reason: 'asked for' };
+  }
+  let why;
+  try { return { device: await open.webgpu(), reason: 'WebGPU is there' }; }
+  catch (e) { why = e.message; diag.warn('no-webgpu', why); }
+  try { return { device: await open.webgl2(), reason: `WebGPU: ${why}` }; }
+  catch (e) { throw new RhiError('no-graphics', `WebGPU: ${why}; WebGL2: ${e.message}`); }
+}
+
+// canvas, gpu (navigator.gpu) and log are handed in, so this runs against fakes in Node.
+export async function createRhi({ canvas, gpu, backend = 'auto', validate = false, log = null, force = {} } = {}) {
+  const diag = createDiag(log);
+  const { device, reason } = await openBackend({ backend, gpu, canvas, diag, validate, force });
+  checkLimits(device.limits);
+  const support = formatSupport(device.name, device.features);
+  const cache = new Map(), pending = new Set();
+  let disposed = false;
+  const records = createRecords((record) => {
+    if (record.key) cache.delete(record.key);
+    // A pipeline still compiling has nothing to free yet; its arrival is handled below.
+    device.destroy(record);
+    record.native = null;
+  });
+  const isLive = (object, kind) => object instanceof Resource && object.owner === rhi && object.record.kind === kind &&
+    object.record.owners > 0 && records.isLive(object.record);
+  const check = createValidator({ backend: device.name, caps: device.caps, support, isLive });
+
+  // Every mistake is kept for the report before it is thrown where it was made.
+  function guard(fn) {
+    if (disposed) throw new RhiError('disposed', 'the rhi was disposed');
+    try { return fn(); }
+    catch (e) { diag.error(e.code ?? 'threw', e.message, ''); throw e; }
+  }
+
+  function make(kind, desc, { deps, bytes, key } = {}) {
+    const record = records.add(kind, desc, { deps, bytes, key });
+    const wrapper = new CLASSES[kind](rhi, record);
+    record.wrapper = wrapper;
+    return wrapper;
+  }
+  function create(kind, desc, options) {
+    const wrapper = make(kind, desc, options);
+    try { wrapper.record.native = device.create(wrapper.record); }
+    catch (e) { records.release(wrapper.record); throw e; }
+    return wrapper;
+  }
+  // Equal descriptors give one object, owned once more.
+  function shared(kind, desc, build) {
+    const key = cacheKey(kind, desc), found = cache.get(key);
+    if (found) { found.record.owners++; return found; }
+    const wrapper = build(key);
+    cache.set(key, wrapper);
+    return wrapper;
+  }
+
+  function pipeline(kind, desc, modules) {
+    return shared(kind, desc, (key) => {
+      const wrapper = make(kind, desc, { deps: [desc.layout.record, ...modules.map((m) => m.record)], key });
+      const record = wrapper.record;
+      const done = device.compile(record).then((native) => {
+        if (!records.isLive(record)) return;   // destroyed while compiling
+        record.native = native;
+        wrapper.state = 'ready';
+      }, (error) => {
+        if (!records.isLive(record)) return;
+        wrapper.state = 'failed';
+        wrapper.error = new RhiError(error.code ?? 'pipeline', error.message, record.label);
+        diag.error(wrapper.error.code, error.message, record.label);
+      }).finally(() => pending.delete(done));
+      pending.add(done);
+      return wrapper;
+    });
+  }
+
+  // A typed array, DataView or ArrayBuffer as bytes. As in WebGPU, dataOffset and size count elements of a typed array.
+  function bytesOf(data, dataOffset = 0, size) {
+    if (!ArrayBuffer.isView(data)) return new Uint8Array(data, dataOffset, size);
+    const unit = data.BYTES_PER_ELEMENT ?? 1, length = size ?? data.byteLength / unit - dataOffset;
+    if (data instanceof Uint8Array && dataOffset === 0 && length === data.length) return data;
+    return new Uint8Array(data.buffer, data.byteOffset + dataOffset * unit, length * unit);
+  }
+
+  const rhi = {
+    backend: device.name,
+    reason,
+    caps: Object.freeze({ ...device.caps }),
+    info: Object.freeze({ ...device.info }),
+    limits: LIMITS,
+    formats: support,
+    diag,
+
+    createBuffer: (desc) => guard(() => { const d = check.buffer(desc); return create('buffer', d, { bytes: d.size }); }),
+    createTexture: (desc) => guard(() => { const d = check.texture(desc); return create('texture', d, { bytes: textureBytes(formatInfo(d.format), d) }); }),
+    createSampler: (desc) => guard(() => { const d = check.sampler(desc); return shared('sampler', d, (key) => create('sampler', d, { key })); }),
+    createBindGroupLayout: (desc) => guard(() => {
+      const d = check.bindGroupLayout(desc);
+      return shared('bind-group-layout', d, (key) => create('bind-group-layout', d, { key }));
+    }),
+    createPipelineLayout: (desc) => guard(() => {
+      const d = check.pipelineLayout(desc);
+      return shared('pipeline-layout', d, (key) => create('pipeline-layout', d, { deps: d.bindGroupLayouts.map((l) => l.record), key }));
+    }),
+    // A group does not keep its buffers and textures alive: destroying one frees it at once.
+    createBindGroup: (desc) => guard(() => {
+      const d = check.bindGroup(desc);
+      return create('bind-group', d, { deps: [d.layout.record] });
+    }),
+    createShaderModule: (desc) => guard(() => create('shader-module', check.shaderModule(desc))),
+    createRenderPipeline: (desc) => guard(() => { const d = check.renderPipeline(desc); return pipeline('render-pipeline', d, [d.vertex.module]); }),
+    createComputePipeline: (desc) => guard(() => { const d = check.computePipeline(desc); return pipeline('compute-pipeline', d, [d.compute.module]); }),
+
+    view(texture, desc) {
+      return guard(() => {
+        if (!isLive(texture, 'texture')) throw new RhiError('destroyed', 'the texture was destroyed', texture.label);
+        const d = check.view(texture, desc);
+        const key = `${d.dimension} ${d.baseMipLevel} ${d.mipLevelCount} ${d.baseArrayLayer} ${d.arrayLayerCount} ${d.aspect}`;
+        let view = texture.views.get(key);
+        if (!view) texture.views.set(key, view = Object.freeze({ ...d, texture, native: device.createView(texture.record, d) }));
+        return view;
+      });
+    },
+
+    destroy(object) {
+      if (disposed) return;
+      if (!(object instanceof Resource) || object.owner !== rhi) throw new RhiError('foreign', 'not an object of this rhi', object?.label);
+      if (object.record.owners === 0) {
+        if (!validate) return;
+        guard(() => { throw new RhiError('destroyed', 'destroyed twice', object.label); });
+      }
+      records.release(object.record);
+    },
+
+    // Resolves when no pipeline is compiling and every check of the driver asked for so far has answered.
+    async pipelinesReady(onProgress) {
+      const total = pending.size;
+      while (pending.size) {
+        await Promise.race(pending);
+        onProgress?.(total - Math.min(total, pending.size), total);
+      }
+      await device.checked();
+      let ready = 0, failed = 0;
+      for (const r of records.values()) {
+        if (r.wrapper.state === 'ready') ready++;
+        else if (r.wrapper.state === 'failed') failed++;
+      }
+      return { ready, failed };
+    },
+
+    queue: {
+      writeBuffer(buffer, offset, data, dataOffset, size) {
+        guard(() => {
+          const bytes = bytesOf(data, dataOffset, size);
+          check.writeBuffer(buffer, offset, bytes, validate);
+          device.writeBuffer(buffer.record, offset, bytes);
+        });
+      },
+      writeTexture(dst, data, layout, size) {
+        guard(() => {
+          const bytes = bytesOf(data);
+          const region = check.writeTexture(dst, bytes, layout, size);
+          device.writeTexture(dst.texture.record, region, bytes);
+        });
+      },
+    },
+
+    report: () => records.report(),
+    // Everything a saved report needs to explain a picture that is wrong or missing.
+    describe() {
+      const totals = records.report();
+      const pipelines = { pending: 0, ready: 0, failed: [] };
+      for (const r of records.values()) {
+        if (r.wrapper.state === 'failed') pipelines.failed.push({ label: r.label, error: r.wrapper.error.message });
+        else if (r.wrapper.state) pipelines[r.wrapper.state]++;
+      }
+      return { backend: device.name, reason, info: { ...device.info }, features: [...device.features].sort(), limits: { ...device.limits },
+        caps: { ...device.caps }, formats: [...support.keys()], errorCount: diag.errors, log: diag.entries(),
+        resources: { count: totals.count, bytes: totals.bytes, byKind: totals.byKind }, pipelines };
+    },
+
+    dispose() {
+      if (disposed) return;
+      disposed = true;
+      records.clear();
+      device.dispose();
+    },
+  };
+  return rhi;
+}
