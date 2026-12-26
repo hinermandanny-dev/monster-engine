@@ -4,6 +4,7 @@ import { Schema } from '../src/sim/ecs/schema.js';
 import { World } from '../src/sim/ecs/world.js';
 import { Sim } from '../src/sim/sim.js';
 import { PHASES } from '../src/sim/schedule.js';
+import { place } from '../src/sim/ecs/context.js';
 
 function make() {
   const schema = new Schema();
@@ -87,4 +88,44 @@ test('an event must be emitted before it is read', () => {
   assert.throws(() => built((m) => ({ a: { reads: [m.hits], writes: [m.hits] } })), /cannot both emit and read hits/);
   assert.deepEqual(built((m) => ({ b: { reads: [m.hits] }, a: { writes: [m.hits], phase: 'think' } })), ['a', 'b']);
   assert.deepEqual(built((m) => ({ a: { reads: [m.hits], after: ['b'] }, b: { writes: [m.hits] } })), ['b', 'a']);
+});
+
+test('a system reaches another entity by its handle, within its declarations', () => {
+  const schema = new Schema();
+  const Pos = schema.component('pos', { x: 'f64' });
+  const Aim = schema.component('aim', { who: 'eid', saw: 'f64' });
+  const Tag = schema.component('tag');
+  const build = (reads) => {
+    const world = new World(schema), sim = new Sim(world, { verify: true }), at = place();
+    const hunters = world.query({ all: [Aim] }), said = [];
+    const prey = world.spawn(world.prefab([Pos, Tag], [[Pos.fields.x, 7]]));
+    const hunter = world.spawn(world.prefab([Aim], [[Aim.fields.who, prey]]));
+    sim.system({
+      name: 'look', phase: 'think', reads, writes: [Aim],
+      run(ctx) {
+        const chunk = hunters.chunks[0], found = ctx.locate(at, ctx.read(chunk, Aim.fields.who)[0]);
+        said.push(found && ctx.has(at.chunk, Pos) && ctx.has(at.chunk, Tag) && !ctx.has(at.chunk, Aim));
+        if (found) ctx.write(chunk, Aim.fields.saw)[0] = ctx.read(at.chunk, Pos.fields.x)[at.row];
+      },
+    });
+    return { sim: sim.build(), world, prey, hunter, said };
+  };
+  const s = build([Pos]);
+  s.sim.step();
+  assert.equal(s.world.get(s.hunter, Aim.fields.saw), 7);
+  s.world.destroy(s.prey);
+  s.sim.step();
+  assert.deepEqual(s.said, [true, false]);
+  assert.throws(() => build([]).sim.step(), /system look: reads pos without declaring it/);
+});
+
+test('the world cannot be asked by handle from inside a tick', () => {
+  const schema = new Schema(), Pos = schema.component('pos', { x: 'f64' }), world = new World(schema);
+  const eid = world.spawn(world.prefab([Pos]));
+  for (const ask of [() => world.get(eid, Pos.fields.x), () => world.getPrevious(eid, Pos.fields.x), () => world.has(eid, Pos)]) {
+    const sim = new Sim(world);
+    sim.system({ name: 'peek', phase: 'think', run: ask });
+    assert.throws(() => sim.build().step(), /inside a tick/);
+    world.endTick();
+  }
 });

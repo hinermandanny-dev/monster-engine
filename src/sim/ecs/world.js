@@ -413,16 +413,17 @@ export class World {
     this.snap(eid, field.component);
   }
 
-  // Cold readers.
+  // Cold readers, for setup, tools and drawing between ticks. A system uses Context.locate, which is checked.
   has(eid, component) {
+    this.setupOnly('has');
     const index = this.slotOf(eid);
     if (index === 0) return false;
     const signature = this.archetypes[this.entityArchetype[index]].signature;
     return ((signature[component.id >>> 5] >>> (component.id & 31)) & 1) === 1;
   }
 
-  get(eid, field) { return this.read(eid, field, 'cols'); }
-  getPrevious(eid, field) { return this.read(eid, field, 'prev'); }
+  get(eid, field) { this.setupOnly('get'); return this.read(eid, field, 'cols'); }
+  getPrevious(eid, field) { this.setupOnly('getPrevious'); return this.read(eid, field, 'prev'); }
 
   read(eid, field, which) {
     const index = this.slotOf(eid);

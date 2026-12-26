@@ -76,7 +76,7 @@ export class Sim {
 
   build() {
     this.setupOnly('build');
-    const shared = { commands: this.commands, input: this.input.current, state: this.state, resources: this.resources, channels: this.channels };
+    const shared = { world: this.world, commands: this.commands, input: this.input.current, state: this.state, resources: this.resources, channels: this.channels };
     this.systems = orderSystems(this.declared).map((s) => ({ run: s.run, context: new Context(s, shared, this.random.stream(s.name)) }));
     if (this.verify) this.verifier = new Verifier(this.world, this.resources, this.channels);
     return this;

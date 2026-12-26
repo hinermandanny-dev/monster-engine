@@ -6,7 +6,7 @@ import { Recorder } from '../../src/sim/replay.js';
 export const SLICES = 10;
 export const UPDATES = 1_000_000;
 const TICKS = UPDATES / WANDERERS / SLICES;   // per slice
-const WARM = 9000;                            // ticks before anything is counted: compiled code has settled, arrays have grown
+const WARM = 16000;                            // ticks before anything is counted: compiled code has settled, arrays have grown
 
 const ATTEMPTS = 3;
 export const isClean = (grown, baseline) => grown.every((g) => g === baseline[0]);

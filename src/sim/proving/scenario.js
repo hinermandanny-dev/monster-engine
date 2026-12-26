@@ -5,6 +5,7 @@
 import { Schema } from '../ecs/schema.js';
 import { World } from '../ecs/world.js';
 import { Sim } from '../sim.js';
+import { place as entityPlace } from '../ecs/context.js';
 import { springCoefficients, springStep, quatSpringStep, SPRING_SIZE } from '../../core/springs.js';
 import { integrate, rotate, fromAxisAngle } from '../../core/quat.js';
 import { sinAt, atan2At, hypotAt, powAt, logAt } from '../../core/dmath.js';
@@ -30,17 +31,18 @@ export function proving({ seed = 1, verify = false, wanderers = WANDERERS } = {}
   const Home = schema.component('home', { x: 'f32', z: 'f32' });
   const Excited = schema.component('excited', { until: 'u32' });
   const Heavy = schema.component('heavy', { mass: 'f32' });
+  const Friend = schema.component('friend', { who: 'eid' });
   const world = new World(schema, { capacity: 2 * wanderers });
   const sim = new Sim(world, { seed, verify });
 
   const wind = sim.resource('wind', { force: new Float64Array(3), velocity: new Float64Array(3) });
-  const tally = sim.resource('tally', { born: new Uint32Array(1), died: new Uint32Array(1), arrived: new Uint32Array(1), far: new Float64Array(1) });
+  const tally = sim.resource('tally', { born: new Uint32Array(1), died: new Uint32Array(1), arrived: new Uint32Array(1), far: new Float64Array(1), newest: new Uint32Array(1) });
   const arrivals = sim.channel('arrivals', { who: 'eid', cell: 'u32' });
 
   const still = world.query({ all: [Pos, Vel, Turn, Spin, Life, Home] });
   const excitable = world.query({ all: [Life], none: [Excited] });
   const excited = world.query({ all: [Life, Excited] });
-  const base = [Pos, Vel, Turn, Spin, Life, Home];
+  const base = [Pos, Vel, Turn, Spin, Life, Home, Friend];
   const unit = [[Turn.fields.w, 1]];
   const plain = world.prefab(base, unit);
   const heavy = world.prefab([...base, Heavy], [...unit, [Heavy.fields.mass, 2.5]]);
@@ -67,6 +69,24 @@ export function proving({ seed = 1, verify = false, wanderers = WANDERERS } = {}
       P[0] = 0.25; P[1] = 0.4;
       springCoefficients(K, 0, P, 0, DT, 0);
       springStep(data.force, 0, data.velocity, 0, G, 0, 3, K, 0);
+    },
+  });
+
+  // Each wanderer leans towards its friend, found by handle. A friend that has died pulls no more.
+  const at = entityPlace();
+  sim.system({
+    name: 'follow', phase: 'think', reads: [Friend, Pos], writes: [Vel],
+    run(ctx) {
+      for (let c = 0; c < still.chunks.length; c++) {
+        const chunk = still.chunks[c];
+        const who = ctx.read(chunk, Friend.fields.who), px = ctx.read(chunk, Pos.fields.x), pz = ctx.read(chunk, Pos.fields.z);
+        const vx = ctx.write(chunk, Vel.fields.x), vz = ctx.write(chunk, Vel.fields.z);
+        for (let i = 0; i < chunk.count; i++) {
+          if (!ctx.locate(at, who[i])) continue;
+          vx[i] += (ctx.read(at.chunk, Pos.fields.x)[at.row] - px[i]) * 0.002;
+          vz[i] += (ctx.read(at.chunk, Pos.fields.z)[at.row] - pz[i]) * 0.002;
+        }
+      }
     },
   });
 
@@ -156,7 +176,7 @@ export function proving({ seed = 1, verify = false, wanderers = WANDERERS } = {}
 
   // Ageing, dying, being born, and changing shape: all the structural work.
   sim.system({
-    name: 'live', phase: 'late', structural: true, reads: [arrivals, Heavy], writes: [Life, Excited, Home, Pos, Spin, tally],
+    name: 'live', phase: 'late', structural: true, reads: [arrivals, Heavy], writes: [Life, Excited, Home, Friend, Pos, Spin, tally],
     run(ctx) {
       const { commands, random } = ctx, counts = ctx.resourceMut(tally);
       const events = ctx.events(arrivals);
@@ -202,6 +222,10 @@ export function proving({ seed = 1, verify = false, wanderers = WANDERERS } = {}
         random.u32Into(ROLL, 0);
         const eid = commands.spawn((ROLL[0] & 3) === 0 ? heavy : plain);
         counts.born[0] += 1;
+        // Its friend is the one born before it.
+        T[0] = counts.newest[0];
+        commands.setAt(eid, Friend.fields.who, T, 0);
+        counts.newest[0] = eid;
         place(random, T);
         commands.setAt(eid, Home.fields.x, T, 8);
         commands.setAt(eid, Home.fields.z, T, 9);
@@ -237,8 +261,10 @@ export function proving({ seed = 1, verify = false, wanderers = WANDERERS } = {}
     world.set(eid, Pos.fields.x, T[8]);
     world.set(eid, Pos.fields.z, T[9]);
     world.set(eid, Life.fields.left, T[10]);
+    world.set(eid, Friend.fields.who, sim.resources[1].data.newest[0]);
+    sim.resources[1].data.newest[0] = eid;
   }
-  return { sim, world, components: { Pos, Vel, Turn, Spin, Life, Home, Excited, Heavy }, resources: { wind, tally }, queries: { still, excited } };
+  return { sim, world, components: { Pos, Vel, Turn, Spin, Life, Home, Excited, Heavy, Friend }, resources: { wind, tally }, queries: { still, excited } };
 }
 
 // What the scenario is told: a puff of wind now and then, a function of the tick alone. Cold code, between ticks.

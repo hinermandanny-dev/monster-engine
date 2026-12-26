@@ -326,8 +326,8 @@ test('a spawn, an add and a teleport are drawn in place, a set is interpolated',
   assert.deepEqual(pair(grower), [7, 7]);
   assert.deepEqual(pair(born), [9, 9]);
   world.beginTick();
-  assert.deepEqual(pair(walker), [2, 2], 'a tick starts by remembering where things are');
   world.endTick();
+  assert.deepEqual(pair(walker), [2, 2], 'a tick starts by remembering where things are');
 });
 
 test('queries visit chunks in an order that does not depend on history', () => {
