@@ -51,7 +51,7 @@
  "gate": null,
  "pass": "02-foundation-gpu",
  "stage": "build",
- "sessions": 0,
+ "sessions": 1,
  "rounds": 0,
  "idle": 0,
  "hardened": 0,
