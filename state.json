@@ -22,7 +22,7 @@
  "gate": null,
  "pass": "01-foundation-core",
  "stage": "build",
- "sessions": 11,
+ "sessions": 12,
  "rounds": 0,
  "idle": 0,
  "hardened": 0,
