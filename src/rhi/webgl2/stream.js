@@ -4,7 +4,7 @@
 import { formatInfo } from '../formats.js';
 
 export const OP = Object.freeze({ PASS: 1, PIPELINE: 2, BIND_GROUP: 3, VERTEX: 4, INDEX: 5, VIEWPORT: 6, SCISSOR: 7, BLEND_CONSTANT: 8,
-  STENCIL_REFERENCE: 9, DRAW: 10, DRAW_INDEXED: 11, END_PASS: 12 });
+  STENCIL_REFERENCE: 9, DRAW: 10, DRAW_INDEXED: 11, END_PASS: 12, COPY_BUFFER: 13, BUFFER_TO_TEXTURE: 14, TEXTURE_TO_BUFFER: 15, COPY_TEXTURE: 16 });
 export const CLEAR = 1, DISCARD = 2, STENCIL_CLEAR = 4, STENCIL_DISCARD = 8;
 
 // counters: { streamGrowths }, the rhi's.
@@ -54,6 +54,11 @@ export function createRecorder(counters) {
   const flags = (load, store) => (load === 'clear' ? CLEAR : 0) | (store === 'discard' ? DISCARD : 0);
   const colorValue = (c, i) => (!c ? 0 : Array.isArray(c) ? c[i] : i === 0 ? c.r : i === 1 ? c.g : i === 2 ? c.b : c.a);
   const op = (code, words) => { s.room(words + 1); s.word(code); };
+
+  // One side of a copy: its record, then where in it.
+  const box = (r) => { s.ref(r.texture.record); s.word(r.mipLevel); s.word(r.x); s.word(r.y); s.word(r.z); };
+  const rows = (l) => { s.ref(l.buffer.record); s.word(l.offset); s.word(l.bytesPerRow); s.word(l.rowsPerImage); };
+  const extent = (r) => { s.word(r.width); s.word(r.height); s.word(r.depth); };
 
   return {
     label: '',
@@ -109,6 +114,15 @@ export function createRecorder(counters) {
       s.word(indices); s.word(instances); s.word(firstIndex); s.int(baseVertex); s.word(firstInstance);
     },
     endPass() { op(OP.END_PASS, 0); },
+    copyBufferToBuffer(source, sourceOffset, destination, destinationOffset, size) {
+      op(OP.COPY_BUFFER, 3);
+      s.ref(source);
+      s.ref(destination);
+      s.word(sourceOffset); s.word(destinationOffset); s.word(size);
+    },
+    copyBufferToTexture(from, to) { op(OP.BUFFER_TO_TEXTURE, 10); rows(from); box(to); extent(to); },
+    copyTextureToBuffer(from, to) { op(OP.TEXTURE_TO_BUFFER, 10); box(from); rows(to); extent(from); },
+    copyTextureToTexture(from, to) { op(OP.COPY_TEXTURE, 11); box(from); box(to); extent(from); },
     finish() {},
   };
 }

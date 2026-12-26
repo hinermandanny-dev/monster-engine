@@ -12,6 +12,10 @@ export function createEncoding(device, scoped, context) {
   // The canvas gives a new texture every frame; its view is asked for when a pass uses it.
   const viewOf = (view) => (view.surface ? context().getCurrentTexture().createView() : view.native);
 
+  // copycheck.js's two sides, as WebGPU takes them.
+  const box = (r) => ({ texture: r.texture.record.native, mipLevel: r.mipLevel, origin: [r.x, r.y, r.z], aspect: r.aspect });
+  const rows = (l) => ({ buffer: l.buffer.record.native, offset: l.offset, bytesPerRow: l.statedBytesPerRow, rowsPerImage: l.statedRowsPerImage });
+
   class Encoder {
     constructor() {
       this.label = '';
@@ -79,6 +83,12 @@ export function createEncoding(device, scoped, context) {
       this.pass.end();
       this.pass = null;
     }
+    copyBufferToBuffer(source, sourceOffset, destination, destinationOffset, size) {
+      this.encoder.copyBufferToBuffer(source.native, sourceOffset, destination.native, destinationOffset, size);
+    }
+    copyBufferToTexture(from, to) { this.encoder.copyBufferToTexture(rows(from), box(to), [to.width, to.height, to.depth]); }
+    copyTextureToBuffer(from, to) { this.encoder.copyTextureToBuffer(box(from), rows(to), [from.width, from.height, from.depth]); }
+    copyTextureToTexture(from, to) { this.encoder.copyTextureToTexture(box(from), box(to), [from.width, from.height, from.depth]); }
     // WebGPU reports what was wrong in a pass here.
     finish() {
       this.commands = scoped(this.label, () => this.encoder.finish());

@@ -117,3 +117,33 @@ encoder shape in `rhi/encoder.js`; then run `tests/conformance.test.mjs`'s scene
 
 NEXT: part 5 (textures and samplers: plan sections 5, 7.6 and 9): every format, arrays, cubes, 3D, compressed, partial
 updates, the four copies (`copy*` on the encoder, both backends), samplers, as conformance scenes.
+
+## Part 5: textures, samplers and the copies (done)
+**Times:** `npm test` 413 tests, 3 min. Full `npm run prove` 17 min; its one fault was a test name the proof check could not
+find, after which `proof` and `rhi-copy` were proven again on their own.
+**Done**
+- The four copies on the encoder, both backends: `rhi/copycheck.js` (rules, the same for both), `webgl2/copy.js`, recorded and
+  replayed in order. New portable rules in plan section 5.
+- Six scenes, each probed texel by texel against a CPU model, same pictures in all four configurations: `formats` (every
+  sampled format, fetched), `samplers` (addressing, mag and min, level clamps, implicit level, comparison), `shapes` (array,
+  3d, cube; layers, faces and level 1 drawn into), `updates` (layouts and partial writes), `compressed` (all 16 formats, four
+  levels, partial, array, cube; blocks made in `scenes/blocks.js`), `copies` (all four, sRGB, depth, 3d, cube, compressed
+  from a buffer). I looked at the pictures.
+- A test says the format scenes name every format of the table.
+- Found by `verify()`: Chrome's `deleteTexture` can leave a 3d texture on unit 31 in its record of bindings. The state cache
+  now unbinds textures by hand.
+
+**Weak**
+- Filtering: anisotropy is set and never seen to do anything; linear comparison (PCF) is not probed, because what it gives is
+  the driver's to choose; linear filtering of float formats has no scene.
+- Compressed blocks use one mode per format. That shows the bytes arrive where they should, not the drivers' decoders.
+- Each copy makes a small region object or two in the front (WebGPU also makes descriptors). Copies are not meant for every
+  frame; if pass 10 copies every frame, part 7's allocation proof should include them.
+- Nothing copies to or from the surface. A copy into an index buffer still escapes the largest-index check.
+- The copy framebuffers are two more natives for part 10 to make anew (`copies.dispose()` drops them).
+- The sRGB copy is proven on three software drivers only; a blit that decoded and re-encoded on real hardware would be exact
+  for 8 bits, but that is reasoning, not a measurement.
+
+NEXT: part 6 (targets and mips: plan sections 7.5 and 9): MRT, blending, masks, alpha to coverage, stencil, depth formats,
+mip generation (`generateMipmaps` on the encoder), sRGB and HDR, as scenes. `over()` in `scenes/common.js` draws a fetch or a
+sample over a viewport; `image()` is the CPU model the probes come from.

@@ -4,8 +4,28 @@ import { LIMITS } from '../types.js';
 import { formatInfo, mipSize } from '../formats.js';
 import { OP, CLEAR, DISCARD, STENCIL_CLEAR, STENCIL_DISCARD } from './stream.js';
 
-// deps: { gl, state, targets, vertex, fallback (the sampler of a pair without one), check(label) }
-export function createReplay({ gl, state, targets, vertex, fallback, check }) {
+// deps: { gl, state, targets, vertex, copies, fallback (the sampler of a pair without one), check(label) }
+export function createReplay({ gl, state, targets, vertex, copies, fallback, check }) {
+  // The two sides of the copy being run, kept so that replaying one makes nothing.
+  const newSide = () => ({ record: null, mipLevel: 0, x: 0, y: 0, z: 0, offset: 0, bytesPerRow: 0, rowsPerImage: 0, width: 0, height: 0, depth: 0 });
+  const from = newSide(), to = newSide();
+
+  function box(s, side, at) {
+    const words = s.words;
+    side.record = s.refs[s.at++];
+    side.mipLevel = words[at]; side.x = words[at + 1]; side.y = words[at + 2]; side.z = words[at + 3];
+    return at + 4;
+  }
+  function rows(s, side, at) {
+    const words = s.words;
+    side.record = s.refs[s.at++];
+    side.offset = words[at]; side.bytesPerRow = words[at + 1]; side.rowsPerImage = words[at + 2];
+    return at + 3;
+  }
+  function extent(words, side, at) {
+    side.width = words[at]; side.height = words[at + 1]; side.depth = words[at + 2];
+    return at + 3;
+  }
   const groups = new Array(LIMITS.bindGroups).fill(null);
   const offsets = new Uint32Array(LIMITS.bindGroups * LIMITS.dynamicOffsetsPerLayout);
   const buffers = new Array(LIMITS.vertexBuffers).fill(null), bufferOffsets = new Array(LIMITS.vertexBuffers).fill(0);
@@ -259,6 +279,24 @@ export function createReplay({ gl, state, targets, vertex, fallback, check }) {
           break;
         }
         case OP.END_PASS: endPass(); break;
+        case OP.COPY_BUFFER: {
+          const source = s.refs[s.at++], destination = s.refs[s.at++];
+          copies.buffer(source, words[at], destination, words[at + 1], words[at + 2]);
+          at += 3;
+          break;
+        }
+        case OP.BUFFER_TO_TEXTURE:
+          at = extent(words, to, box(s, to, rows(s, from, at)));
+          copies.bufferToTexture(from, to);
+          break;
+        case OP.TEXTURE_TO_BUFFER:
+          at = extent(words, from, rows(s, to, box(s, from, at)));
+          copies.textureToBuffer(from, to);
+          break;
+        case OP.COPY_TEXTURE:
+          at = extent(words, from, box(s, to, box(s, from, at)));
+          copies.textureToTexture(from, to);
+          break;
         default: throw new Error(`rhi: no command ${words[at - 1]}`);
       }
     }

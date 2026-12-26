@@ -169,6 +169,11 @@ Portable rules WebGL2 forces (each a named validation error):
 - Integer formats are never multisampled (WebGL2 has no such renderbuffer; found on both real drivers in part 2).
 - BC4 and BC5 are never 2d arrays, and ASTC is written only as whole levels, layer by layer: Firefox's WebGL2 refuses the rest
   (measured in part 2; Chrome allows it). Pass 10 picks BC7 where a compressed array of normals is wanted.
+- Found in part 5, the copies (`copycheck.js`): a buffer that holds indices is not copied to or from a texture; rows of a
+  buffer are 256 bytes apart (WebGPU's rule, asked of both); into a buffer go only `rgba8unorm(-srgb) rgb10a2unorm
+  rgba32float rgba32uint` (GL's `readPixels` hands out no other format in its own bytes; `readTexture` reads the rest);
+  between textures goes what WebGL2 can draw into, and depth whole levels only (no compressed textures: WebGL2 has no such
+  copy); ASTC is not copied from a buffer; depth is not copied to or from a buffer.
 - For pass 3 (cannot be checked here): flat varyings are `either` (GL provokes on the last vertex, WebGPU on the first); no
   `mat2x2` in uniforms (std140 stride differs); one sampler per texture per shader.
 
@@ -425,6 +430,11 @@ shape `encoder.js` states, plus `configure`, `surfaceTexture`, `readTexture` and
 links on both real drivers already. Readback of 24 bit and stencil depth is refused until part 6 adds the drawn path of
 section 9; `copy*` on the encoder comes with part 5, compute and timers with part 9, `beginFrame` with part 7.) part 8 adds parallel compile and warm-up to
 `compile`. The fakes' "lose before the N-th call" is added by part 10, which is the first to use it.
+
+(as built, part 5: copy rules are in section 5; the twin's copies are `webgl2/copy.js`; the front's are `rhi/copycheck.js`.
+Compressed rows with space between them go to GL from a buffer one row of blocks per call. Chrome's `deleteTexture` can leave
+a 3d or array texture on a high unit in its own record of bindings, found by `verify()`: the state cache unbinds a texture by
+hand before it is deleted.)
 
 Dependencies are in order. The "Finished means" lines are proven by parts 3-9 (matching pictures), 10 (loss) and 2 and 12
 (nothing left). From part 3 on, every scene is written restorable, so part 10 changes no scene.

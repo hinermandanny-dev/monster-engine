@@ -60,6 +60,9 @@ export function fakeGpu({ features = ALL_FEATURES, limits = {}, adapter = true, 
       },
       copyTextureToBuffer(from, to, size) { call('copyTextureToBuffer', from, to, size); use(from.texture, to.buffer); },
       copyBufferToBuffer(from, at, to, toAt, size) { call('copyBufferToBuffer', from, at, to, toAt, size); use(from, to); },
+      // The descriptors are the caller's to refill, so copies of what they said are kept.
+      copyBufferToTexture(from, to, size) { call('copyBufferToTexture', { ...from }, { ...to }, [...size]); use(from.buffer, to.texture); },
+      copyTextureToTexture(from, to, size) { call('copyTextureToTexture', { ...from }, { ...to }, [...size]); use(from.texture, to.texture); },
       finish() { call('finish', desc.label); return { label: desc.label, used }; },
     };
   }

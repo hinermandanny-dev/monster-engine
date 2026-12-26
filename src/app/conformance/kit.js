@@ -4,7 +4,17 @@ import { BufferUsage as B, TextureUsage as T, ShaderStage as S } from '../../rhi
 
 export const BOTH = S.VERTEX | S.FRAGMENT;
 export const FRAGMENT = S.FRAGMENT;
-export const GLSL = '#version 300 es\nprecision highp float;\nprecision highp int;\n';
+// Every sampler type states its precision: the ones GLSL ES does not leave unstated default to lowp.
+export const GLSL = `#version 300 es
+precision highp float;
+precision highp int;
+precision highp sampler2D;
+precision highp samplerCube;
+precision highp sampler2DArray;
+precision highp sampler3D;
+precision highp sampler2DShadow;
+precision highp usampler2D;
+`;
 
 export function createKit(rhi, format = 'rgba8unorm') {
   const made = [];
@@ -24,6 +34,12 @@ export function createKit(rhi, format = 'rgba8unorm') {
       const restore = (texture) => rhi.queue.writeTexture({ texture }, data, { bytesPerRow: width * 4 }, [width, height]);
       const texture = keep(rhi.createTexture({ label, size: [width, height], format, usage: T.TEXTURE_BINDING | T.COPY_DST, restore }));
       restore(texture);
+      return texture;
+    },
+    // A texture that `fill` writes, now and again after a loss.
+    texture(label, desc, fill = () => {}) {
+      const texture = keep(rhi.createTexture({ label, restore: fill, ...desc }));
+      fill(texture);
       return texture;
     },
     // Drawn into and read back; what is in it is made again by drawing.

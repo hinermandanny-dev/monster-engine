@@ -4,9 +4,12 @@
 //
 // A backend's encoder is { begin(label), beginPass(desc), setPipeline(record), setBindGroup(i, record, offsets, start, count),
 // setVertexBuffer(slot, record, offset, size), setIndexBuffer(record, format, offset, size), setViewport, setScissorRect,
-// setBlendConstant, setStencilReference, draw, drawIndexed, endPass(), finish() }, and the backend has submit(list, count).
+// setBlendConstant, setStencilReference, draw, drawIndexed, endPass(), copyBufferToBuffer(source, offset, destination, offset,
+// size), copyBufferToTexture(layout, box), copyTextureToBuffer(box, layout), copyTextureToTexture(box, box), finish() }, where
+// layout and box are copycheck.js's, and the backend has submit(list, count).
 import { LIMITS, RhiError } from './types.js';
 import { createPassValidator, newTarget, checkColor } from './passcheck.js';
+import { createCopyChecks } from './copycheck.js';
 
 class RenderPass {
   constructor(encoder) {
@@ -146,6 +149,44 @@ class CommandEncoder {
 
   use(object) { this.used[this.uses++] = object; }
 
+  // Copies go between passes. Their checks always run: they also fill in what the caller left out.
+  copy(check, a, b, c, d, e) {
+    const shared = this.shared;
+    if (this.state !== 'recording') shared.refuse('encoder-state', this.label, `a copy while ${this.state === 'pass' ? 'a pass is open' : this.state}`);
+    try { return shared.copies[check](a, b, c, d, e); } catch (error) { shared.caught(error); }
+  }
+
+  // What was copied from and to is looked at again at submit.
+  useBoth(a, b) {
+    if (!this.shared.check) return;
+    this.use(a);
+    this.use(b);
+  }
+
+  copyBufferToBuffer(source, sourceOffset, destination, destinationOffset, size) {
+    this.copy('bufferToBuffer', source, sourceOffset, destination, destinationOffset, size);
+    this.useBoth(source, destination);
+    this.native.copyBufferToBuffer(source.record, sourceOffset, destination.record, destinationOffset, size);
+  }
+
+  copyBufferToTexture(source, destination, size) {
+    const [from, to] = this.copy('bufferToTexture', source, destination, size);
+    this.useBoth(from.buffer, to.texture);
+    this.native.copyBufferToTexture(from, to);
+  }
+
+  copyTextureToBuffer(source, destination, size) {
+    const [from, to] = this.copy('textureToBuffer', source, destination, size);
+    this.useBoth(from.texture, to.buffer);
+    this.native.copyTextureToBuffer(from, to);
+  }
+
+  copyTextureToTexture(source, destination, size) {
+    const [from, to] = this.copy('textureToTexture', source, destination, size);
+    this.useBoth(from.texture, to.texture);
+    this.native.copyTextureToTexture(from, to);
+  }
+
   beginRenderPass(desc) {
     const shared = this.shared, pass = this.pass;
     if (this.state !== 'recording') shared.refuse('encoder-state', this.label, `beginRenderPass while ${this.state}`);
@@ -175,6 +216,7 @@ export function createEncoding({ device, isLive, surface, validate, diag, stats 
   const shared = {
     stats,
     check: validate ? createPassValidator({ isLive, surface }) : null,
+    copies: createCopyChecks({ isLive }),
     caught(e) {
       diag.error(e.code ?? 'threw', e.message, '');
       throw e;

@@ -140,7 +140,9 @@ export function createState(gl, ext) {
       gl.stencilMaskSeparate(s.face, s.write = write);
     },
 
-    // Before an object is deleted. GL itself unbinds a deleted object everywhere but a program in use.
+    // Before an object is deleted. GL itself unbinds a deleted object everywhere but a program in use. A texture is unbound
+    // by hand all the same: Chrome's own record of the units loses track of 3d and array textures on the higher ones, and
+    // goes on answering with the deleted one.
     forget(object) {
       if (!object) return;
       if (program === object) gl.useProgram(program = null);
@@ -149,7 +151,11 @@ export function createState(gl, ext) {
       if (readFramebuffer === object) readFramebuffer = null;
       for (const [target, b] of buffers) if (b === object) buffers.set(target, null);
       for (const p of points) if (p.buffer === object) { p.buffer = null; p.offset = 0; p.size = 0; }
-      for (let i = 0; i < textures.length; i++) if (textures[i] === object) textures[i] = null;
+      for (let i = 0; i < textures.length; i++) {
+        if (textures[i] !== object) continue;
+        activate(Math.floor(i / TARGETS));
+        gl.bindTexture(textureTargets[i % TARGETS], textures[i] = null);
+      }
       for (let i = 0; i < UNITS; i++) if (samplers[i] === object) samplers[i] = null;
     },
 

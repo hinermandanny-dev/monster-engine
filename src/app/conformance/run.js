@@ -1,5 +1,6 @@
 // The conformance suite (plan.md section 14): small scenes drawn through the rhi, their pictures read back. A scene is
-// { name, probes: [[output, x, y, [r, g, b, a], tolerance?]], tolerance?: { output: of the comparison }, build(kit) -> { outputs: { name: texture }, render(encoder) } }.
+// { name, probes: [[output, x, y, [r, g, b, a], tolerance?]], tolerance?: { output: of the comparison }, build(kit) -> { outputs: { name: texture,
+// or { texture, mipLevel } }, render(encoder) } }. An output of several layers is one picture, layer under layer.
 // Probes hold bytes for 8-bit outputs and values for float ones; they catch what two equally wrong backends would agree on.
 import { createKit } from './kit.js';
 import clear from './scenes/clear.js';
@@ -11,8 +12,14 @@ import offsets from './scenes/offsets.js';
 import groups from './scenes/groups.js';
 import state from './scenes/state.js';
 import msaa from './scenes/msaa.js';
+import formats from './scenes/formats.js';
+import samplers from './scenes/samplers.js';
+import shapes from './scenes/shapes.js';
+import updates from './scenes/updates.js';
+import compressed from './scenes/compressed.js';
+import copies from './scenes/copies.js';
 
-export const SCENES = [clear, orientation, winding, position, depth, offsets, groups, state, msaa];
+export const SCENES = [clear, orientation, winding, position, depth, offsets, groups, state, msaa, formats, samplers, shapes, updates, compressed, copies];
 
 const half = (h) => {
   const sign = h & 0x8000 ? -1 : 1, exponent = (h >> 10) & 31, rest = h & 1023;
@@ -20,7 +27,8 @@ const half = (h) => {
 };
 
 // A readback as four numbers per texel: bytes for the 8-bit formats (red first), values for the float one.
-export function picture({ data, width, height, format }) {
+export function picture({ data, width, height, layers = 1, format }) {
+  height *= layers;
   if (format === 'rgba16float') {
     const halves = new Uint16Array(data.buffer, data.byteOffset, data.byteLength / 2);
     return { width, height, float: true, values: Array.from(halves, half) };
@@ -29,6 +37,7 @@ export function picture({ data, width, height, format }) {
     const depths = new Float32Array(data.buffer, data.byteOffset, data.byteLength / 4);
     return { width, height, float: true, values: Array.from(depths, (d) => [d, d, d, 1]).flat() };
   }
+  if (format === 'r8unorm') return { width, height, float: false, values: Array.from(data, (r) => [r, 0, 0, 255]).flat() };
   if (!/^(rgba|bgra)8unorm/.test(format)) throw new Error(`conformance: no picture from ${format}`);
   const values = Array.from(data);
   if (format.startsWith('bgra')) for (let i = 0; i < values.length; i += 4) [values[i], values[i + 2]] = [values[i + 2], values[i]];
@@ -55,7 +64,9 @@ export async function runScene(rhi, scene) {
     built.render(encoder);
     rhi.queue.submit([encoder.finish()]);
     const pictures = {};
-    for (const [name, texture] of Object.entries(built.outputs)) pictures[name] = picture(await rhi.readTexture(texture));
+    for (const [name, output] of Object.entries(built.outputs)) {
+      pictures[name] = picture(await rhi.readTexture(output.texture ?? output, { mipLevel: output.mipLevel ?? 0 }));
+    }
     return { pictures, wrong: probe(pictures, scene.probes) };
   } finally { kit.destroy(); }
 }

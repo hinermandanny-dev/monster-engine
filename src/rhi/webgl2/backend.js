@@ -11,6 +11,7 @@ import { createRecorder } from './stream.js';
 import { createReplay } from './replay.js';
 import { createPresent } from './present.js';
 import { createReadback } from './readback.js';
+import { createCopies } from './copy.js';
 
 export const CONTEXT_ATTRIBUTES = { alpha: false, antialias: false, depth: false, stencil: false, preserveDrawingBuffer: false,
   powerPreference: 'high-performance' };
@@ -73,7 +74,8 @@ export async function openWebGL2({ canvas, diag, validate, force, timers, stats 
     if (error !== gl.NO_ERROR && error !== gl.CONTEXT_LOST_WEBGL) diag.error('driver', `GL error 0x${error.toString(16)}`, label);
   }
 
-  const replay = createReplay({ gl, state, targets, vertex, fallback, check });
+  const copies = createCopies(gl, glc, state, targets, textures);
+  const replay = createReplay({ gl, state, targets, vertex, copies, fallback, check });
 
   // An index buffer lives on the one target WebGL2 lets it, which is part of the bound vertex array.
   function bindBuffer(usage, buffer) {
@@ -191,6 +193,7 @@ export async function openWebGL2({ canvas, diag, validate, force, timers, stats 
     dispose() {
       present?.dispose();
       readback.dispose();
+      copies.dispose();
       if (nearest) gl.deleteSampler(nearest);
       textures.dispose();
     },

@@ -6,6 +6,9 @@ import { fileURLToPath } from 'node:url';
 import * as esbuild from 'esbuild';
 import { SCENES, picture, probe } from '../src/app/conformance/run.js';
 import orientation from '../src/app/conformance/scenes/orientation.js';
+import { COLOR, DEPTH } from '../src/app/conformance/scenes/formats.js';
+import { COMPRESSED } from '../src/app/conformance/scenes/compressed.js';
+import { formatNames } from '../src/rhi/formats.js';
 import { encodePng, decodePng } from '../tools/png.mjs';
 import { browser, variant } from './pages.mjs';
 
@@ -46,6 +49,9 @@ test('a picture is read in its own format and a probe that misses is reported', 
   const halves = Uint16Array.of(0x3c00, 0xc000, 0x3800, 0x0001);
   const float = picture({ data: new Uint8Array(halves.buffer), width: 1, height: 1, format: 'rgba16float' });
   assert.deepEqual(float.values, [1, -2, 0.5, 2 ** -24]);
+  // One channel is shown red; layers follow one another downwards.
+  const red = picture({ data: Uint8Array.of(7, 9), width: 1, height: 1, layers: 2, format: 'r8unorm' });
+  assert.deepEqual([red.width, red.height, red.values], [1, 2, [7, 0, 0, 255, 9, 0, 0, 255]]);
   const pictures = { bytes, float };
   assert.deepEqual(probe(pictures, [['bytes', 1, 0, [7, 6, 5, 8]], ['bytes', 0, 0, [4, 2, 0, 4]], ['float', 0, 0, [1, -2, 0.5, 0]]]), []);
   assert.equal(probe(pictures, [['bytes', 0, 0, [5, 2, 1, 4]]]).length, 1, 'two away');
@@ -54,6 +60,11 @@ test('a picture is read in its own format and a probe that misses is reported', 
   assert.equal(probe(pictures, [['bytes', 2, 0, [3, 2, 1, 4]]]).length, 1, 'outside the picture');
   assert.equal(probe(pictures, [['missing', 0, 0, [0, 0, 0, 0]]]).length, 1);
   assert.throws(() => picture({ data: new Uint8Array(4), width: 1, height: 1, format: 'r32uint' }), /no picture/);
+});
+
+// What each configuration must support is what these list: a driver without one fails the scene, it does not skip it.
+test('the format scenes name every format of the table', () => {
+  assert.deepEqual([...COLOR, ...DEPTH, ...COMPRESSED].sort(), formatNames().sort());
 });
 
 // The pictures of each configuration that has run, for the comparison. A scene is asked for once per configuration.
@@ -78,7 +89,7 @@ for (const configuration of CONFIGURATIONS) {
   test(configuration.scenes, async (t) => {
     const { scenes, errors } = await pictures(t, configuration);
     assert.deepEqual([...scenes.keys()], SCENES.map((s) => s.name));
-    assert.ok(scenes.size >= 9, `only ${scenes.size} scenes`);
+    assert.ok(scenes.size >= 15, `only ${scenes.size} scenes`);
     const wrong = [];
     for (const [name, got] of scenes) if (got.wrong.length || got.errors.length || got.skipped || got.left) wrong.push({ name, ...got, pictures: undefined });
     assert.deepEqual(wrong, []);
@@ -130,7 +141,7 @@ test('every configuration draws the same pictures as chrome on webgpu', async (t
     }
   }
   assert.deepEqual(wrong, []);
-  assert.ok(compared >= 27, `only ${compared} pictures compared`);
+  assert.ok(compared >= 90, `only ${compared} pictures compared`);
 });
 
 // A canvas can be drawn to well and show nothing: the screen itself is read, after few frames and after many.
