@@ -148,6 +148,11 @@ export function createUploads(deps) {
       }
     },
 
+    // The device was lost, and with it what had been written: every unfinished upload starts again from its first slice.
+    rewind() {
+      for (const queue of queues) for (const t of queue.tickets) t.cursor = 0;
+    },
+
     // The target is going (or the rhi): what waits on it is refused.
     forget(record, code = 'destroyed') {
       const queue = queueOf(record);

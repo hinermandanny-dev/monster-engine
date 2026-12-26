@@ -18,12 +18,17 @@ const LIMIT_NAMES = {
   storageBindingSize: 'maxStorageBufferBindingSize', dispatchSize: 'maxComputeWorkgroupsPerDimension',
 };
 
-export async function openWebGPU({ gpu, diag, validate, timings }) {
+export async function openWebGPU({ gpu, diag, validate, timings, onLost }) {
   if (!gpu) throw new RhiError('no-webgpu', 'this browser has no WebGPU');
   const adapter = await gpu.requestAdapter({ powerPreference: 'high-performance' });
   if (!adapter) throw new RhiError('no-webgpu', 'WebGPU offers no adapter');
   const features = WANTED.filter((f) => adapter.features.has(f));
   const device = await adapter.requestDevice({ label: 'monster-engine', requiredFeatures: features });
+  let lost = false;
+  device.lost.then((info) => {
+    lost = true;
+    onLost({ reason: info.reason, message: info.message });
+  });
   const scopes = new Set();
   device.addEventListener('uncapturederror', (e) => diag.error('uncaptured', e.error.message));
 
@@ -136,6 +141,12 @@ export async function openWebGPU({ gpu, diag, validate, timings }) {
     // A new frame's canvas texture is empty by itself.
     beginFrame() {},
     async checked() { while (scopes.size) await Promise.all(scopes); },
+    isLost: () => lost,
+    // The browser hands a lost device back to nobody: there is nothing to wait for.
+    restored: null,
+    lose: () => device.destroy(),
+    abandon: () => device.destroy(),
+    detach() {},
     dispose: () => device.destroy(),
   };
 }

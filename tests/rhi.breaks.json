@@ -16,13 +16,13 @@
   {"file": "src/rhi/rhi.js", "find": "        guard(() => { throw new RhiError('destroyed', 'destroyed twice', object.label); });\n", "replace": "", "why": "a double destroy is silent under validation"},
   {"file": "src/rhi/records.js", "find": "bytes += r.bytes;\n        resources", "replace": "bytes += 0;\n        resources", "why": "the report does not add up the bytes"},
   {"file": "src/rhi/rhi.js", "find": "      records.clear();\n", "replace": "", "why": "dispose leaves everything"},
-  {"file": "src/rhi/rhi.js", "find": "      pending.add(done);\n", "replace": "", "why": "nothing waits for a pipeline"},
-  {"file": "src/rhi/rhi.js", "find": "        if (!records.isLive(record)) return;\n        wrapper.state = 'failed';", "replace": "        wrapper.state = 'failed';", "why": "a destroyed pipeline reports a failure"},
+  {"file": "src/rhi/rhi.js", "find": "    pending.add(done);\n", "replace": "", "why": "nothing waits for a pipeline"},
+  {"file": "src/rhi/rhi.js", "find": "if (!current() || device.isLost()) return;", "replace": "if (device.isLost()) return;", "why": "a destroyed pipeline reports a failure"},
   {"file": "src/rhi/rhi.js", "find": "if (got === undefined) continue;", "replace": "continue;", "why": "the boot takes any driver"},
   {"file": "src/rhi/validate.js", "find": "const need = (flag, label, what) => { if (!caps[flag])", "replace": "const need = (flag, label, what) => { if (false)", "why": "compute is let through on WebGL2"},
   {"file": "src/rhi/rhi.js", "find": "catch (e) { why = e.message; diag.warn('no-webgpu', why); }", "replace": "catch (e) { why = e.message; }", "why": "the fallback is silent"},
   {"file": "src/rhi/diag.js", "find": "if (entry) { entry.count++; return; }", "replace": "if (entry) return;", "why": "repeats are not counted"},
   {"file": "src/rhi/rhi.js", "find": "catch (e) { diag.error(codeOf(e, 'threw'), e.message, ''); throw e; }", "replace": "catch (e) { throw e; }", "why": "a refusal is not kept for the report"},
-  {"file": "src/rhi/rhi.js", "find": "} catch (e) { device.dispose(); throw e; }", "replace": "} catch (e) { throw e; }", "why": "a refused device is not given back"},
+  {"file": "src/rhi/rhi.js", "find": "} catch (e) { device.detach(); device.dispose(); throw e; }", "replace": "} catch (e) { throw e; }", "why": "a refused device is not given back"},
   {"file": "src/rhi/types.js", "find": "(typeof error.code === 'string' ? error.code : fallback)", "replace": "(error.code ?? fallback)", "why": "a browser refusal is kept under a number"}
 ]

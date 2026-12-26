@@ -5,7 +5,7 @@ import { TIMED_PASSES } from '../timing.js';
 // ext: EXT_disjoint_timer_query_webgl2 or null. timings: timing.js. timers: { setTimeout }.
 export function createTimer(gl, ext, timings, timers) {
   const pending = [], queries = [];
-  let batch = null, running = false, scheduled = false;
+  let batch = null, running = false, scheduled = false, gone = false;
 
   function schedule() {
     if (scheduled || !pending.length) return;
@@ -19,6 +19,7 @@ export function createTimer(gl, ext, timings, timers) {
 
   function poll() {
     scheduled = false;
+    if (gone) return;
     // A lost context never answers.
     if (gl.isContextLost()) return drop();
     // Reading the flag clears it, so it is read once for everything now waiting.
@@ -59,6 +60,11 @@ export function createTimer(gl, ext, timings, timers) {
       pending.push(batch);
       batch = null;
       schedule();
+    },
+    // The context is gone, and its queries: the batches are timing.js's to forget.
+    abandon() {
+      gone = true;
+      pending.length = 0;
     },
     dispose() {
       pending.length = 0;

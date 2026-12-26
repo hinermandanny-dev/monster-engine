@@ -83,6 +83,10 @@ export function createCompiler({ gl, state, parallel, clipControl, vertex, warm,
       const at = jobs.findIndex((job) => job.id === id);
       if (at >= 0) jobs.splice(at, 1)[0].resolve(null);
     },
+    // The context is gone: what was waiting is built again on the next one, by another compiler.
+    abandon() {
+      for (const job of jobs.splice(0)) job.resolve(null);
+    },
     // The module is going: its programs, finished or not.
     drop(native) {
       for (const entry of native.programs.values()) dropProgram(gl, state, entry);

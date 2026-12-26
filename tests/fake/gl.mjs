@@ -18,7 +18,29 @@ const COMPLETION = 0x91b1;
 // compileQueries: how often a program says it is still being built before it says it is done.
 export function fakeGl({ extensions = ALL_EXTENSIONS, parameters = {}, context = true, blockSizes = {}, active = {}, compileQueries = 0 } = {}) {
   const calls = [], errors = [], failing = new Map(), live = new Set(), bound = new Map();
-  let lost = false, ids = 0, model = null;
+  let lost = false, ids = 0, model = null, prevented = false;
+  // The canvas's listeners, by event.
+  const listening = new Map();
+  const dispatch = (type, more = {}) => setImmediate(() => {
+    for (const fn of [...(listening.get(type) ?? [])]) fn({ type, statusMessage: '', preventDefault: () => { prevented = true; }, ...more });
+  });
+  // As a driver: every object is gone, the state is the default again, and the canvas is told in a later task.
+  function loseContext() {
+    if (lost) return;
+    lost = true;
+    prevented = false;
+    errors.length = 0;
+    for (const object of live) { object.dead = true; model.forget(object); }
+    live.clear();
+    model.reset();
+    dispatch('webglcontextlost');
+  }
+  function restoreContext() {
+    // Only a loss that was listened to, with its default prevented, can be undone.
+    if (!lost || !prevented) return;
+    lost = false;
+    dispatch('webglcontextrestored');
+  }
   const gl = { ...REAL.context };
   const names = new Map(Object.entries(REAL.context).map(([name, value]) => [name, value]));
   const values = new Map();
@@ -31,7 +53,9 @@ export function fakeGl({ extensions = ALL_EXTENSIONS, parameters = {}, context =
     // A list is copied, as a driver takes what it holds at the call.
     calls.push([name, ...args.map((a) => (Array.isArray(a) ? [...a] : a))]);
     if (failing.has(name)) { errors.push(failing.get(name)); failing.delete(name); }
-    for (const a of args) if (a?.dead) errors.push(gl.INVALID_OPERATION);
+    // A lost context says nothing about what it is asked.
+    if (lost) errors.length = 0;
+    else for (const a of args) if (a?.dead) errors.push(gl.INVALID_OPERATION);
   }
   const method = (name, fn = () => {}) => { gl[name] = (...args) => { call(name, args); return fn(...args); }; };
 
@@ -101,6 +125,7 @@ export function fakeGl({ extensions = ALL_EXTENSIONS, parameters = {}, context =
   gl.isContextLost = () => lost;
   gl.getSupportedExtensions = () => [...extensions];
   gl.getExtension = (name) => {
+    if (name === 'WEBGL_lose_context') return { loseContext, restoreContext };
     if (!extensions.includes(name)) return null;
     calls.push(['getExtension', name]);
     const extension = { ...(REAL.extensions[name] ?? {}) };
@@ -110,8 +135,16 @@ export function fakeGl({ extensions = ALL_EXTENSIONS, parameters = {}, context =
     return extension;
   };
 
-  const canvas = { width: 16, height: 16, getContext(type, attributes) { calls.push(['getContext', type, attributes]); return context && type === 'webgl2' ? gl : null; } };
-  return { gl, canvas, calls, errors, timing, live: () => live.size, objects: live, model, lose: () => { lost = true; },
+  const canvas = { width: 16, height: 16, getContext(type, attributes) { calls.push(['getContext', type, attributes]); return context && type === 'webgl2' ? gl : null; },
+    addEventListener(type, fn) { if (!listening.has(type)) listening.set(type, new Set()); listening.get(type).add(fn); },
+    removeEventListener(type, fn) { listening.get(type)?.delete(fn); } };
+  // Another canvas element in the first one's place: its context is a new one.
+  const freshCanvas = () => {
+    lost = false;
+    return { ...canvas };
+  };
+  const listeners = () => [...listening.values()].reduce((n, set) => n + set.size, 0);
+  return { gl, canvas, freshCanvas, listeners, loseContext, calls, errors, timing, live: () => live.size, objects: live, model, lose: () => { lost = true; },
     fail: (name, error = gl.INVALID_OPERATION) => failing.set(name, error),
     named: (name) => calls.filter((c) => c[0] === name), clear: () => { calls.length = 0; } };
 }

@@ -17,5 +17,5 @@
   {"file": "src/rhi/webgl2/compile.js", "find": "if (missing) throw", "replace": "if (false) throw", "why": "an attribute without a buffer is taken"},
   {"file": "src/rhi/webgl2/backend.js", "find": "if (record.kind === 'render-pipeline') compiler.cancel(record.id);", "replace": "if (record.kind === 'render-pipeline') {}", "why": "a destroyed pipeline is built all the same"},
   {"file": "src/rhi/webgl2/programs.js", "find": "for (const s of started.shaders) gl.deleteShader(s);\n  started.shaders = [];\n", "replace": "", "why": "the shaders of a program under way stay"},
-  {"file": "src/rhi/webgl2/compile.js", "find": "if (gl.isContextLost()) {", "replace": "if (false) {", "why": "a lost context is waited on"}
+  {"file": "src/rhi/rhi.js", "find": "if (!current() || device.isLost()) return;", "replace": "if (!current()) return;", "why": "what a lost context answers fails the pipeline"}
 ]

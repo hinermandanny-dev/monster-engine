@@ -23,9 +23,41 @@ export const EXTENSIONS = ['EXT_color_buffer_float', 'OES_texture_float_linear',
 // For tests and diagnosis: behave as a driver without the extension.
 const FORCED = { noClipControl: 'EXT_clip_control', noParallelCompile: 'KHR_parallel_shader_compile', noDrawBuffersIndexed: 'OES_draw_buffers_indexed' };
 
-export async function openWebGL2({ canvas, diag, validate, force, timers, stats, timings }) {
+export async function openWebGL2(options) {
+  const { canvas, timers, onLost } = options;
   const gl = canvas?.getContext('webgl2', CONTEXT_ATTRIBUTES);
   if (!gl) throw new RhiError('no-webgl2', 'this browser gives no WebGL2 context');
+
+  // The context's own events. A loss that is forced gives the context back only when asked.
+  let forced = null, told, device = null;
+  const restored = new Promise((done) => { told = done; });
+  const lost = (event) => {
+    // Without this the context is never handed back.
+    event.preventDefault();
+    const ext = forced;
+    if (ext) timers.setTimeout(() => ext.restoreContext(), 0);
+    onLost({ reason: ext ? 'forced' : 'context lost', message: event.statusMessage ?? '' });
+  };
+  const back = () => told();
+  canvas.addEventListener('webglcontextlost', lost);
+  canvas.addEventListener('webglcontextrestored', back);
+  function detach() {
+    canvas.removeEventListener('webglcontextlost', lost);
+    canvas.removeEventListener('webglcontextrestored', back);
+  }
+  function lose({ restore = true } = {}) {
+    const ext = gl.getExtension('WEBGL_lose_context');
+    if (!ext) return;
+    forced = restore ? ext : null;
+    ext.loseContext();
+  }
+
+  try { device = openContext(gl, options); }
+  catch (e) { detach(); throw e; }
+  return Object.assign(device, { restored, lose, detach, isLost: () => gl.isContextLost() });
+}
+
+function openContext(gl, { diag, validate, force, timers, stats, timings }) {
   const hidden = new Set(Object.entries(FORCED).filter(([name]) => force[name]).map(([, extension]) => extension));
   const ext = new Map(), constants = new Map();
   for (const name of EXTENSIONS) {
@@ -184,6 +216,12 @@ export async function openWebGL2({ canvas, diag, validate, force, timers, stats,
     readTexture: readback.readTexture,
     readBuffer: (label, native, offset, size, usage) => readback.readBuffer(label, native, usage, offset, size),
     async checked() {},
+    // The context is gone: what waits for its answer is let go, and nothing of it is touched again.
+    abandon() {
+      compiler.abandon();
+      readback.abandon();
+      timer.abandon();
+    },
     dispose() {
       warm.dispose();
       present?.dispose();

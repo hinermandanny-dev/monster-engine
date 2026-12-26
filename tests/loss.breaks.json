@@ -1,0 +1,3 @@
+[
+  {"file": "src/rhi/rhi.js", "find": "      if (!records.isLive(record)) continue;\n      try { waits.push", "replace": "      continue;\n      try { waits.push", "why": "restore callbacks are skipped: every configuration shows the wrong picture after a loss"}
+]

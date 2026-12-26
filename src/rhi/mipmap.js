@@ -182,6 +182,8 @@ export function createMipmaps(rhi, own) {
       const entry = texture?.record && textures.get(texture.record);
       if (!entry) encoder.shared.refuse('mipmaps', texture?.label ?? '', 'generateMipmaps takes a live texture of this rhi made with mipmaps: true');
       const { kit } = entry;
+      // Without a device there is nothing to make them on: they are made again when the contents are.
+      if (kit.pipeline.state === 'pending' && rhi.state !== 'ready') return;
       // Skipping would leave levels that are never made, and nothing would say so.
       if (kit.pipeline.state !== 'ready') {
         encoder.shared.caught(kit.pipeline.error ?? new RhiError('pipeline-pending', 'its mipmap pipeline is not compiled yet: await pipelinesReady()', texture.label));

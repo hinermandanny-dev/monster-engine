@@ -56,17 +56,24 @@ const narrow = (To, From, channels, value) => (raw, n) => {
 
 export function createReadback(gl, glc, state, targets, fallback, timers) {
   let program = null, vao = null;
+  // The reads still waiting for their fence, by what rejects them.
+  const waiting = new Set();
 
   // Resolves when everything asked of GL so far is done; rejects if the context goes.
   function finished(label) {
     const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
     gl.flush();
     return new Promise((resolve, reject) => {
+      const lost = () => reject(new RhiError('lost', 'the read failed: the context was lost', label));
+      waiting.add(lost);
       const poll = () => {
+        // Abandoned: the fence is of a context that is gone.
+        if (!waiting.has(lost)) return;
         const status = gl.isContextLost() ? null : gl.clientWaitSync(sync, 0, 0);
         if (status === gl.TIMEOUT_EXPIRED) return timers.setTimeout(poll, 1);
         gl.deleteSync(sync);
-        if (status === null) reject(new RhiError('lost', 'the read failed: the context was lost', label));
+        waiting.delete(lost);
+        if (status === null) lost();
         else if (status === gl.WAIT_FAILED) reject(new RhiError('read', 'the read failed', label));
         else resolve();
       };
@@ -176,6 +183,11 @@ export function createReadback(gl, glc, state, targets, fallback, timers) {
         state.buffer(gl.COPY_READ_BUFFER, null);
         return out;
       } finally { state.forget(copy); gl.deleteBuffer(copy); }
+    },
+
+    abandon() {
+      for (const lost of waiting) lost();
+      waiting.clear();
     },
 
     dispose() {

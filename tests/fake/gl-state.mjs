@@ -165,7 +165,15 @@ export function fakeState(gl, { method, extensions, track, untrack, error }) {
       return Math.min(s.stencil[i].ref, (1 << stencilBits()) - 1);
     });
   }
+  const initial = structuredClone(s);
   return {
+    // A context that comes back starts from GL's defaults.
+    reset() {
+      Object.assign(s, structuredClone(initial), { vaoObject: null });
+      bare.attributes.length = 0;
+      bare.element = null;
+      blendAll = false;
+    },
     state: s, draws, clears, waits, source,
     answer: (value) => answers.get(value),
     isEnabled: (cap) => (cap === gl.BLEND ? s.targets[0].on : s.caps.has(cap)),

@@ -1,0 +1,23 @@
+[
+  {"file": "src/rhi/rhi.js", "find": "const owed = [...records.values()].filter((record) => record.restore), waits = [];", "replace": "const owed = [...records.values()].filter((record) => record.restore).reverse(), waits = [];", "why": "contents are written in reverse order"},
+  {"file": "src/rhi/rhi.js", "find": "      if (!records.isLive(record)) continue;\n      try { waits.push", "replace": "      continue;\n      try { waits.push", "why": "restore callbacks are skipped"},
+  {"file": "src/rhi/rhi.js", "find": "    for (const view of record.wrapper.views.values()) view.native = device.createView(record, view);", "replace": "", "why": "views keep the lost device's natives"},
+  {"file": "src/rhi/rhi.js", "find": "        if (record.wrapper.state !== undefined) build(record.wrapper);", "replace": "        if (record.wrapper.state !== undefined) continue;", "why": "pipelines are not built again"},
+  {"file": "src/rhi/rhi.js", "find": "      if (device.compile) build(wrapper);", "replace": "      build(wrapper);", "why": "a pipeline asked for while lost is compiled by the stand-in"},
+  {"file": "src/rhi/uploads.js", "find": "for (const t of queue.tickets) t.cursor = 0;", "replace": "for (const t of queue.tickets) t.cursor += 0;", "why": "an upload is not rewound"},
+  {"file": "src/rhi/webgpu/backend.js", "find": "const adapter = await gpu.requestAdapter({ powerPreference: 'high-performance' });", "replace": "const adapter = (gpu.kept ??= await gpu.requestAdapter({ powerPreference: 'high-performance' }));", "why": "the adapter is used again"},
+  {"file": "src/rhi/encoder.js", "find": "          if (encoder.generation !== generation) continue;\n", "replace": "", "why": "a command buffer from before the loss is submitted"},
+  {"file": "src/rhi/encoder.js", "find": "if (encoder.state !== 'free') encoder.native = NO_ENCODER;", "replace": "if (encoder.state !== 'free') encoder.native = encoder.native;", "why": "an encoder in use goes on calling the lost device"},
+  {"file": "src/rhi/rhi.js", "find": "      if (mine === recovery.generation && recovery.state === 'ready') {\n        await", "replace": "      if (mine === 'never') {\n        await", "why": "a read does not wait to hear of the loss"},
+  {"file": "src/rhi/rhi.js", "find": "        if (recovery.refilling) uploads.pump();\n", "replace": "", "why": "frames do not move uploads while contents are restored"},
+  {"file": "src/rhi/timing.js", "find": "      free.length = 0;\n      made = 0;", "replace": "      free.length = 0;", "why": "batches held by the lost device are never given back"},
+  {"file": "src/rhi/loss.js", "find": "if (host.disposed() || state === 'lost' || state === 'dead') return;", "replace": "if (host.disposed() || state === 'lost' || state === 'dead' || state === 'restoring') return;", "why": "a loss during a restore is not heard"},
+  {"file": "src/rhi/loss.js", "find": "const stale = (mine) => mine !== generation || host.disposed();", "replace": "const stale = (mine) => host.disposed();", "why": "an overtaken recovery goes on"},
+  {"file": "src/rhi/loss.js", "find": "if (recent > host.limit.count)", "replace": "if (recent > host.limit.count + 100)", "why": "losses have no end"},
+  {"file": "src/rhi/loss.js", "find": "losses.filter((l) => at - l.at < host.limit.window)", "replace": "losses.filter(() => true)", "why": "every loss ever counts"},
+  {"file": "src/rhi/loss.js", "find": "export const RETRY_MS = [0, 250, 1000, 4000];", "replace": "export const RETRY_MS = [0, 0, 0, 0];", "why": "retries do not wait"},
+  {"file": "src/rhi/rhi.js", "find": "      recovery.stop();\n", "replace": "", "why": "what waits for a disposed rhi waits for ever"},
+  {"file": "src/rhi/rhi.js", "find": "      try { fn(what, rhi); }\n      catch (e) { diag.error('listener', `on${kind}: ${e.message}`, ''); }", "replace": "      fn(what, rhi);", "why": "a listener that throws stops the others"},
+  {"file": "src/rhi/loss.js", "find": "      if (!came) {", "replace": "      if (came === 'never') {", "why": "the canvas is never replaced"},
+  {"file": "src/rhi/webgl2/backend.js", "find": "  function detach() {\n    canvas.removeEventListener('webglcontextlost', lost);", "replace": "  function detach() {", "why": "listeners of old backends pile up"}
+]

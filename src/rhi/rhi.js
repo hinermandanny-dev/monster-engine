@@ -5,7 +5,9 @@
 // compile(record) -> Promise, writeBuffer(record, offset, bytes, from, length), writeTexture(record, region, bytes), checked(),
 // dispose(), beginFrame(),
 // createEncoder(), submit(encoders, count), readTexture(label, native, region), readBuffer(label, native, offset, size),
-// configure(canvas, readable) -> { format, usage }, surfaceTexture() }.
+// configure(canvas, readable) -> { format, usage }, surfaceTexture(), isLost(), lose(options), restored (a promise, or null
+// where a lost device is never handed back), abandon(), detach() }. Its opener takes onLost(info), and calls it when the
+// device goes; loss.js says what happens then.
 // `record.desc` is the normalised descriptor, whose references are wrappers: `wrapper.record.native` is the native object.
 import { RhiError, LIMITS, BufferUsage, codeOf } from './types.js';
 import { createEncoding } from './encoder.js';
@@ -19,6 +21,7 @@ import { createMipmaps } from './mipmap.js';
 import { createRing, UNIFORM_RING } from './ring.js';
 import { createUploads } from './uploads.js';
 import { createTimings } from './timing.js';
+import { createRecovery, LOSS_LIMIT, RESTORE_WAIT_MS } from './loss.js';
 import { openWebGPU } from './webgpu/backend.js';
 import { openWebGL2 } from './webgl2/backend.js';
 
@@ -59,10 +62,10 @@ function checkLimits(limits) {
   }
 }
 
-async function openBackend({ backend, gpu, canvas, diag, validate, force, readableSurface, timers, stats, timings }) {
+async function openBackend({ backend, gpu, canvas, diag, validate, force, readableSurface, timers, stats, timings, listener }) {
   const backends = {
-    webgpu: () => openWebGPU({ gpu, diag, validate, timings }),
-    webgl2: () => openWebGL2({ canvas, diag, validate, force, timers, stats, timings }),
+    webgpu: () => openWebGPU({ gpu, diag, validate, timings, onLost: listener() }),
+    webgl2: () => openWebGL2({ canvas, diag, validate, force, timers, stats, timings, onLost: listener() }),
   };
   // A backend whose driver offers too little is one that could not be opened.
   const open = async (name) => {
@@ -71,7 +74,7 @@ async function openBackend({ backend, gpu, canvas, diag, validate, force, readab
       checkLimits(device.limits);
       // A canvas that will not take this backend's context is a reason to take the other one.
       if (canvas && device.configure) device.screen = device.configure(canvas, readableSurface);
-    } catch (e) { device.dispose(); throw e; }
+    } catch (e) { device.detach(); device.dispose(); throw e; }
     return device;
   };
   if (backend !== 'auto') {
@@ -86,18 +89,57 @@ async function openBackend({ backend, gpu, canvas, diag, validate, force, readab
 }
 
 // canvas, gpu (navigator.gpu), log and timers are handed in, so this runs against fakes in Node.
+// A canvas element like this one, in its place; null where there is no document to do that in.
+function swapCanvas(old) {
+  if (!old.cloneNode || !old.replaceWith) return null;
+  const next = old.cloneNode(false);
+  old.replaceWith(next);
+  return next;
+}
+
+// lossLimit, restoreWait and replaceCanvas(old) -> canvas are loss.js's, given by tests and by whoever owns the canvas.
 export async function createRhi({ canvas, gpu, backend = 'auto', validate = false, log = null, force = {}, readableSurface = false,
-  timers = globalThis } = {}) {
+  timers = globalThis, now = () => performance.now(), lossLimit = LOSS_LIMIT, restoreWait = RESTORE_WAIT_MS, replaceCanvas = swapCanvas } = {}) {
   const diag = createDiag(log);
-  const stats = { submits: 0, skippedDraws: 0, skippedDispatches: 0, streamGrowths: 0, ringPages: 0, untimedPasses: 0 };
+  const stats = { submits: 0, skippedDraws: 0, skippedDispatches: 0, droppedSubmits: 0, streamGrowths: 0, ringPages: 0, untimedPasses: 0 };
   const timings = createTimings(stats);
-  const { device, reason } = await openBackend({ backend, gpu, canvas, diag, validate, force, readableSurface, timers, stats, timings });
+  // The backend: replaced by a stand-in when its device is lost, and by a new one after. Nothing keeps a method of it.
+  let device = null, disposed = false;
+  // The test's hook, told before each operation.
+  let hook = null;
+  const listeners = { lost: new Set(), restored: new Set(), dead: new Set() };
+  function tell(kind, what) {
+    for (const fn of [...listeners[kind]]) {
+      try { fn(what, rhi); }
+      catch (e) { diag.error('listener', `on${kind}: ${e.message}`, ''); }
+    }
+  }
+  const recovery = createRecovery({
+    timers, now, diag, limit: lossLimit, restoreWait,
+    // Before the first device is in place, what was tried and thrown away has nothing to say.
+    disposed: () => disposed || !device,
+    current: () => device,
+    open: async (listener) => (await openBackend({ backend: rhi.backend, gpu, canvas, diag, validate, force, readableSurface, timers,
+      stats, timings, listener: () => listener })).device,
+    dropped, adopt, remake, refill,
+    replaceCanvas() {
+      const next = replaceCanvas(canvas);
+      if (next) canvas = next;
+      return !!next;
+    },
+    ready: () => tell('restored'),
+    lost: (info) => tell('lost', info),
+    dead: (why) => tell('dead', why),
+  });
+  const opened = await openBackend({ backend, gpu, canvas, diag, validate, force, readableSurface, timers, stats, timings, listener: recovery.listener });
+  const { reason } = opened;
+  device = opened.device;
   const support = formatSupport(device.name, device.features);
   const cache = new Map(), pending = new Set();
   // Pipelines ever asked for and ever answered, so that progress only goes forward, also when more are asked for meanwhile.
   let asked = 0, settled = 0;
   // internal: whether what is being created now is the rhi's own.
-  let disposed = false, internal = false, mipmaps = null;
+  let internal = false, mipmaps = null;
   const rings = [];
   let frame = 0, inFrame = false, uploads = null, uniforms = null;
   const records = createRecords((record) => {
@@ -133,12 +175,13 @@ export async function createRhi({ canvas, gpu, backend = 'auto', validate = fals
     });
   }
   const check = createValidator({ backend: device.name, caps: device.caps, support, isLive, surfaceFormat: surface?.format });
-  const encoding = createEncoding({ device, isLive: (object, kind) => isLive(object, kind), surface: () => surfaceView, validate, diag, stats,
-    mipmaps: (encoder, texture) => mipmaps.generate(encoder, texture) });
+  const encoding = createEncoding({ device: () => device, isLive: (object, kind) => isLive(object, kind), surface: () => surfaceView, validate, diag, stats,
+    mipmaps: (encoder, texture) => mipmaps.generate(encoder, texture), op: () => hook?.() });
 
   // Every mistake is kept for the report before it is thrown where it was made.
   function guard(fn) {
     if (disposed) throw new RhiError('disposed', 'the rhi was disposed');
+    if (hook) hook();
     try { return fn(); }
     catch (e) { diag.error(codeOf(e, 'threw'), e.message, ''); throw e; }
   }
@@ -168,21 +211,91 @@ export async function createRhi({ canvas, gpu, backend = 'auto', validate = fals
   function pipeline(kind, desc, modules) {
     return shared(kind, desc, (key) => {
       const wrapper = make(kind, desc, { deps: [desc.layout.record, ...modules.map((m) => m.record)], key });
-      const record = wrapper.record;
-      const done = device.compile(record).then((native) => {
-        if (!records.isLive(record)) return;   // destroyed while compiling
-        record.native = native;
-        wrapper.state = 'ready';
-      }, (error) => {
-        if (!records.isLive(record)) return;
-        wrapper.state = 'failed';
-        wrapper.error = new RhiError(codeOf(error, 'pipeline'), error.message, record.label);
-        diag.error(wrapper.error.code, error.message, record.label);
-      }).finally(() => { pending.delete(done); settled++; });
-      pending.add(done);
-      asked++;
+      // While there is no device it waits, and is built with the others.
+      if (device.compile) build(wrapper);
       return wrapper;
     });
+  }
+
+  function build(wrapper) {
+    const record = wrapper.record, mine = recovery.generation;
+    // What a lost device answers, or does not, says nothing about the pipeline.
+    const current = () => mine === recovery.generation && records.isLive(record);   // or destroyed while compiling
+    const done = device.compile(record).then((native) => {
+      if (!current()) return;
+      record.native = native;
+      wrapper.state = 'ready';
+    }, (error) => {
+      if (!current() || device.isLost()) return;
+      wrapper.state = 'failed';
+      wrapper.error = new RhiError(codeOf(error, 'pipeline'), error.message, record.label);
+      diag.error(wrapper.error.code, error.message, record.label);
+    }).finally(() => { if (pending.delete(done)) settled++; });
+    pending.add(done);
+    asked++;
+  }
+
+  const report = (record) => (e) => diag.error(codeOf(e, 'restore'), `not restored: ${e?.message ?? e}`, record.label);
+  function views(record) {
+    for (const view of record.wrapper.views.values()) view.native = device.createView(record, view);
+  }
+
+  // The device is gone, and with it everything made on it (plan.md section 12).
+  function dropped(standIn) {
+    device = standIn;
+    for (const record of records.values()) {
+      record.native = null;
+      if (record.wrapper.state) {
+        record.wrapper.state = 'pending';
+        record.wrapper.error = null;
+      }
+      if (record.kind === 'texture') for (const view of record.wrapper.views.values()) view.native = null;
+    }
+    settled += pending.size;
+    pending.clear();
+    encoding.reset();
+    uploads.rewind();
+    timings.reset();
+  }
+
+  function adopt(next) {
+    device = next;
+    // What was recorded into the stand-in is not for this device.
+    encoding.reset();
+  }
+
+  // Every record again, in creation order, which is an order that has what each needs before it. Contents are empty.
+  async function remake() {
+    for (const record of records.values()) {
+      try {
+        if (record.wrapper.state !== undefined) build(record.wrapper);
+        else {
+          record.native = device.create(record);
+          if (record.kind === 'texture') views(record);
+        }
+      } catch (e) { report(record)(e); }
+    }
+    await compiled();
+    await device.checked();
+  }
+
+  // Then the contents, from whoever has them, in the same order.
+  async function refill() {
+    const owed = [...records.values()].filter((record) => record.restore), waits = [];
+    for (const record of owed) {
+      if (!records.isLive(record)) continue;
+      try { waits.push(Promise.resolve(record.restore(record.wrapper, rhi)).catch(report(record))); }
+      catch (e) { report(record)(e); }
+    }
+    await Promise.all(waits);
+    await compiled();
+    await device.checked();
+  }
+
+  // Until nothing is compiling, or the state changes.
+  async function compiled() {
+    const mine = recovery.generation;
+    while (pending.size && mine === recovery.generation) await Promise.race(pending);
   }
 
   // A typed array, DataView or ArrayBuffer as bytes. As in WebGPU, dataOffset and size count elements of a typed array.
@@ -195,21 +308,59 @@ export async function createRhi({ canvas, gpu, backend = 'auto', validate = fals
 
   // A read is asked for now and copied now, so that it sees what was submitted before it and nothing after.
   async function read(fn) {
+    const mine = recovery.generation;
     // What the checks refuse, guard() has kept already; what the driver refuses later is kept here.
     const pending = guard(fn);
-    try { return await pending; }
-    catch (e) { diag.error(codeOf(e, 'threw'), e.message, e.label ?? ''); throw e; }
+    try {
+      const data = await pending;
+      if (mine === recovery.generation) return data;
+      throw new RhiError('lost', 'the read failed: the graphics device was lost');
+    } catch (e) {
+      // A read that fails may be the first sign of a loss that has not been told yet.
+      if (mine === recovery.generation && recovery.state === 'ready') {
+        await Promise.race([recovery.changed, new Promise((done) => timers.setTimeout(done, device.isLost() ? 1000 : 50))]);
+      }
+      if (mine !== recovery.generation || (e.code === 'lost' && recovery.state !== 'ready')) {
+        throw new RhiError('lost', 'the read failed: the graphics device was lost', e.label);
+      }
+      diag.error(codeOf(e, 'threw'), e.message, e.label ?? '');
+      throw e;
+    }
   }
 
   const rhi = {
     backend: device.name,
     surface,
+    // 'ready' | 'lost' | 'restoring' | 'dead'.
+    get state() { return recovery.state; },
+    // The one in use: another after a WebGL2 context that did not come back.
+    get canvas() { return canvas; },
+    // Resolves when the rhi is ready, at once if it is; rejects if the graphics are given up.
+    async whenReady() {
+      for (;;) {
+        if (disposed) throw new RhiError('disposed', 'the rhi was disposed');
+        if (recovery.state === 'dead') throw new RhiError('dead', 'the graphics are given up: load the page again');
+        if (recovery.state === 'ready') return;
+        await recovery.changed;
+      }
+    },
+    // Each returns a function that takes the listener away. onLost: nothing made on the device is left, and frames do
+    // nothing. onRestore: everything is made and filled again. onDead: there will be no restore.
+    onLost: (fn) => { listeners.lost.add(fn); return () => listeners.lost.delete(fn); },
+    onRestore: (fn) => { listeners.restored.add(fn); return () => listeners.restored.delete(fn); },
+    onDead: (fn) => { listeners.dead.add(fn); return () => listeners.dead.delete(fn); },
+    debug: {
+      // Loses the device as a driver would: told of it in a later task. restore: false leaves a WebGL2 context lost.
+      lose(options) { device.lose(options); },
+      onOp(fn) { hook = fn; },
+    },
     stats,
     // Milliseconds of the GPU's time by the name a pass gave as `timer`, the latest measured, some frames late. Empty, never
     // zero, where caps.timestamps is false.
     timings: timings.values,
     createCommandEncoder(label) {
       if (disposed) throw new RhiError('disposed', 'the rhi was disposed');
+      if (hook) hook();
       return encoding.createCommandEncoder(label);
     },
     // -> { data, width, height, layers, bytesPerRow, format }: tight rows, row 0 first, in the texture's own bytes.
@@ -266,7 +417,8 @@ export async function createRhi({ canvas, gpu, backend = 'auto', validate = fals
         const d = check.view(texture, desc);
         const key = `${d.dimension} ${d.baseMipLevel} ${d.mipLevelCount} ${d.baseArrayLayer} ${d.arrayLayerCount} ${d.aspect}`;
         let view = texture.views.get(key);
-        if (!view) texture.views.set(key, view = Object.freeze({ ...d, texture, native: device.createView(texture.record, d) }));
+        // Sealed, not frozen: a restore gives it another native.
+        if (!view) texture.views.set(key, view = Object.seal({ ...d, texture, native: device.createView(texture.record, d) }));
         return view;
       });
     },
@@ -282,14 +434,23 @@ export async function createRhi({ canvas, gpu, backend = 'auto', validate = fals
       records.release(object.record);
     },
 
-    // Resolves when no pipeline is compiling and every check of the driver asked for so far has answered.
+    // Resolves when no pipeline is compiling and every check of the driver asked for so far has answered. A lost device is
+    // waited for.
     async pipelinesReady(onProgress) {
       const before = settled;
-      while (pending.size) {
-        await Promise.race(pending);
-        onProgress?.(settled - before, asked - before);
+      while (!disposed) {
+        const state = recovery.state;
+        if (state === 'dead') throw new RhiError('dead', 'the graphics are given up: load the page again');
+        if (pending.size) {
+          await Promise.race([...pending, recovery.changed]);
+          onProgress?.(settled - before, asked - before);
+        } else if (state === 'lost' || (state === 'restoring' && !recovery.refilling) || device.isLost()) {
+          await recovery.changed;
+        } else {
+          await device.checked();
+          if (!pending.size && !device.isLost()) break;
+        }
       }
-      await device.checked();
       let ready = 0, failed = 0;
       for (const r of records.values()) {
         if (r.wrapper.state === 'ready') ready++;
@@ -301,6 +462,7 @@ export async function createRhi({ canvas, gpu, backend = 'auto', validate = fals
     queue: {
       submit(list) {
         if (disposed) throw new RhiError('disposed', 'the rhi was disposed');
+        if (hook) hook();
         // What the commands read from the rings is there before they run.
         for (let i = 0; i < rings.length; i++) rings[i].flush();
         encoding.submit(list);
@@ -322,10 +484,16 @@ export async function createRhi({ canvas, gpu, backend = 'auto', validate = fals
     },
 
     // Frames. A frame's ring data is what was taken between these two; the upload queue moves on once a frame.
-    // -> false where nothing should be drawn: the canvas has no size.
+    // -> false where nothing should be drawn: the canvas has no size, or there is no device. While contents are being
+    // restored the upload queue moves all the same, for a restore callback may wait for it.
     beginFrame() {
       if (disposed) throw new RhiError('disposed', 'the rhi was disposed');
       if (inFrame) guard(() => { throw new RhiError('frame', 'beginFrame inside a frame'); });
+      // A loss that has not been told yet is not looked for: the frame's calls go nowhere, as any do until it is.
+      if (recovery.state !== 'ready') {
+        if (recovery.refilling) uploads.pump();
+        return false;
+      }
       if (surface && !(canvas.width && canvas.height)) return false;
       inFrame = true;
       frame++;
@@ -383,7 +551,7 @@ export async function createRhi({ canvas, gpu, backend = 'auto', validate = fals
         if (r.wrapper.state === 'failed') pipelines.failed.push({ label: r.label, error: r.wrapper.error.message });
         else if (r.wrapper.state) pipelines[r.wrapper.state]++;
       }
-      return { backend: device.name, reason, internalResources: totals.internal, info: { ...device.info }, features: [...device.features].sort(), limits: { ...device.limits },
+      return { backend: device.name, state: recovery.state, losses: recovery.losses, reason, internalResources: totals.internal, info: { ...device.info }, features: [...device.features].sort(), limits: { ...device.limits },
         caps: { ...device.caps }, formats: [...support.keys()], errorCount: diag.errors, log: diag.entries(), timings: { ...timings.values },
         resources: { count: totals.count, bytes: totals.bytes, byKind: totals.byKind }, pipelines, stats: { ...stats },
         surface: surface && { format: surface.format, width: canvas.width, height: canvas.height } };
@@ -392,7 +560,9 @@ export async function createRhi({ canvas, gpu, backend = 'auto', validate = fals
     dispose() {
       if (disposed) return;
       disposed = true;
+      recovery.stop();
       records.clear();
+      device.detach();
       device.dispose();
     },
   };
@@ -404,9 +574,10 @@ export async function createRhi({ canvas, gpu, backend = 'auto', validate = fals
     finally { internal = before; }
   }
   mipmaps = createMipmaps(rhi, own);
-  uploads = createUploads({ writeBuffer: device.writeBuffer, writeTexture: device.writeTexture,
+  const writeBuffer = (record, offset, bytes, from, length) => device.writeBuffer(record, offset, bytes, from, length);
+  uploads = createUploads({ writeBuffer, writeTexture: (record, region, bytes) => device.writeTexture(record, region, bytes),
     failed: (error, label) => diag.error(codeOf(error, 'threw'), error.message, label) });
-  const ringDeps = { stats, write: device.writeBuffer, check: validate ? (b, offset, bytes) => check.writeBuffer(b, offset, bytes, true) : null,
+  const ringDeps = { stats, write: writeBuffer, check: validate ? (b, offset, bytes) => check.writeBuffer(b, offset, bytes, true) : null,
     createGroup: (desc) => own(() => rhi.createBindGroup(desc)), destroy: (object) => rhi.destroy(object),
     isLive: (layout) => isLive(layout, 'bind-group-layout') };
   // The uniform ring is the rhi's own: its pages are counted apart from what callers must free.

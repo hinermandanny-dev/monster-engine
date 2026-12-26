@@ -218,13 +218,31 @@ test('dispose during the building frees what was under way', async () => {
   assert.equal(s.fake.live(), 0);
 });
 
-test('a context lost while building fails what waits, so that nothing waits for ever', async () => {
-  const s = await setup({ parallel: true, gl: { compileQueries: 3 } });
-  const list = ['a', 'b'].map((n) => s.pipeline(n, s.module(n)));
-  await s.step();
-  s.fake.lose();
-  await s.step();
-  assert.deepEqual(list.map((p) => [p.state, p.error?.code]), [['failed', 'lost'], ['failed', 'lost']]);
-  assert.equal(s.queue.length, 0);
-  assert.equal(s.fake.model.draws.length, 0);
+test('a context lost while building leaves no pipeline failed: they are built again on the next one', async () => {
+  for (const parallel of [true, false]) {
+    const s = await setup({ parallel, gl: { compileQueries: 3 } });
+    const list = ['a', 'b'].map((n) => s.pipeline(n, s.module(n)));
+    let ready = null;
+    s.rhi.pipelinesReady().then((r) => { ready = r; });
+    await s.step();
+    // Lost, and the compiler's timer runs before the event is delivered.
+    s.fake.loseContext();
+    s.queue.shift()?.();
+    await new Promise((done) => setTimeout(done, 0));
+    assert.equal(ready, null, 'what waits for the pipelines waits for the device');
+    const later = () => new Promise((done) => setImmediate(done));
+    // The context comes back before the timer that would give up on it is stepped.
+    await later();
+    s.fake.gl.getExtension('WEBGL_lose_context').restoreContext();
+    await later();
+    for (let i = 0; i < 50 && ready === null; i++) {
+      await s.finish();
+      await later();
+    }
+    assert.deepEqual(ready, { ready: 2, failed: 0 });
+    assert.deepEqual(states(list), ['ready', 'ready']);
+    assert.equal(s.rhi.diag.errors, 0);
+    await s.finish();
+    assert.equal(s.queue.length, 0, 'no timer of the lost context goes on');
+  }
 });

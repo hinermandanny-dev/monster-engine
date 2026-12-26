@@ -51,6 +51,8 @@ export async function launchChrome({ bin = process.env.CHROME_BIN, flags = [] } 
     };
     return {
       kind: 'chrome', ...log, eval: evaluate, memory, close: browser.stop,
+      // As a driver crash: every context and device of the page is lost.
+      crashGpu: () => rpc.call('Browser.crashGpuProcess'),
       // The visible page as PNG bytes.
       screenshot: async () => Buffer.from((await call('Page.captureScreenshot', { format: 'png' })).data, 'base64'),
       // Each navigation starts with empty records.

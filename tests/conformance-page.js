@@ -4,12 +4,12 @@ import { BufferUsage, ShaderStage } from '../src/rhi/types.js';
 import { SCENES, runScene, picture, probe, lacks } from '../src/app/conformance/run.js';
 import { createKit, clearPass } from '../src/app/conformance/kit.js';
 
-let rhi = null;
+export let rhi = null;
 
-export async function open(backend, force = {}) {
+export async function open(backend, force = {}, options = {}) {
   const canvas = document.body.appendChild(document.createElement('canvas'));
   canvas.width = canvas.height = 64;
-  rhi = await createRhi({ backend, canvas, gpu: navigator.gpu, validate: true, readableSurface: true, force });
+  rhi = await createRhi({ backend, canvas, gpu: navigator.gpu, validate: true, readableSurface: true, force, ...options });
 }
 
 export const names = () => SCENES.map((s) => s.name);

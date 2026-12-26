@@ -75,19 +75,32 @@ export function probe(pictures, probes) {
 // The capability flags a scene needs and this device has not: a scene with any is not run there.
 export const lacks = (rhi, scene) => (scene.needs ?? []).filter((flag) => !rhi.caps[flag]);
 
-// Builds, draws once, reads and frees one scene. -> { pictures, wrong }
+// Draws a built scene once and reads it. A device lost on the way is waited for and the scene is drawn again: what it was
+// built of is still there. -> { pictures, wrong }
+export async function drawScene(rhi, scene, built) {
+  for (;;) {
+    await rhi.pipelinesReady();
+    await rhi.whenReady();
+    try {
+      const encoder = rhi.createCommandEncoder(scene.name);
+      built.render(encoder);
+      rhi.queue.submit([encoder.finish()]);
+      const pictures = {};
+      for (const [name, output] of Object.entries(built.outputs)) {
+        pictures[name] = picture(await rhi.readTexture(output.texture ?? output, { mipLevel: output.mipLevel ?? 0 }));
+      }
+      return { pictures, wrong: probe(pictures, scene.probes) };
+    } catch (e) {
+      if (e.code !== 'lost') throw e;
+    }
+  }
+}
+
+// Builds, draws once, reads and frees one scene.
 export async function runScene(rhi, scene) {
   const kit = createKit(rhi);
   try {
-    const built = scene.build(kit);
-    await rhi.pipelinesReady();
-    const encoder = rhi.createCommandEncoder(scene.name);
-    built.render(encoder);
-    rhi.queue.submit([encoder.finish()]);
-    const pictures = {};
-    for (const [name, output] of Object.entries(built.outputs)) {
-      pictures[name] = picture(await rhi.readTexture(output.texture ?? output, { mipLevel: output.mipLevel ?? 0 }));
-    }
-    return { pictures, wrong: probe(pictures, scene.probes) };
+    await rhi.whenReady();
+    return await drawScene(rhi, scene, scene.build(kit));
   } finally { kit.destroy(); }
 }

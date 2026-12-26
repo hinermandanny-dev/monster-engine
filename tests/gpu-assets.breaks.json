@@ -1,0 +1,8 @@
+[
+  {"file": "src/assets/gpu.js", "find": "      await Promise.all(tickets.map((ticket) => ticket.promise));\n", "replace": "", "why": "an asset is ready before its bytes are written"},
+  {"file": "src/assets/gpu.js", "find": "    signal.addEventListener('abort', cancel);\n", "replace": "", "why": "an abort leaves the upload running"},
+  {"file": "src/assets/gpu.js", "find": "      object.destroy();\n      throw e;\n    } finally", "replace": "      throw e;\n    } finally", "why": "a failed load leaks its object"},
+  {"file": "src/assets/gpu.js", "find": "          encoder.generateMipmaps(texture);\n", "replace": "", "why": "mip levels are never made"},
+  {"file": "src/assets/gpu.js", "find": "return rhi.onLost(() => registry.rebuild());", "replace": "return rhi.onLost(() => {});", "why": "assets are not loaded again"},
+  {"file": "src/assets/gpu.js", "find": "return rhi.onLost(() => registry.rebuild());", "replace": "rhi.onLost(() => registry.rebuild());\n  return () => {};", "why": "the listener cannot be taken away"}
+]

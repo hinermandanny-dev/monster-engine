@@ -1,5 +1,6 @@
 // A WebGPU that draws nothing: it records calls, counts what holds memory, refuses destroyed objects as a real device does,
-// and fails where a test says. It proves our logic; the drivers are proven in the browsers.
+// and fails where a test says. It proves our logic; the drivers are proven in the browsers. Each device is its own: a lost
+// one is silent, as a real one is, and what was made on it is refused by the next.
 const DEFAULT_LIMITS = { maxBindGroups: 4, maxUniformBufferBindingSize: 65536, minUniformBufferOffsetAlignment: 256,
   maxDynamicUniformBuffersPerPipelineLayout: 8, maxUniformBuffersPerShaderStage: 12, maxSampledTexturesPerShaderStage: 16,
   maxSamplersPerShaderStage: 16, maxVertexBuffers: 8, maxVertexAttributes: 16, maxVertexBufferArrayStride: 2048, maxColorAttachments: 8,
@@ -10,27 +11,35 @@ export const ALL_FEATURES = ['texture-compression-bc', 'texture-compression-etc2
   'float32-blendable', 'rg11b10ufloat-renderable', 'depth32float-stencil8', 'timestamp-query', 'indirect-first-instance'];
 
 export function fakeGpu({ features = ALL_FEATURES, limits = {}, adapter = true, messages = [], format = 'bgra8unorm', context = true } = {}) {
-  const calls = [], uncaptured = [], failing = new Map(), scopes = [];
+  const calls = [], failing = new Map(), devices = [];
   const live = new Set();
-  let requested = null;
+  let requested = null, refusing = 0;
   const clock = { now: 5_000_000_000, passTime: 2_000_000 };
 
-  function report(message) {
-    const scope = scopes.at(-1);
+  // The device in use.
+  const device = () => devices.at(-1);
+  // Errors of a lost device are never told.
+  function report(message, to = device()) {
+    if (to.gone) return;
+    const scope = to.scopes.at(-1);
     if (scope) scope.error ??= { message };
-    else for (const listener of uncaptured) listener({ error: { message } });
+    else for (const listener of to.uncaptured) listener({ error: { message } });
   }
   function call(name, ...args) {
     calls.push([name, ...args]);
     if (failing.has(name)) { report(failing.get(name)); failing.delete(name); return false; }
     return true;
   }
-  const alive = (object) => { if (object?.dead) report(`${object.label} is destroyed`); };
+  const alive = (object, on = device()) => {
+    if (object?.dead) report(`${object.label} is destroyed`, on);
+    if (object?.owner && object.owner !== on) report(`${object.label} is of another device`, on);
+  };
   // What a buffer the CPU reads holds: a pattern that says which byte was read from where.
   const pattern = (i) => i % 251;
   function mappable(object) {
     object.mapAsync = async (mode) => {
       calls.push(['mapAsync', object.label, mode]);
+      if (object.owner.gone) throw Object.assign(new Error('AbortError: the device is lost'), { name: 'AbortError' });
       const message = failing.get('mapAsync');
       failing.delete('mapAsync');
       if (message) throw Object.assign(new Error(message), { name: message.split(':')[0] });
@@ -43,7 +52,7 @@ export function fakeGpu({ features = ALL_FEATURES, limits = {}, adapter = true, 
     object.unmap = () => calls.push(['unmap', object.label]);
   }
   // A command encoder remembers what it was given, so that submit can refuse what was destroyed since.
-  function commandEncoder(desc) {
+  function commandEncoder(desc, owner) {
     const used = [];
     const use = (...objects) => used.push(...objects.filter(Boolean));
     const record = (name) => (...args) => { call(name, ...args); };
@@ -100,7 +109,7 @@ export function fakeGpu({ features = ALL_FEATURES, limits = {}, adapter = true, 
       // The descriptors are the caller's to refill, so copies of what they said are kept.
       copyBufferToTexture(from, to, size) { call('copyBufferToTexture', { ...from }, { ...to }, [...size]); use(from.buffer, to.texture); },
       copyTextureToTexture(from, to, size) { call('copyTextureToTexture', { ...from }, { ...to }, [...size]); use(from.texture, to.texture); },
-      finish() { call('finish', desc.label); return { label: desc.label, used }; },
+      finish() { call('finish', desc.label); return { label: desc.label, used, owner }; },
     };
   }
   let presented = 0;
@@ -115,7 +124,7 @@ export function fakeGpu({ features = ALL_FEATURES, limits = {}, adapter = true, 
   const canvas = { width: 300, height: 150, getContext: (type) => (context && type === 'webgpu' ? canvasContext : null) };
 
   function thing(type, desc, holdsMemory) {
-    const object = { type, label: desc.label, desc, dead: false };
+    const object = { type, label: desc.label, desc, dead: false, owner: device() };
     if (holdsMemory) {
       live.add(object);
       object.destroy = () => { calls.push(['destroy', object.label]); object.dead = true; live.delete(object); };
@@ -123,18 +132,23 @@ export function fakeGpu({ features = ALL_FEATURES, limits = {}, adapter = true, 
     return object;
   }
 
-  const device = {
+  function makeDevice() {
+  const uncaptured = [], scopes = [];
+  let lost;
+  const own = {
+    uncaptured, scopes, gone: false,
     limits: { ...DEFAULT_LIMITS, ...limits },
+    lost: new Promise((done) => { lost = done; }),
     addEventListener: (type, listener) => { if (type === 'uncapturederror') uncaptured.push(listener); },
     pushErrorScope: () => scopes.push({ error: null }),
-    popErrorScope() { const scope = scopes.pop(); return Promise.resolve(scope.error); },
+    popErrorScope() { const scope = scopes.pop(); return Promise.resolve(own.gone ? null : scope.error); },
     createBuffer(desc) {
       call('createBuffer', desc);
       const buffer = thing('buffer', desc, true);
       mappable(buffer);
       return buffer;
     },
-    createCommandEncoder(desc) { calls.push(['createCommandEncoder', desc.label]); return commandEncoder({ label: desc.label }); },
+    createCommandEncoder(desc) { calls.push(['createCommandEncoder', desc.label]); return commandEncoder({ label: desc.label }, own); },
     createTexture(desc) {
       call('createTexture', desc);
       const texture = thing('texture', desc, true);
@@ -147,7 +161,8 @@ export function fakeGpu({ features = ALL_FEATURES, limits = {}, adapter = true, 
     createPipelineLayout(desc) { call('createPipelineLayout', desc); return thing('pipeline-layout', desc); },
     createBindGroup(desc) {
       call('createBindGroup', desc);
-      for (const { resource } of desc.entries) alive(resource.buffer ?? resource.texture ?? resource);
+      alive(desc.layout, own);
+      for (const { resource } of desc.entries) alive(resource.buffer ?? resource.texture ?? resource, own);
       return thing('bind-group', desc);
     },
     createShaderModule(desc) {
@@ -157,13 +172,34 @@ export function fakeGpu({ features = ALL_FEATURES, limits = {}, adapter = true, 
     createRenderPipelineAsync(desc) { return compile('createRenderPipelineAsync', desc); },
     createComputePipelineAsync(desc) { return compile('createComputePipelineAsync', desc); },
     queue: {
-      writeBuffer(buffer, offset, data, from = 0, length = data.length - from) { call('writeBuffer', buffer, offset, data.slice(from, from + length)); alive(buffer); },
+      writeBuffer(buffer, offset, data, from = 0, length = data.length - from) { call('writeBuffer', buffer, offset, data.slice(from, from + length)); alive(buffer, own); },
       // The descriptors are the caller's to refill, so copies of what they said are kept.
-      writeTexture(dst, data, layout, size) { call('writeTexture', { ...dst, origin: [...dst.origin] }, data, { ...layout }, [...size]); alive(dst.texture); },
-      submit(list) { call('submit', list.map((c) => c.label)); for (const commands of list) commands.used.forEach(alive); },
+      writeTexture(dst, data, layout, size) { call('writeTexture', { ...dst, origin: [...dst.origin] }, data, { ...layout }, [...size]); alive(dst.texture, own); },
+      submit(list) {
+        call('submit', list.map((c) => c.label));
+        for (const commands of list) {
+          alive({ label: commands.label, owner: commands.owner }, own);
+          commands.used.forEach((object) => alive(object, own));
+        }
+      },
     },
-    destroy: () => calls.push(['destroyDevice']),
+    destroy() {
+      calls.push(['destroyDevice']);
+      lose('destroyed', own);
+    },
   };
+  own.tell = lost;
+  return own;
+  }
+  // What a driver does, and what destroy() does: the promise resolves and everything made on the device is gone.
+  function lose(reason = 'unknown', which = device()) {
+    if (which.gone) return;
+    which.gone = true;
+    for (const object of live) if (object.owner === which) { object.dead = true; live.delete(object); }
+    which.tell({ reason, message: `the fake device is ${reason}` });
+  }
+  devices.push(makeDevice());
+  let asked = 0;
   function compile(name, desc) {
     calls.push([name, desc]);
     const message = failing.get(name);
@@ -174,12 +210,24 @@ export function fakeGpu({ features = ALL_FEATURES, limits = {}, adapter = true, 
 
   const gpu = {
     getPreferredCanvasFormat: () => format,
-    requestAdapter: async () => (adapter ? {
-      features: new Set(features), info: { vendor: 'fake', architecture: 'none', device: '', description: 'a fake adapter' },
-      requestDevice: async (desc) => { requested = desc; return Object.assign(device, { features: new Set(desc.requiredFeatures) }); },
-    } : null),
+    // An adapter gives one device.
+    requestAdapter: async () => {
+      if (refusing) { refusing--; return null; }
+      if (!adapter) return null;
+      let spent = false;
+      return {
+        features: new Set(features), info: { vendor: 'fake', architecture: 'none', device: '', description: 'a fake adapter' },
+        requestDevice: async (desc) => {
+          if (spent) throw new Error('the adapter has given its device');
+          spent = true;
+          requested = desc;
+          if (asked++) devices.push(makeDevice());
+          return Object.assign(device(), { features: new Set(desc.requiredFeatures) });
+        },
+      };
+    },
   };
-  return { gpu, device, calls, canvas, pattern, clock, live: () => live.size, requested: () => requested,
+  return { gpu, get device() { return device(); }, devices, lose, refuse: (n) => { refusing = n; }, calls, canvas, pattern, clock, live: () => live.size, requested: () => requested,
     fail: (name, message) => failing.set(name, message),
     named: (name) => calls.filter((c) => c[0] === name) };
 }
