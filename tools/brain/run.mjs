@@ -7,7 +7,7 @@ import { readFileSync, writeFileSync, existsSync, mkdirSync, readdirSync, rmSync
 import { join, dirname } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { open, discover } from './private.mjs';
-import { readUsage, activeAgreement, mayStart, managerDue, advance, nextPass, leaks, forbidden } from './core.mjs';
+import { readUsage, activeAgreement, mayStart, managerDue, advance, nextPass, leaks, forbidden, field } from './core.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const read = (f) => (existsSync(f) ? readFileSync(f, 'utf8') : '');
@@ -58,7 +58,7 @@ export async function shift({ root, stateDir, env = process.env, priv, now = () 
 
   const claude = (stage, prompt, extra) => {
     const e = { ...clean(), ...(extra || {}), CLAUDE_CODE_OAUTH_TOKEN: secrets[0], BASH_DEFAULT_TIMEOUT_MS: '600000', BASH_MAX_TIMEOUT_MS: '1500000' };
-    const tools = stage === 'commander' ? ['--allowedTools', 'Read,Bash(node tools/brain/pm.mjs:*)', '--disallowedTools', 'Agent,Task,Edit,Write,WebFetch,WebSearch']
+    const tools = stage === 'commander' ? ['--tools', 'Bash,Read,ToolSearch', '--strict-mcp-config', '--disable-slash-commands', '--allowedTools', 'Read,Bash(node tools/brain/pm.mjs:*)', '--disallowedTools', 'Agent,Task,Edit,Write,WebFetch,WebSearch']
       : ['--permission-mode', 'bypassPermissions', '--disallowedTools', 'Agent,Task'];
     const r = (stage === 'commander' ? run : lent)(env.CLAUDE_BIN || 'claude', ['-p', '--model', cfg.model, '--effort', cfg.effort[stage], '--max-turns', String(cfg.maxTurns[stage]), '--output-format', 'json', ...tools],
       { cwd: root, env: e, input: prompt, timeout: cfg.sessionLimitMin * 60e3 });
@@ -68,7 +68,9 @@ export async function shift({ root, stateDir, env = process.env, priv, now = () 
     const login = (r.status !== 0 || j?.is_error) && /401|authenticat|invalid.*token|please run \/login/i.test(all);
     return { failed: (r.status !== 0 || j?.is_error === true) && j?.subtype !== 'error_max_turns', limit, login, text, usd: j?.total_cost_usd ?? null };
   };
-  const usageNow = async () => readUsage(await priv.usage().catch(() => null), now(), cfg);
+  // Read twice before giving up: a session blocks this process for minutes, the kept-alive connection dies meanwhile, and the first request
+  // afterwards fails. That left every work session in the ledger without its cost.
+  const usageNow = async () => readUsage(await priv.usage().catch(() => priv.usage()).catch(() => null), now(), cfg);
   const book = async (stage, before, at, r) => {
     const after = await usageNow();
     ledger.push({ at, min: Math.round((now() - at) / 60e3), pass: state.pass || null, stage, usd: r.usd, windowId: before.window.resetsAt, windowIdAfter: after?.window.resetsAt, windowBefore: before.window.pct, windowAfter: after?.window.pct, weekBefore: before.week.pct, weekAfter: after?.week.pct });
@@ -175,6 +177,9 @@ export async function shift({ root, stateDir, env = process.env, priv, now = () 
     const usage = await usageNow(), agreement = activeAgreement(await priv.agreement(), usage, t, cfg);
     try { state.mail = await priv.mail(state.mailCursor, t); } catch { state.mail ||= []; }
     if (!state.mailCursor && !state.mail.length) state.mailCursor = 1;
+    // With no usage reading nothing may run, not even the commander, so the owner's mail would sit unanswered. Say so without a session, once per message.
+    const asked = !usage && state.mail.filter((m) => field(m.body, 'from').toLowerCase() === 'dan' && m.id > (state.pausedTold || 0)).pop();
+    if (asked) { await priv.say('dan', 'Monster game is paused: the shared usage reading is unavailable (usually an expired Claude login), so no session can start. Your message is kept and will be answered when the reading is back.', asked.id); state.pausedTold = asked.id; save(); }
     const why = managerDue({ mail: state.mail, usage, state, agreement, now: t, cfg });
     if (why) { await commander(why, usage); worked = true; continue; }
     const may = mayStart({ usage, ledger, agreement, now: t, cfg });

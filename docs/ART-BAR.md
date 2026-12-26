@@ -35,6 +35,11 @@ hyperrealistic. The owner keeps his reference images privately; this is what the
 - No person or creature appears or vanishes on screen within 80 m; farther ones fade over at least 0.3 s (passes 16, 22, 23).
 - See section "Battles".
 
+## Never a cheap knockoff (the owner's rule, above every line here)
+The game must feel like its own finished, expensive game. The critic refuses a pass that reads as an imitation: borrowed layout or
+effects with less depth behind them, stock-looking assets, thin or stiff motion, silent or weightless hits, menus without craft.
+Matching the reference's qualities is the floor; "close enough" is a failure.
+
 ## Battles (chosen by the owner)
 A battle is a place, not a menu. It happens where the encounter happened, or in a grand arena for the important ones.
 - The resting shot is low and behind the player's trainer, both creatures on the ground ahead, the opponent small at the far side. The

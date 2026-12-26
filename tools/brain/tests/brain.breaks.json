@@ -156,8 +156,12 @@
  {
   "file": "tools/brain/core.mjs",
   "find": "at >= windowStart).length >= agreement.perWindow",
-  "replace": "at >= windowStart).length >= 6",
+  "replace": "at >= windowStart).length >= 12",
   "why": "the default share is quietly larger",
-  "test": "the default share stops after four sessions in one window"
- }
+  "test": "the default share stops after eight sessions in one window"
+ },
+ {"file": "tools/brain/run.mjs", "find": "if (asked) { await priv.say", "replace": "if (false) { await priv.say", "why": "the owner hears nothing while usage is unreadable", "test": "with no usage reading nothing runs and the owner is told once per message"},
+ {"file": "tools/brain/run.mjs", "find": "state.pausedTold = asked.id; save();", "replace": "save();", "why": "the pause notice repeats every tick", "test": "with no usage reading nothing runs and the owner is told once per message"},
+ {"file": "tools/brain/private.mjs", "find": "of (await buses()).reverse())", "replace": "of (await buses()).filter((i) => i.state !== 'closed'))", "why": "mail on a rotated bus is lost", "test": "mail left on a rotated bus is still read"},
+ {"file": "tools/brain/run.mjs", "find": ".catch(() => priv.usage()).catch(", "replace": ".catch(", "why": "a dropped request loses the session cost", "test": "one dropped usage request does not lose a session cost"}
 ]

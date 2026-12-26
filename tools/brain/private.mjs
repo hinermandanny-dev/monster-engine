@@ -31,7 +31,9 @@ export function open({ token, repo, fetchFn = fetch, branch = 'monster-engine' }
     const old = await call('GET', `${R}/contents/${path}?ref=${branch}`);
     await call('PUT', `${R}/contents/${path}`, { message: `monster-engine: ${path}`, branch, sha: old?.sha, content: Buffer.from(JSON.stringify(value, null, 1)).toString('base64') });
   };
-  const bus = async () => { const l = await call('GET', `${R}/issues?labels=bus&state=open&per_page=1`); if (!l?.[0]) throw new Error('no open bus'); return l[0].number; };
+  // newest first: [the open bus, the one before it]. The bus is rotated, and mail sent just before a rotation stays on the closed one.
+  const buses = async () => { const l = await call('GET', `${R}/issues?labels=bus&state=all&sort=created&direction=desc&per_page=2`); if (!l?.some((i) => i.state !== 'closed')) throw new Error('no open bus'); return l; };
+  const bus = async () => (await buses()).find((i) => i.state !== 'closed').number;
   return {
     usage: () => read('usage.json', 'usage-data'),
     sisterHistory: () => read('home/history.json', 'usage-data'),
@@ -44,9 +46,9 @@ export function open({ token, repo, fetchFn = fetch, branch = 'monster-engine' }
     /** Mail to us after the cursor, across bus rotations (a comment id only ever grows). */
     mail: async (cursor, now) => {
       const since = new Date(cursor ? now - 3 * 86400e3 : now - 3600e3).toISOString();
-      const out = []; const n = await bus();
-      for (let page = 1; page <= 5; page++) {
-        const l = await call('GET', `${R}/issues/${n}/comments?since=${since}&per_page=100&page=${page}`);
+      const out = [];
+      for (const { number } of (await buses()).reverse()) for (let page = 1; page <= 5; page++) {
+        const l = await call('GET', `${R}/issues/${number}/comments?since=${since}&per_page=100&page=${page}`);
         out.push(...(l || [])); if (!l || l.length < 100) break;
       }
       return out.filter((c) => c.id > (cursor || 0) && ours(c.body)).map((c) => ({ id: c.id, at: c.created_at, body: c.body }));
