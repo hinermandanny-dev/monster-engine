@@ -163,5 +163,6 @@
  {"file": "tools/brain/run.mjs", "find": "if (asked) { await priv.say", "replace": "if (false) { await priv.say", "why": "the owner hears nothing while usage is unreadable", "test": "with no usage reading nothing runs and the owner is told once per message"},
  {"file": "tools/brain/run.mjs", "find": "state.pausedTold = asked.id; save();", "replace": "save();", "why": "the pause notice repeats every tick", "test": "with no usage reading nothing runs and the owner is told once per message"},
  {"file": "tools/brain/private.mjs", "find": "of (await buses()).reverse())", "replace": "of (await buses()).filter((i) => i.state !== 'closed'))", "why": "mail on a rotated bus is lost", "test": "mail left on a rotated bus is still read"},
- {"file": "tools/brain/run.mjs", "find": ".catch(() => priv.usage()).catch(", "replace": ".catch(", "why": "a dropped request loses the session cost", "test": "one dropped usage request does not lose a session cost"}
+ {"file": "tools/brain/run.mjs", "find": ".catch(() => priv.usage()).catch(", "replace": ".catch(", "why": "a dropped request loses the session cost", "test": "one dropped usage request does not lose a session cost"},
+ {"file": "tools/brain/run.mjs", "find": "'--strict-mcp-config', '--disable-slash-commands', '--disallowedTools', 'Agent,Task'];", "replace": "'--disallowedTools', 'Agent,Task'];", "why": "every work turn re-reads tools it cannot use", "test": "work sessions load only the tools work uses"}
 ]
