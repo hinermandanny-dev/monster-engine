@@ -30,6 +30,10 @@ export class Sim {
 
   get tick() { return this.state[0]; }
 
+  // Call after writing state from outside a tick in a way the world cannot see: a resource's arrays, a random stream. The
+  // world's own spawn, destroy, add, remove and set count themselves.
+  changed() { this.world.changes += 1; }
+
   setupOnly(what) {
     if (this.systems) throw new Error(`${what}: the simulation is already built`);
   }
@@ -98,6 +102,7 @@ export class Sim {
     if (!this.systems) throw new Error('step: build the simulation first');
     // A tick that failed half way has left the state half changed: going on would only hide the first fault.
     if (this.broken) throw new Error('step: an earlier tick failed');
+    if (this.recorder !== null) this.recorder.before();
     this.broken = true;
     const { world, commands, channels, systems } = this;
     world.beginTick();

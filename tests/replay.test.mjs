@@ -2,6 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Recorder, playReplay, firstDifference } from '../src/sim/replay.js';
 import { restore, snapshot } from '../src/sim/state.js';
+import { Schema } from '../src/sim/ecs/schema.js';
+import { World } from '../src/sim/ecs/world.js';
+import { Sim } from '../src/sim/sim.js';
 import { scene, run } from './scene.mjs';
 
 const make = (seed) => scene({ seed, start: 60 }).sim;
@@ -145,4 +148,89 @@ test('input read from an array arrives the same and is held to the same rules', 
   assert.ok(Object.is(p.y[0], 0));
   assert.throws(() => sim.input.pushAt(3, 0, 0, src, 2), /finite/);
   assert.equal(p.count, 1);
+});
+
+test('a change from outside a tick starts the recording over, so that it still plays', () => {
+  const changes = {
+    spawn: (s) => s.world.spawn(s.prefab),
+    destroy: (s) => s.world.destroy(s.movers.chunks.find((c) => c.count).entities[0]),
+    add: (s) => s.world.add(s.movers.chunks.find((c) => c.count && !s.world.has(c.entities[0], s.Mark)).entities[0], s.Mark),
+    remove: (s) => s.world.remove(s.movers.chunks.find((c) => c.count).entities[0], s.Pos),
+    set: (s) => s.world.set(s.movers.chunks.find((c) => c.count).entities[0], s.Pos.fields.x, 1234),
+    commands: (s) => { s.sim.commands.spawn(s.prefab); s.sim.commands.apply(); },
+    resource: (s) => { s.wind.data.force[1] += 1; s.sim.changed(); },
+    stream: (s) => { s.sim.random.stream('live').u32(); s.sim.changed(); },
+  };
+  for (const [name, change] of Object.entries(changes)) {
+    for (const verify of [false, true]) {
+      const s = scene({ seed: 9, start: 60, verify }), recorder = new Recorder(s.sim, { build: 'b1', every: 0, keyframeEvery: 20 });
+      run(s.sim, 30);
+      change(s);
+      // Asked for at once, and again after going on.
+      const at = json(recorder.replay());
+      assert.equal(at.start, 30, name);
+      assert.deepEqual(play(at), { ok: true, ticks: 30 }, name);
+      run(s.sim, 10);
+      const later = json(recorder.replay());
+      assert.equal(later.start, 30, name);
+      assert.deepEqual(play(later), { ok: true, ticks: 40 }, name);
+      // Not asked for in between.
+      change(s);
+      run(s.sim, 5);
+      assert.deepEqual(play(json(recorder.replay())), { ok: true, ticks: 45 }, name);
+    }
+  }
+});
+
+test('a change nothing counted is a fault in verify mode, and so are commands left between ticks', () => {
+  const s = scene({ seed: 9, start: 60, verify: true });
+  new Recorder(s.sim, { build: 'b1' });
+  run(s.sim, 5);
+  s.wind.data.force[1] += 1;
+  assert.throws(() => s.sim.step(), /sim\.changed\(\) was not called/);
+  s.sim.changed();
+  run(s.sim, 5);
+  s.sim.commands.spawn(s.prefab);
+  assert.throws(() => s.sim.step(), /commands issued between ticks/);
+  s.sim.commands.apply();
+  run(s.sim, 1);
+});
+
+test('a payload of any length reaches the tick, is recorded and is let go', () => {
+  const make = (seed) => {
+    const sim = new Sim(new World(new Schema()), { seed, verify: true });
+    const got = sim.list('got', { word: 'u32' });
+    sim.system({
+      name: 'take', phase: 'input', writes: [got],
+      run(ctx) {
+        const { input } = ctx;
+        for (let i = 0; i < input.count; i++) {
+          const words = input.data[i] ?? [];
+          for (let w = -1; w < words.length; w++) {
+            const n = got.push();
+            ctx.resourceMut(got).word[n] = w < 0 ? input.type[i] : words[w];
+          }
+        }
+      },
+    });
+    return sim.build();
+  };
+  const sim = make(1), recorder = new Recorder(sim, { build: 'b1', every: 0, capacity: 2 });
+  const words = Uint32Array.of(7, 0xffffffff, 9);
+  sim.input.pushData(3, 0, 0, words);
+  words[0] = 100;                 // the caller's array is its own
+  sim.input.push(4);
+  sim.input.pushData(5, 0, 0, new Uint32Array(0));
+  for (let i = 0; i < 70; i++) sim.input.pushData(6, 0, 0, Uint32Array.of(i));   // past the queue's room
+  sim.step();
+  const list = sim.resources[0].data;
+  assert.deepEqual([...list.word.subarray(0, 8)], [3, 7, 0xffffffff, 9, 4, 5, 6, 0]);
+  assert.equal(list.count[0], 6 + 2 * 70);
+  const replay = JSON.parse(JSON.stringify(recorder.replay()));
+  assert.deepEqual(playReplay(replay, make, { build: 'b1' }), { ok: true, ticks: 1 });
+  sim.step();
+  sim.step();
+  assert.equal(list.count[0], 146, 'a payload was delivered twice');
+  assert.ok([...sim.input.pending.data, ...sim.input.current.data].every((d) => d === null), 'payloads are kept');
+  assert.throws(() => sim.input.pushData(1, 0, 0, [1, 2]), /Uint32Array/);
 });

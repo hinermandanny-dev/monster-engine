@@ -38,6 +38,7 @@ export class World {
     this.live = 0;            // entities with a row or reserved
     this.retired = 0;
     this.deadOps = 0;
+    this.changes = 0;         // made from outside a tick: a recording starts over when this moves (replay.js)
     this.grown = 0;
     this.archetypes = [];     // by id, the order of creation
     this.ordered = [];        // by signature: the order anything that walks the world must use
@@ -386,22 +387,25 @@ export class World {
     this.setupOnly('spawn');
     if (prefab.world !== this) throw new Error('spawn: the prefab belongs to another world');
     const eid = this.reserve();
+    this.changes += 1;
     this.place(eid, prefab);
     this.snap(eid);
     return eid;
   }
 
-  destroy(eid) { this.setupOnly('destroy'); this.applyDestroy(eid); }
+  destroy(eid) { this.setupOnly('destroy'); this.changes += 1; this.applyDestroy(eid); }
 
   add(eid, component) {
     this.setupOnly('add');
     signatureOf(this.schema, [component]);
+    this.changes += 1;
     this.applyAdd(eid, component);
   }
 
   remove(eid, component) {
     this.setupOnly('remove');
     signatureOf(this.schema, [component]);
+    this.changes += 1;
     this.applyRemove(eid, component);
   }
 
@@ -409,6 +413,7 @@ export class World {
   set(eid, field, value) {
     this.setupOnly('set');
     scalar[0] = value;
+    this.changes += 1;
     this.applySet(eid, field, scalar, 0);
     this.snap(eid, field.component);
   }

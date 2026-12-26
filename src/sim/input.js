@@ -1,11 +1,14 @@
 // What the simulation is told from outside (plan.md section 8): small typed records. The platform queues them whenever they
 // happen; a tick begins by taking all that are queued, and they are what its systems see. Nothing else reaches the sim,
 // which is why a recording of these records replays a run.
+// What does not fit a record's numbers (a job's result) is its payload: words, read by a system as input.data[i].
 const FIELDS = [['type', Uint16Array], ['a', Int32Array], ['b', Int32Array], ['x', Float64Array], ['y', Float64Array], ['z', Float64Array]];
 
 function records(capacity) {
   const r = { count: 0 };
   for (const [name, Kind] of FIELDS) r[name] = new Kind(capacity);
+  r.data = new Array(capacity).fill(null);   // payloads
+  r.held = 0;                                // how many are not null
   return r;
 }
 
@@ -29,12 +32,24 @@ export class Input {
     if (n === p.type.length) {
       const wider = records(2 * n);
       for (const [name] of FIELDS) wider[name].set(p[name]);
+      for (let i = 0; i < n; i++) wider.data[i] = p.data[i];
+      wider.held = p.held;
       wider.count = n;
       p = this.pending = wider;
       this.grown += 1;
     }
     p.type[n] = type; p.a[n] = a; p.b[n] = b; p.x[n] = src[at] + 0; p.y[n] = src[at + 1] + 0; p.z[n] = src[at + 2] + 0;
+    p.data[n] = null;
     p.count = n + 1;
+  }
+
+  // A record with a payload of any length. It is copied: the caller keeps its array.
+  pushData(type, a, b, words) {
+    if (!(words instanceof Uint32Array)) throw new Error(`input ${type}: a payload is a Uint32Array`);
+    this.push(type, a, b);
+    const p = this.pending;
+    p.data[p.count - 1] = words.slice();
+    p.held += 1;
   }
 
   push(type, a = 0, b = 0, x = 0, y = 0, z = 0) {
@@ -52,6 +67,13 @@ export class Input {
       c[name] = p[name];
       p[name] = keep;
     }
+    const data = c.data;
+    c.data = p.data;
+    p.data = data;
+    // What has been seen is let go.
+    if (c.held !== 0) data.fill(null);
+    c.held = p.held;
+    p.held = 0;
     c.count = p.count;
     p.count = 0;
   }

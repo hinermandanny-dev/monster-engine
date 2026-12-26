@@ -77,6 +77,7 @@ export class Commands {
   apply() {
     const world = this.world, { fields, components } = world.schema;
     const n = this.length, op = this.op, eid = this.eid, arg = this.arg;
+    if (n !== 0 && !world.inTick) world.changes += 1;
     for (let i = 0; i < n; i++) {
       const kind = op[i];
       if (kind === SPAWN) world.place(eid[i], world.prefabs[arg[i]]);
