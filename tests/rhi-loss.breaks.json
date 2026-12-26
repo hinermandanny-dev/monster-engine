@@ -1,4 +1,5 @@
 [
+  {"file": "src/rhi/rhi.js", "find": "  if (device.isLost()) recovery.lose({ reason: 'lost at the start' });\n", "replace": "", "why": "a device lost while it was opened stays lost"},
   {"file": "src/rhi/rhi.js", "find": "const owed = [...records.values()].filter((record) => record.restore), waits = [];", "replace": "const owed = [...records.values()].filter((record) => record.restore).reverse(), waits = [];", "why": "contents are written in reverse order"},
   {"file": "src/rhi/rhi.js", "find": "      if (!records.isLive(record)) continue;\n      try { waits.push", "replace": "      continue;\n      try { waits.push", "why": "restore callbacks are skipped"},
   {"file": "src/rhi/rhi.js", "find": "    for (const view of record.wrapper.views.values()) view.native = device.createView(record, view);", "replace": "", "why": "views keep the lost device's natives"},

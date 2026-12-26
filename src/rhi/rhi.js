@@ -584,5 +584,7 @@ export async function createRhi({ canvas, gpu, backend = 'auto', validate = fals
   uniforms = createRing({ ...ringDeps, createBuffer: (desc) => own(() => rhi.createBuffer(desc)) }, UNIFORM_RING);
   rings.push(uniforms);
   rhi.uniforms = uniforms;
+  // Lost while it was being opened: what it said then had nobody to hear it.
+  if (device.isLost()) recovery.lose({ reason: 'lost at the start' });
   return rhi;
 }

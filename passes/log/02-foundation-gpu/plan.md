@@ -106,7 +106,7 @@ rhi.queue.submit(list)  writeBuffer(buffer, offset, data, dataOffset, size)  wri
 rhi.readTexture(texture, opts) / readBuffer(buffer, offset, size) -> Promise
 rhi.surface.format; rhi.surface.getCurrentTexture(); rhi.surface.resize(w, h)
 rhi.beginFrame() -> boolean (false while not ready)   rhi.endFrame()
-rhi.uploads   rhi.uniforms   rhi.stream(usage)   rhi.onLost(fn)   rhi.onRestore(fn)
+rhi.uploads   rhi.uniforms   rhi.stream(usage)   rhi.onLost(fn)   rhi.onRestore(fn)   rhi.onDead(fn)   rhi.whenReady()   rhi.canvas
 rhi.report()   rhi.describe()   rhi.stats   rhi.timings   rhi.dispose()   rhi.debug.{lose(), onOp(fn)}
 ```
 (* only where the capability flag says so.) `destroy()` exists on every object, also where WebGPU has none, so that the leak
@@ -385,7 +385,9 @@ storage texture, indirect draw and dispatch, timestamps.
 Which compressed formats and features each configuration must support is **listed in the test**; a missing one is a failure,
 not a skipped scene.
 
-**Loss suite**: every scene, every configuration: count the rhi operations `N` of a clean run, then for each `n` in `1..N` lose
+**Loss suite**: every scene, every configuration: count the rhi operations `N` of a warm run (the first also makes the rhi's
+own pipelines and ring pages), then for each `n` in `1..N` (as built, part 10: eight of them spread from 1 to `N` in `npm test`,
+since all are about 5,700 losses a configuration, `ring` alone 2,230; `ME_LOSS=all` takes every one) lose
 the device before operation `n`, wait, finish, and compare with the clean picture. Plus: during pipeline compile, during a
 readback, twice in a row, during restore; and a real GPU process crash (Chrome) with the whole suite run after it.
 
@@ -467,6 +469,15 @@ Firefox here has none.)
 
 Dependencies are in order. The "Finished means" lines are proven by parts 3-9 (matching pictures), 10 (loss) and 2 and 12
 (nothing left). From part 3 on, every scene is written restorable, so part 10 changes no scene.
+
+(as built, part 10: the state machine and the stand-in backend are `rhi/loss.js`. A loss throws the whole backend away and
+opens a new one, so no cache in either backend knows of loss. Refining section 12: pipelines are built **before** the restore
+callbacks run, not after (a callback that writes level 0 may ask for the other levels); `beginFrame` returns false until
+ready, but moves the upload queue while callbacks run, so that one may wait for it; `debug.lose()` loses as a driver does,
+told in a later task, so `beginFrame` does not look for a loss that has not been told (a synchronous pump loop would then never
+end). A command buffer recorded for a lost device is dropped and counted (`stats.droppedSubmits`). The "lose before the N-th
+operation" hook is `rhi.debug.onOp`, not in the fakes. The registry wiring is `registerGpuAssets` (`assets/gpu.js`), which
+`app/graphics.js` calls in part 11.)
 
 (as built, part 8: pipelines are built from a timer, one finished a step (`webgl2/compile.js`), with the warm-up draw of section
 10 in `webgl2/warm.js`; `programs.js` asks and looks in two halves so that the parallel path waits on nothing. "Also the answer

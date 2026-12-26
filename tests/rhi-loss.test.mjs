@@ -4,7 +4,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createKit, clearPass, floats, quad } from '../src/app/conformance/kit.js';
 import { BufferUsage as B, TextureUsage as T, ShaderStage as S } from '../src/rhi/types.js';
+import { createRhi } from '../src/rhi/rhi.js';
 import { fakeRhi, KINDS } from './fake/rhi.mjs';
+import { fakeGpu } from './fake/gpu.mjs';
 
 // Timers in time order, stepped by hand. A lost event of the fakes is delivered by setImmediate, as a task is.
 function manualClock() {
@@ -376,6 +378,26 @@ test('webgpu asks for an adapter again, waits longer each time, and gives up aft
   assert.equal(s.rhi.state, 'dead');
   assert.deepEqual(s.clock.waited, [0, 250, 1000, 4000]);
   assert.match(s.events.at(-1), /no device after 4 tries/);
+});
+
+test('a device lost before createRhi has returned is recovered as any other', async () => {
+  const fake = fakeGpu(), clock = manualClock(), ask = fake.gpu.requestAdapter;
+  let first = true;
+  fake.gpu.requestAdapter = async (options) => {
+    const adapter = await ask(options), request = adapter.requestDevice;
+    adapter.requestDevice = async (desc) => {
+      const device = await request(desc);
+      if (first) device.destroy();
+      first = false;
+      return device;
+    };
+    return adapter;
+  };
+  const rhi = await createRhi({ backend: 'webgpu', gpu: fake.gpu, canvas: fake.canvas, timers: clock });
+  assert.equal(rhi.state, 'lost');
+  await clock.run(1000);
+  assert.equal(rhi.state, 'ready');
+  assert.equal(fake.devices.length, 2);
 });
 
 test('a webgl2 context that does not come back gets a new canvas', async () => {
