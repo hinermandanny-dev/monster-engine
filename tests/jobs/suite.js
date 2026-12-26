@@ -1,6 +1,8 @@
 // One behaviour suite for jobs, run inline in Node and on real workers and inline in the browsers. It returns what happened;
 // jobs.test says what should have.
 const wait = (ms) => new Promise((done) => setTimeout(done, ms));
+// For a job to be under way. Nothing outside its thread can see that it is, and a loaded machine is slow to get there.
+const SETTLE_MS = 300;
 // How a job ended, as data.
 const end = (job) => job.promise.then((result) => ({ result }), (e) => ({ code: e.code, message: e.message, stack: e.stack }));
 const code = async (job) => { const r = await end(job); return r.code ?? `resolved ${r.result}`; };
@@ -45,7 +47,7 @@ export async function suite(jobs) {
   const endless = run('endless'), queued = run('note', 'cancelled while queued');
   queued.cancel();
   out.queued = await code(queued);
-  await wait(30);
+  await wait(SETTLE_MS);
   endless.cancel();
   out.endless = await code(endless);
   out.stopped = await get('finished');   // only answered if the endless job let go of the worker
@@ -59,13 +61,13 @@ export async function suite(jobs) {
   aborted.abort();
   out.abortedBefore = await code(run('note', 'aborted before', { signal: aborted.signal }));
   const abort = new AbortController(), holding = run('endless'), waiting = run('note', 'aborted while queued', { signal: abort.signal });
-  await wait(30);   // the worker may still be busy with a cancelled job
+  await wait(SETTLE_MS);   // the worker may still be busy with a cancelled job
   abort.abort();
   out.abortedQueued = await code(waiting);
   holding.cancel();
   await code(holding);
   const running = new AbortController(), aimed = run('endless', null, { signal: running.signal });
-  await wait(30);
+  await wait(SETTLE_MS);
   running.abort();
   out.abortedRunning = await code(aimed);
   out.end = [await get('noted'), await get('finished'), jobs.status().queued, jobs.status().running];

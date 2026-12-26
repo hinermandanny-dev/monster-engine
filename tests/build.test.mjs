@@ -16,7 +16,7 @@ const page = async (root, options) => { const r = await build({ root, ...options
 const scriptsOf = (html) => [...html.matchAll(/<script>\n([\s\S]*?)<\/script>/g)].map((m) => m[1]);
 // Runs the page's scripts against a stand-in DOM that only remembers what was put into it; browser behaviour is file.test's job.
 function run(html, globals = {}) {
-  const element = () => ({ textContent: '', style: {}, hidden: false, appendChild: (c) => c, setAttribute() {}, addEventListener() {} });
+  const element = () => ({ textContent: '', style: {}, hidden: false, appendChild: (c) => c, insertBefore: (c) => c, setAttribute() {}, addEventListener() {} });
   const byId = { status: element(), panel: element() };
   const context = vm.createContext({
     document: { getElementById: (id) => byId[id] ?? null, createElement: element, body: element(), addEventListener() {} },
