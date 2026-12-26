@@ -286,7 +286,7 @@ test('a list grows and is saved as far as it is filled, static content not at al
   assert.throws(() => other.system({ name: 'dig', phase: 'move', writes: [rock], run() {} }), /rock is static/);
 });
 
-test('a restore after a system threw does not leave that system\'s declarations on the command buffer', () => {
+test('a restore after a system threw leaves no declarations of that system on the command buffer', () => {
   const s = ran(3), taken = snapshot(s.sim);
   const bad = { structural: false, name: 'bad', mayWrite: () => false, refuse() { throw new Error('system bad may not'); } };
   s.sim.commands.access = bad;   // as a tick that failed inside a system leaves it

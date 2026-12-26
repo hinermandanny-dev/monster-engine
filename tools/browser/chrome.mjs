@@ -1,6 +1,11 @@
 // Headless Chrome over the DevTools protocol on a pipe: no port, no dependency.
 import { findBinary, start, protocol, within, asJson, fromJson } from './common.mjs';
 
+// WebGPU and WebGL2, both on SwiftShader. Without --use-vulkan and --use-angle offscreen WebGPU still works, but the first
+// use of a canvas loses the device.
+export const CHROME_GPU = ['--enable-unsafe-webgpu', '--enable-features=Vulkan', '--use-webgpu-adapter=swiftshader',
+  '--use-vulkan=swiftshader', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'];
+
 export async function launchChrome({ bin = process.env.CHROME_BIN, flags = [] } = {}) {
   const path = findBinary(bin, ['google-chrome', 'chromium', 'chromium-browser']);
   // The sandbox is off because build machines often forbid it; only this repository's own pages are loaded.

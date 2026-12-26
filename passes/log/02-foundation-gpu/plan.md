@@ -335,8 +335,10 @@ This refines ARCHITECTURE section 3 ("rebuilding from asset handles"); part 12 c
    call were the new array.)
 
 ## 14. Proof
-**Harness.** `launchChrome({ flags: CHROME_GPU })`; `launchFirefox({ display: true })` starts `Xvfb -displayfd` on Linux when
-there is no `DISPLAY` and runs headed (on Windows, headless). A missing Xvfb or browser fails, never skips. Existing page tests
+**Harness.** `launchChrome({ flags: CHROME_GPU })`; `launchFirefox({ display: true })` starts `Xvfb -displayfd` on Linux and
+runs headed (elsewhere, headless). (As built: its own server even where there is a `DISPLAY`, so that no window opens on a
+desktop and the driver is llvmpipe everywhere. Headless Firefox has WebGL2 too once a display exists; headed is kept because
+it presents as a player's browser does.) A missing Xvfb or browser fails, never skips. Existing page tests
 move to these, plus one "no graphics" test per browser on the bare headless default. `tools/png.mjs` turns readbacks into files.
 
 **Fakes** (Node): a `gpu` and a GL context that record calls, hand out objects, count live natives, and can lose the device

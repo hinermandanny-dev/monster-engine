@@ -1,17 +1,22 @@
-// Headless Firefox over WebDriver BiDi, using Node's own WebSocket.
+// Firefox over WebDriver BiDi, using Node's own WebSocket. Headless, it has no WebGL2: with display it runs in a window, on
+// Linux on an X server of its own (so that nothing appears on a desktop, and the driver is Mesa's software one).
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { findBinary, start, protocol, within, asJson, fromJson } from './common.mjs';
+import { findBinary, start, startDisplay, protocol, within, asJson, fromJson } from './common.mjs';
 
 const PREFS = ['datareporting.policy.dataSubmissionEnabled', 'app.update.auto', 'browser.shell.checkDefaultBrowser', 'network.captive-portal-service.enabled']
   .map((name) => `user_pref("${name}", false);`).join('\n');
 
-export async function launchFirefox({ bin = process.env.FIREFOX_BIN, flags = [] } = {}) {
+export async function launchFirefox({ bin = process.env.FIREFOX_BIN, flags = [], display = false } = {}) {
   const path = findBinary(bin, ['firefox']);
+  // Elsewhere than Linux, headless: the other drivers give it graphics there or it has none.
+  const screen = display && process.platform === 'linux' ? await startDisplay() : null;
+  const env = screen ? { ...process.env, DISPLAY: screen.name, WAYLAND_DISPLAY: '', MOZ_ENABLE_WAYLAND: '0', LIBGL_ALWAYS_SOFTWARE: '1' } : process.env;
   const browser = start(path, (profile) => {
     writeFileSync(join(profile, 'user.js'), PREFS);
-    return ['--headless', '--no-remote', '--profile', profile, '--remote-debugging-port=0', ...flags];
-  }, ['ignore', 'ignore', 'pipe']);
+    return [...(screen ? [] : ['--headless']), '--no-remote', '--profile', profile, '--remote-debugging-port=0', ...flags];
+  }, ['ignore', 'ignore', 'pipe'], env);
+  const close = async () => { await browser.stop(); await screen?.stop(); };
   const log = { console: [], errors: [], requests: [] };
   try {
     let said = '';
@@ -44,7 +49,7 @@ export async function launchFirefox({ bin = process.env.FIREFOX_BIN, flags = [] 
     };
     const navigate = (url) => rpc.call('browsingContext.navigate', { context, url, wait: 'complete' });
     return {
-      kind: 'firefox', ...log, eval: evaluate, close: browser.stop,
+      kind: 'firefox', ...log, eval: evaluate, close,
       screenshot: async () => Buffer.from((await rpc.call('browsingContext.captureScreenshot', { context })).data, 'base64'),
       async goto(url) {
         await navigate('about:blank');
@@ -52,5 +57,5 @@ export async function launchFirefox({ bin = process.env.FIREFOX_BIN, flags = [] 
         await navigate(url);
       },
     };
-  } catch (e) { await browser.stop(); throw e; }
+  } catch (e) { await close(); throw e; }
 }

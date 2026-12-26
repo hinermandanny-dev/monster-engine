@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { BROWSERS, settle } from '../tools/browser/launch.mjs';
+import { BROWSERS, settle, until } from '../tools/browser/launch.mjs';
 import { builtPage, browser, variant, withScript } from './pages.mjs';
 import { Schema } from '../src/sim/ecs/schema.js';
 import { World } from '../src/sim/ecs/world.js';
@@ -30,8 +30,7 @@ for (const kind of BROWSERS) {
   test(`the running page ticks, pauses, steps and changes speed in ${kind}`, async (t) => {
     const built = await builtPage(t), page = await browser(kind);
     await page.goto(built.url);
-    await settle(page, 600);
-    assert.ok(await page.eval('ME.sim.tick') > 5, 'the simulation does not advance');
+    await until(page, 'ME.sim.tick > 5 && Number(ME.panel.get("tick")) > 0', 'the simulation does not advance');
     assert.ok(Number(await page.eval('ME.panel.get("tick")')) > 0);
     assert.equal(await page.eval('ME.panel.get("keys")'), 'P pause, O one tick while paused, [ slower, ] faster, ` hide this panel');
     await key(page, 'KeyP');
@@ -95,7 +94,7 @@ for (const kind of BROWSERS) {
 test('a saved fault report is played by tools/replay.mjs, and its screen stays small', async (t) => {
   const built = await builtPage(t), page = await browser('chrome');
   await page.goto(built.url);
-  await settle(page, 600);
+  await until(page, 'ME.sim.tick > 5');
   await page.eval('ME.sim.input.push(7, 1, 2, 0.5)');
   await settle(page);
   await page.eval('setTimeout(() => { throw new Error("made by the test"); })');
@@ -115,7 +114,7 @@ for (const kind of BROWSERS) {
   test(`log lines carry the tick, and what was only counted is logged and reported in ${kind}`, async (t) => {
     const built = await builtPage(t), page = await browser(kind);
     await page.goto(built.url);
-    await settle(page, 600);
+    await until(page, 'ME.sim.tick > 5');
     // A burst past the input queue and the command buffer; a channel, stood in, that lost events.
     await page.eval(`(() => {
       for (let i = 0; i < 200; i++) ME.sim.input.push(1);
@@ -151,9 +150,7 @@ for (const kind of BROWSERS) {
     assert.ok(built.html.includes(call), 'no call to alter');
     await page.goto(variant(t, built.html.replace(call, 'jobs.run("no-such-job")')));
     assert.match(await verdict(page), /^could not run: .*no-such-job/);
-    const tick = await page.eval('ME.sim.tick');
-    await settle(page, 600);
-    assert.ok(await page.eval('ME.sim.tick') > tick, 'the loop stopped');
+    await until(page, `ME.sim.tick > ${await page.eval('ME.sim.tick')}`, 'the loop stopped');
     assert.equal(await page.eval('ME.fault()'), null);
     assert.ok(page.console.some((m) => m.text.includes('determinism/not-run')), JSON.stringify(page.console));
   });

@@ -1,0 +1,10 @@
+[
+  {"file": "tools/browser/chrome.mjs", "find": "'--use-vulkan=swiftshader', '--use-angle=swiftshader', ", "replace": "", "why": "the first canvas use loses the WebGPU device", "test": "Chrome has WebGPU on SwiftShader and shows what it draws"},
+  {"file": "tools/browser/chrome.mjs", "find": "'--use-angle=swiftshader', '--enable-unsafe-swiftshader'", "replace": "", "why": "Chrome has no WebGL2", "test": "Chrome has WebGL2 on SwiftShader and shows what it draws"},
+  {"file": "tools/browser/firefox.mjs", "find": "? await startDisplay() : null;", "replace": "? null : null;", "why": "without a display Firefox has no WebGL2", "test": "Firefox has WebGL2 on llvmpipe and shows what it draws"},
+  {"file": "tools/browser/launch.mjs", "find": "export const launch = (kind, options) => (kind === 'chrome' ? launchChrome(options) : launchFirefox(options));", "replace": "export const launch = (kind, options) => (kind === 'chrome' ? launchChrome({ flags: CHROME_GPU }) : launchFirefox(options));", "why": "every Chrome is given graphics", "test": "no graphics without the settings of the harness in chrome"},
+  {"file": "tools/browser/firefox.mjs", "find": "flags = [], display = false }", "replace": "flags = [], display = true }", "why": "every Firefox is given a display", "test": "no graphics without the settings of the harness in firefox"},
+  {"file": "tools/png.mjs", "find": "raw.set(rgba.subarray(y * width * 4, (y + 1) * width * 4), y * (width * 4 + 1) + 1);", "replace": "raw.set(rgba.subarray(0, width * 4), y * (width * 4 + 1) + 1);", "why": "every row is the first", "test": "a picture written as PNG reads back byte for byte, and a damaged one is refused"},
+  {"file": "tools/png.mjs", "find": "return pa <= pb && pa <= pc ? a : pb <= pc ? b : c;", "replace": "return a;", "why": "the Paeth filter is undone wrongly", "test": "a screenshot of a gradient decodes to the gradient"},
+  {"file": "tools/png.mjs", "find": "filter === 2 ? up :", "replace": "filter === 2 ? left :", "why": "the up filter is undone wrongly", "test": "a PNG with each of the five row filters decodes to the picture"}
+]

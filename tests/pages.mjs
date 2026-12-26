@@ -4,7 +4,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { build } from '../tools/build.mjs';
-import { launch } from '../tools/browser/launch.mjs';
+import { launch, WITH_GPU } from '../tools/browser/launch.mjs';
 import { tree } from './fixture.mjs';
 
 const real = fileURLToPath(new URL('..', import.meta.url));
@@ -26,6 +26,6 @@ export const withScript = (html, code) => html.replace('</body>', () => `<script
 const open = new Map();
 after(async () => { for (const p of open.values()) await (await p).close(); });
 export function browser(kind) {
-  if (!open.has(kind)) open.set(kind, launch(kind));
+  if (!open.has(kind)) open.set(kind, launch(kind, WITH_GPU[kind]));
   return open.get(kind);
 }
