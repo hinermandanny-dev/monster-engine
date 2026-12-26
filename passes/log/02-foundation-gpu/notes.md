@@ -82,3 +82,38 @@ over either fake.
 
 NEXT: part 4 (the WebGL2 twin: plan sections 7 and 14). Write `webgl2/{stream,replay,state,present,vertex,targets}.js` to the
 encoder shape in `rhi/encoder.js`; then run `tests/conformance.test.mjs`'s scenes there and compare with WebGPU's pictures.
+
+## Part 4: the WebGL2 twin (done)
+**Times:** `npm test` 401 tests, 2 min 57 s. Full `npm run prove` 547 breaks in 42 files, 16 min 32 s.
+**Done**
+- `rhi/webgl2/`: `stream` (recorded commands, numbers copied, grown and counted), `replay`, `state` (every GL state through
+  one cache, `verify()` after each submit when validating), `pipeline`, `targets` and `vertex` over `idcache`, `present`,
+  `readback` (pixel pack buffer and fence; depth copied aside and drawn into a float texture; bytes packed back into the
+  texture's own format).
+- Every scene gives the same pictures on Chrome WebGPU, Chrome WebGL2, Firefox WebGL2 and Chrome WebGL2 without
+  `EXT_clip_control`; the screen is read after 3 and 30 frames on the first three. New scenes: `state`, `msaa`; `depth` also
+  compares the depth buffer itself. I looked at every picture and at a screen shot.
+- `tests/rhi-webgl2.test.mjs` on the fake, which now keeps GL state (`tests/fake/gl-state.mjs`).
+- The real-driver test now writes and reads back every drawable colour format, layers of every shape, a small mip, two depth
+  formats and two buffers: the upload paths part 2 could only accept are now proven by content (not the compressed ones).
+- Four new portable rules (plan section 5). The real driver found one thing the fake accepted (the READ usage on an index
+  buffer, plan section 16). The blit finding of plan section 1 did not reproduce; corrected there.
+
+**Weak**
+- Stencil, depth bias, per-target blend and mask, alpha to coverage, sRGB blending: set by the twin and checked on the fake
+  only. Part 6's scenes are their first real drivers.
+- Instancing, `firstInstance`, base vertex and the vertex formats have no real-driver scene yet (part 7). The first-instance
+  uniform is set as `uint`; that naga emits it so is from reading, not from a run.
+- A GL surface keeps its picture between frames; WebGPU's starts empty. A pass that *loads* the surface in a new frame would
+  differ. Nothing does; `beginFrame` (part 7) is where a frame starts and could clear it.
+- A blend constant outside 0..1 may be clamped by GL and not by WebGPU; `verify()` would report it. Part 6 should try it.
+- `storeOp: 'discard'` leaves WebGPU zeros and WebGL2 undefined contents.
+- Depth is read one layer and one copy at a time, making its textures and framebuffers each call: fine for tests, not for
+  use every frame.
+- The state cache and replay are not yet measured for allocation (part 7). `replay` and `vertex.bind` were written to make
+  none; `verify()` and `state.blend` paths were not looked at with that in mind.
+- Vertex arrays and framebuffers hold natives: part 10 must empty both caches, reset `state` and make `present` anew on
+  restore. Recorded streams from before a loss are not yet dropped by generation (plan 7.2): part 10.
+
+NEXT: part 5 (textures and samplers: plan sections 5, 7.6 and 9): every format, arrays, cubes, 3D, compressed, partial
+updates, the four copies (`copy*` on the encoder, both backends), samplers, as conformance scenes.
