@@ -13,15 +13,64 @@ const PAGE = 'src/app/page.html';
 const LOADS = 'src/assets/registry.js';
 // Only results that IEEE 754 or the language fixes exactly. Everything else differs between machines.
 const EXACT_MATH = new Set('abs floor ceil round trunc sign min max sqrt fround imul clz32 PI E LN2 LN10 SQRT2'.split(' '));
-const PLATFORM_GLOBALS = new Set(('Date performance window document navigator localStorage fetch setTimeout setInterval ' +
-  'requestAnimationFrame Intl crypto globalThis self eval Function').split(' '));
+// The only globals a deterministic layer may name: the plain objects of the language. Everything else (the platform's
+// clocks, events, storage, network, Node's process) is refused, known to us or not.
+const PLAIN_GLOBALS = new Set(('Math Number String Boolean Array Object Symbol BigInt JSON Map Set WeakMap WeakSet Promise ' +
+  'Error TypeError RangeError ArrayBuffer DataView Int8Array Uint8Array Uint8ClampedArray Int16Array Uint16Array Int32Array ' +
+  'Uint32Array Float32Array Float64Array BigInt64Array BigUint64Array Infinity NaN undefined isNaN isFinite parseInt parseFloat').split(' '));
+// Host functions a file needs by its nature, each with its reason.
+const ALSO = new Map([
+  ['src/core/jobs/inline.js', ['structuredClone']],   // inline jobs must detach and refuse as real workers do; never simulation
+]);
 
-function visit(node, parent, key, fn) {
-  fn(node, parent, key);
+// The names a scope declares, with var and function hoisting.
+function bound(pattern, into) {
+  if (!pattern) return;
+  if (pattern.type === 'Identifier') into.add(pattern.name);
+  else if (pattern.type === 'ObjectPattern') for (const p of pattern.properties) bound(p.type === 'RestElement' ? p.argument : p.value, into);
+  else if (pattern.type === 'ArrayPattern') for (const e of pattern.elements) bound(e, into);
+  else if (pattern.type === 'RestElement') bound(pattern.argument, into);
+  else if (pattern.type === 'AssignmentPattern') bound(pattern.left, into);
+}
+function declarations(node) {
+  const names = new Set();
+  const isFunction = (n) => /Function/.test(n.type) && n.type !== 'FunctionType';
+  const hoisted = (n) => {   // var, wherever it is below, short of another function
+    if (!n || typeof n.type !== 'string' || isFunction(n)) return;
+    if (n.type === 'VariableDeclaration' && n.kind === 'var') for (const d of n.declarations) bound(d.id, names);
+    for (const k in n) for (const c of Array.isArray(n[k]) ? n[k] : [n[k]]) if (c && typeof c.type === 'string') hoisted(c);
+  };
+  const lexical = (list) => {
+    for (let s of list) {
+      if (s.type === 'ExportNamedDeclaration' || s.type === 'ExportDefaultDeclaration') s = s.declaration;
+      if (!s) continue;
+      if (s.type === 'VariableDeclaration') for (const d of s.declarations) bound(d.id, names);
+      else if (s.type === 'FunctionDeclaration' || s.type === 'ClassDeclaration') bound(s.id, names);
+      else if (s.type === 'ImportDeclaration') for (const i of s.specifiers) bound(i.local, names);
+    }
+  };
+  if (node.type === 'Program') { lexical(node.body); node.body.forEach(hoisted); }
+  else if (isFunction(node)) {
+    for (const p of node.params) bound(p, names);
+    bound(node.id, names);
+    if (node.type !== 'ArrowFunctionExpression') names.add('arguments');
+    if (node.body.type === 'BlockStatement') { lexical(node.body.body); node.body.body.forEach(hoisted); }
+  } else if (node.type === 'BlockStatement' || node.type === 'StaticBlock') lexical(node.body);
+  else if (node.type === 'SwitchStatement') lexical(node.cases.flatMap((c) => c.consequent));
+  else if (node.type === 'ForStatement' && node.init?.type === 'VariableDeclaration') lexical([node.init]);
+  else if ((node.type === 'ForOfStatement' || node.type === 'ForInStatement') && node.left.type === 'VariableDeclaration') lexical([node.left]);
+  else if (node.type === 'CatchClause') bound(node.param, names);
+  else if (node.type === 'ClassExpression') bound(node.id, names);
+  return names;
+}
+
+function visit(node, parent, key, fn, scopes = []) {
+  const names = declarations(node), inner = names.size ? [...scopes, names] : scopes;
+  fn(node, parent, key, inner);
   for (const k in node) {
     const v = node[k];
-    if (Array.isArray(v)) { for (const c of v) if (c && typeof c.type === 'string') visit(c, node, k, fn); }
-    else if (v && typeof v.type === 'string') visit(v, node, k, fn);
+    if (Array.isArray(v)) { for (const c of v) if (c && typeof c.type === 'string') visit(c, node, k, fn, inner); }
+    else if (v && typeof v.type === 'string') visit(v, node, k, fn, inner);
   }
 }
 // An Identifier that names a binding, not a property, label or module member.
@@ -58,7 +107,7 @@ export function checkLayers(root) {
     const strict = layer === 'core' || PURE.has(layer), edges = [];
     graph.set(file, edges);
 
-    visit(tree, tree, '', (n, p, key) => {
+    visit(tree, tree, '', (n, p, key, scopes) => {
       const at = (rule, message) => report(file, n.loc.start.line, rule, message);
       if (n.type === 'ImportExpression') at('dynamic-import', 'import() hides a dependency from this guard and from the build');
       if (n.source && /^(ImportDeclaration|ExportNamedDeclaration|ExportAllDeclaration)$/.test(n.type)) {
@@ -76,7 +125,9 @@ export function checkLayers(root) {
         if (strict && n.name === 'Math' && !(p.type === 'MemberExpression' && key === 'object' && !p.computed && EXACT_MATH.has(p.property.name))) {
           at('math', 'only Math.<exact function> is allowed here: use dmath');
         }
-        if (strict && PLATFORM_GLOBALS.has(n.name)) at('platform-global', `${n.name} does not exist in a deterministic layer`);
+        if (strict && !PLAIN_GLOBALS.has(n.name) && !scopes.some((names) => names.has(n.name)) && !ALSO.get(file)?.includes(n.name)) {
+          at('platform-global', `${n.name} is not a plain part of the language: a deterministic layer may not name it`);
+        }
         if (layer !== 'rhi' && /^(GPU|WebGL)/.test(n.name)) at('gpu', `${n.name}: only rhi touches a GPU API`);
       }
       const name = memberName(n, p);

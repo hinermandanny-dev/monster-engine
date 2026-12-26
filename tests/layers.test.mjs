@@ -101,3 +101,23 @@ test('columns and direct changes are private to sim/ecs', (t) => {
   assert.deepEqual(checkLayers(root).map((f) => `${f.file}:${f.line} ${f.rule}`),
     ['src/sim/outside.js:1 private', 'src/sim/outside.js:2 private', 'src/sim/outside.js:3 private']);
 });
+
+test('in core and pure layers only the language is allowed: any other global is named, a local name is not', (t) => {
+  const names = ['addEventListener', 'location', 'indexedDB', 'XMLHttpRequest', 'WebSocket', 'AudioContext', 'queueMicrotask',
+    'postMessage', 'Worker', 'sessionStorage', 'matchMedia', 'Image', 'WeakRef', 'process', 'setImmediate', 'screen',
+    'devicePixelRatio', 'structuredClone', 'SomethingNobodyListed'];
+  const code = names.map((n) => `${n};`).join('\n');
+  const expected = (file) => names.map((_, i) => `platform-global ${file}:${i + 1}`).sort();
+  assert.deepEqual(found(t, { 'src/sim/a.js': code }), expected('src/sim/a.js'));
+  assert.deepEqual(found(t, { 'src/core/a.js': code }), expected('src/core/a.js'));
+  // Names a file declares itself are its own, in the scope that declares them.
+  assert.deepEqual(found(t, { 'src/game/a.js': `export function f(screen, { location: process }) { var Image = 1; return [screen, process, Image]; }
+for (const Worker of []) Worker;
+try {} catch (WeakRef) { WeakRef; }
+export const g = () => { const postMessage = 0; return postMessage; };
+export class AudioContext {}
+new AudioContext();
+` }), []);
+  assert.deepEqual(found(t, { 'src/game/a.js': 'export function f(screen) { return screen; }\nscreen;\n{ let location; }\nlocation;\n' }),
+    ['platform-global src/game/a.js:2', 'platform-global src/game/a.js:4']);
+});
