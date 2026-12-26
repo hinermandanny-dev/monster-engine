@@ -1,8 +1,8 @@
 # How it is going
 
-Updated 2026-12-26 03:52 UTC.
+Updated 2026-12-26 04:28 UTC.
 
-Now: `01-foundation-core` is being repaired after criticism.
+Now: `01-foundation-core` is being judged by a critic.
 
 - [ ] 01-foundation-core
 - [ ] 02-foundation-gpu
