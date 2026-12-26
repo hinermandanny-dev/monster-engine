@@ -200,7 +200,7 @@ NEXT: part 7 (geometry, ring, uploads: plan sections 7.5 and 8): every vertex fo
 - The budget counts the bytes written, not what a driver does with them; 4 MiB is a guess until pass 5 measures.
 - A texture upload is cut to block rows, never narrower: with a budget under one row (16 KiB at 4096 rgba8) a pump writes one.
 - The ring keeps the pages a heavy frame made for ever.
-- `uploads.buffer` and `writeBuffer` count `dataOffset` differently: `uploads.buffer` takes a whole view or buffer only.
+- `uploads.buffer` has no `dataOffset` or `size` as `writeBuffer` has: it takes a whole view or ArrayBuffer.
 - Nothing restarts uploads or empties the rings after a loss yet.
 
 NEXT: part 8 (pipelines: plan section 10): parallel compile and one-per-poll on WebGL2, warm-up draws, progress, failures,
