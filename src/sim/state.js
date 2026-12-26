@@ -5,7 +5,7 @@ import { walkWorld } from './ecs/walk.js';
 import { conform, writeLayout } from './migrate.js';
 import { hashReset, hashWords, hashDigestInto, HASH_STATE_WORDS } from '../core/hash.js';
 
-export const FORMAT = 2;
+export const FORMAT = 3;
 const MAGIC = 0x4d455354;   // "MEST"
 const SEEDS = [0, 0x3c6ef372];
 
@@ -31,6 +31,7 @@ function walk(sim, io) {
   io.section('header');
   io.expect(MAGIC, 'this is not a state snapshot');
   io.expect(FORMAT, 'the snapshot has another format version');
+  io.expect(sim.version, 'the snapshot is of another version of the game: it needs a migration');
   const layout = layoutOf(sim), other = 'the snapshot is of other components or resources';
   io.expect(layout.length, other);
   for (let i = 0; i < layout.length; i++) io.expect(layout[i], other);
@@ -71,12 +72,14 @@ function adapted(sim, words, migrate) {
   const reader = new Reader(words), writer = new Writer(), layout = layoutOf(sim);
   reader.expect(MAGIC, 'this is not a state snapshot');
   reader.expect(FORMAT, 'the snapshot has another format version');
+  const version = reader.u32();
   reader.u32();   // the layout's length: the reader goes through it name by name
   writer.u32(MAGIC);
   writer.u32(FORMAT);
+  writer.u32(sim.version);
   writer.u32(layout.length);
   for (let i = 0; i < layout.length; i++) writer.u32(layout[i]);
-  conform(sim, sortedResources(sim), reader, writer, migrate);
+  conform(sim, sortedResources(sim), reader, writer, version, migrate);
   return writer.words.slice(0, writer.at);
 }
 
@@ -192,14 +195,17 @@ function written(sim) {
   return writer;
 }
 
-// A keyframe for replay.js, copied into holder.words (which only grows), holder.length long. Returns the state hash.
+// A keyframe for replay.js, copied into holder.words (which only grows), holder.length long. It is not hashed here, inside a
+// tick: keyframeHash does that when somebody asks.
 export function keyframeInto(sim, holder) {
   const writer = written(sim);
   if (!holder.words || holder.words.length < writer.at) holder.words = new Uint32Array(writer.words.length);
   holder.words.set(writer.words.subarray(0, writer.at));
   holder.length = writer.at;
-  return hashWritten(writer);
+  holder.sections = writer.sections.slice();
 }
+
+export function keyframeHash({ words, length, sections }) { return hashWritten({ words, at: length, sections }); }
 
 // Two XXH32 lanes, fed stretch by stretch.
 function lanes() {
@@ -249,8 +255,8 @@ export function snapshot(sim) {
   return writer.words.slice(0, writer.at);
 }
 
-// migrate(doc): needed when the snapshot's components or resources are not the simulation's; it may change the document
-// (rename, delete, compute), and what matches by name is then loaded (migrate.js). An empty one is fine for mere additions.
+// migrate(doc): needed when the snapshot's version, components or resources are not the simulation's; it may change the
+// document (doc.version says which game wrote it; rename, delete, compute), and what matches by name is then loaded (migrate.js). An empty one is fine for mere additions.
 // Puts a built simulation of the same seed into the snapshot's state. What was on its way (queued
 // input, undrained events) is dropped. A snapshot that turns out to be bad leaves the simulation refusing to step.
 export function restore(sim, words, { migrate } = {}) {

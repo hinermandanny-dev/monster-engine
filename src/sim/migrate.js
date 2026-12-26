@@ -36,7 +36,7 @@ const times = (n, fn) => Array.from({ length: n }, fn);
 const array = (io, Kind, length) => { const a = new Kind(length); io.array(a, 0, length); return a; };
 
 // io is a reader placed just past the layout's length.
-function decode(io) {
+function decode(io, version) {
   const components = times(io.u32(), () => {
     const c = { name: io.string(), interpolate: io.u32() === 1, hash: io.u32() === 1 };
     c.fields = times(io.u32(), () => ({ name: io.string(), type: TYPES[io.u32()] }));
@@ -47,7 +47,7 @@ function decode(io) {
     r.keys = times(io.u32(), () => ({ name: io.string(), Kind: ARRAYS[io.u32()], length: io.u32() }));
     return r;
   });
-  const doc = { seed: io.u32(), tick: io.f64(), components, resources: {}, archetypes: [], random: [] };
+  const doc = { version, seed: io.u32(), tick: io.f64(), components, resources: {}, archetypes: [], random: [] };
   const nextIndex = io.u32(), retired = io.u32(), live = io.u32(), freeCount = io.u32();
   doc.entities = { nextIndex, retired, live, generation: array(io, Uint16Array, nextIndex), free: array(io, Uint32Array, freeCount) };
   doc.archetypes = times(io.u32(), () => {
@@ -143,8 +143,8 @@ function encode(io, sim, resources, doc) {
 }
 
 // reader: at a snapshot's layout. writer: holding the new header up to and including the current layout.
-export function conform(sim, resources, reader, writer, migrate) {
-  const doc = decode(reader);
+export function conform(sim, resources, reader, writer, version, migrate) {
+  const doc = decode(reader, version);
   if (reader.at !== reader.words.length) throw new Error('snapshot: it goes on past its end');
   migrate(doc);
   encode(writer, sim, resources, doc);

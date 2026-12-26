@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Recorder, playReplay, firstDifference } from '../src/sim/replay.js';
-import { restore, snapshot } from '../src/sim/state.js';
+import { hashState, restore, snapshot } from '../src/sim/state.js';
 import { Schema } from '../src/sim/ecs/schema.js';
 import { World } from '../src/sim/ecs/world.js';
 import { Sim } from '../src/sim/sim.js';
@@ -148,6 +148,18 @@ test('input read from an array arrives the same and is held to the same rules', 
   assert.ok(Object.is(p.y[0], 0));
   assert.throws(() => sim.input.pushAt(3, 0, 0, src, 2), /finite/);
   assert.equal(p.count, 1);
+});
+
+test('a keyframe is hashed when the log is read, not in the tick that takes it', () => {
+  const sim = make(9), recorder = new Recorder(sim, { build: 'b1', every: 0, keyframeEvery: 10 });
+  run(sim, 9);
+  run(sim, 1);
+  const expected = hashState(sim);
+  assert.equal(recorder.current.log[0].hash, null);
+  // The words kept say what the state was, whatever has happened since.
+  run(sim, 3);
+  assert.deepEqual(recorder.log.map((e) => e.tick), [0, 10]);
+  assert.equal(recorder.log[1].hash, expected);
 });
 
 test('a change from outside a tick starts the recording over, so that it still plays', () => {

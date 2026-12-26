@@ -21,5 +21,7 @@
   {"file": "src/sim/migrate.js", "find": "if (!have.includes(name)) throw", "replace": "if (false) throw", "why": "data is dropped silently", "test": "a snapshot of an older layout is loaded by name, with defaults and a migration"},
   {"file": "src/sim/state.js", "find": "sim.resources.filter((r) => !r.fixed)", "replace": "sim.resources.filter(() => true)", "why": "static content is saved", "test": "a list grows and is saved as far as it is filled, static content not at all"},
   {"file": "src/sim/state.js", "find": "resource.list ? count : array.length", "replace": "array.length", "why": "a list is saved to its capacity", "test": "a list grows and is saved as far as it is filled, static content not at all"},
-  {"file": "src/sim/ecs/walk.js", "find": "    world.retired = retired;\n", "replace": "", "why": "a restored world forgets its retired slots", "test": "a restore keeps the count of retired slots"}
+  {"file": "src/sim/ecs/walk.js", "find": "    world.retired = retired;\n", "replace": "", "why": "a restored world forgets its retired slots", "test": "a restore keeps the count of retired slots"},
+  {"file": "src/sim/state.js", "find": "io.expect(sim.version, 'the snapshot is of another version of the game: it needs a migration');", "replace": "io.u32(sim.version);", "why": "another version of the game is loaded as if it were this one", "test": "a snapshot says which version of the game wrote it, and an older one is migrated by that"},
+  {"file": "src/sim/migrate.js", "find": "const doc = { version, seed", "replace": "const doc = { seed", "why": "a migration cannot tell which version wrote the data", "test": "a snapshot says which version of the game wrote it, and an older one is migrated by that"}
 ]

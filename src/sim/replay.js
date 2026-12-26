@@ -4,7 +4,7 @@
 // State changed from outside a tick is in no input record, so what led up to the change cannot be played on past it: the
 // recording starts over from a keyframe taken before the next tick (world.changes, sim.changed()). In verify mode a change
 // that was not counted is a fault; otherwise it shows only as a replay that differs.
-import { hashState, hashSections, keyframeInto, restore } from './state.js';
+import { hashState, hashSections, keyframeInto, keyframeHash, restore } from './state.js';
 import { encodeWords, decodeWords } from '../core/base64.js';
 
 export const REPLAY_VERSION = 3;
@@ -76,9 +76,10 @@ export class Recorder {
     next.log.length = 0;
     next.data.fill(null);
     this.seen = sim.world.changes;
-    const hash = keyframeInto(sim, next);
-    next.log.push({ tick: sim.tick, hash, ...(this.withSections && { sections: hashSections(sim) }) });
-    if (sim.verify) this.expected = hash;
+    keyframeInto(sim, next);
+    // The keyframe's hash is left open until the log is read (`log` below).
+    next.log.push({ tick: sim.tick, hash: null, ...(this.withSections && { sections: hashSections(sim) }) });
+    if (sim.verify) this.expected = hashState(sim);
     this.due[0] = this.every ? sim.tick + this.every : Infinity;
     this.due[1] = sim.tick + this.keyframeEvery;
   }
@@ -130,6 +131,7 @@ export class Recorder {
   get log() {
     const all = [];
     for (const s of this.segments()) {
+      if (s.log[0].hash === null) s.log[0].hash = keyframeHash(s);
       for (const e of s.log) {
         if (all.length && all.at(-1).tick === e.tick) all.pop();
         all.push(e);

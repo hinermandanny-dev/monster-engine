@@ -194,6 +194,29 @@ test('a restore keeps the count of retired slots', () => {
   assert.equal(hashState(b.sim), hashState(a.sim));
 });
 
+test('a snapshot says which version of the game wrote it, and an older one is migrated by that', () => {
+  const make = (version) => {
+    const world = new World(new Schema()), sim = new Sim(world, { version });
+    const purse = sim.resource('purse', { coins: Float64Array.of(3) });
+    return { sim: sim.build(), purse };
+  };
+  // The layout is the same; version 2 counts the coins in hundredths.
+  const saved = snapshot(make(1).sim), next = make(2);
+  assert.throws(() => restore(next.sim, saved), /another version of the game/);
+  const seen = [];
+  const migrate = (doc) => {
+    seen.push(doc.version);
+    if (doc.version < 2) doc.resources.purse.coins[0] *= 100;
+  };
+  restore(next.sim, saved, { migrate });
+  assert.equal(next.purse.data.coins[0], 300);
+  restore(next.sim, snapshot(next.sim), { migrate });
+  assert.equal(next.purse.data.coins[0], 300);
+  assert.deepEqual(seen, [1, 2]);
+  restore(make(2).sim, snapshot(next.sim));
+  assert.throws(() => make(-1), /whole number/);
+});
+
 // An older game and a newer one: a field added, one widened, a component renamed and one gone, a resource added.
 function era(newer) {
   const schema = new Schema();

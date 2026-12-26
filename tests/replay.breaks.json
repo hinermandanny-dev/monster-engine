@@ -27,5 +27,7 @@
   {"file": "src/sim/replay.js", "find": "s.data[n] = records.data[i];", "replace": "", "why": "payloads are not recorded", "test": "a payload of any length reaches the tick, is recorded and is let go"},
   {"file": "src/sim/input.js", "find": "p.data[p.count - 1] = words.slice();", "replace": "p.data[p.count - 1] = words;", "why": "the caller can change what is queued", "test": "a payload of any length reaches the tick, is recorded and is let go"},
   {"file": "src/sim/input.js", "find": "if (c.held !== 0) data.fill(null);", "replace": "", "why": "seen payloads stay in memory", "test": "a payload of any length reaches the tick, is recorded and is let go"},
-  {"file": "src/sim/input.js", "find": "for (let i = 0; i < n; i++) wider.data[i] = p.data[i];", "replace": "", "why": "a growing queue drops payloads", "test": "a payload of any length reaches the tick, is recorded and is let go"}
+  {"file": "src/sim/input.js", "find": "for (let i = 0; i < n; i++) wider.data[i] = p.data[i];", "replace": "", "why": "a growing queue drops payloads", "test": "a payload of any length reaches the tick, is recorded and is let go"},
+  {"file": "src/sim/replay.js", "find": "next.log.push({ tick: sim.tick, hash: null,", "replace": "next.log.push({ tick: sim.tick, hash: hashState(sim),", "why": "the whole state is hashed inside the tick", "test": "a keyframe is hashed when the log is read, not in the tick that takes it"},
+  {"file": "src/sim/state.js", "find": "holder.sections = writer.sections.slice();", "replace": "holder.sections = writer.sections.slice(1);", "why": "a keyframe's hash leaves part of the state out", "test": "a keyframe is hashed when the log is read, not in the tick that takes it"}
 ]

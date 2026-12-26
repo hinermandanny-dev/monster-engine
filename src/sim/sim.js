@@ -11,7 +11,11 @@ import { createStreams } from '../core/rng.js';
 
 export class Sim {
   // verify: check every system against its declarations (slow; development and tests).
-  constructor(world, { seed = 1, verify = false, commandCapacity, inputCapacity } = {}) {
+  // version: the game's own number for what its data means (units, species numbering, rules). It goes into every snapshot;
+  // raise it when a snapshot from before needs a migration, also when the layout stays the same.
+  constructor(world, { seed = 1, version = 0, verify = false, commandCapacity, inputCapacity } = {}) {
+    if (version >>> 0 !== version) throw new Error(`version ${version}: need a whole number from 0 to 4294967295`);
+    this.version = version;
     this.world = world;
     this.verify = verify;
     if (verify) world.strict = true;

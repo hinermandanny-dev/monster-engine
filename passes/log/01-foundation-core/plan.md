@@ -225,7 +225,7 @@ platform queues them; the clock hands them to the next tick.
 
 ## 9. State: hash, snapshot, replay
 One function, `walk(world, visitor)`, visits everything that is state, in canonical order: format version, tick, schema
-fingerprint, entity table and free ring, archetypes sorted by signature (row order, each hashed field by field id), random streams
+(see below: a layout description and the game's version), entity table and free ring, archetypes sorted by signature (row order, each hashed field by field id), random streams
 by name, resources by name. **Hash, snapshot and restore are three visitors of the same walk**, so they cannot disagree about what
 state is. Restore of a snapshot followed by N ticks must equal the uninterrupted run.
 - Hash: two XXH32 lanes (64 bits, hex) over little-endian words; every NaN in a float column is written as `0x7FF8...`; -0 stays -0;
@@ -266,6 +266,14 @@ before, in fixed typed arrays; the page takes no hashes between keyframes; `npm 
 (format 2) describe their own layout and `restore(..., {migrate})` adapts an older one by name (`sim/migrate.js`); a list
 resource grows and is saved up to its count; a static one is not state. A system reaches another entity with
 `ctx.locate(place, eid)`; `world.get/has` throw inside a tick.
+
+After the second critique: the snapshot (format 3) carries the game's own `version`, given to `Sim` and shown to a migration as
+`doc.version`; restoring another version needs a migration even when the layout is unchanged. There is no schema fingerprint.
+A keyframe copies the state inside a tick and is hashed only when the log is read. The copy is still in proportion to the
+world. Measured with proving wanderers (about 130 bytes each) in Node on the build machine, median, not a hardware claim:
+0.08 ms at 1,000, 0.4 ms at 10,000, 1.6 ms at 50,000, 4 ms at 100,000, 12 ms (33 MB) at 250,000. **Entity budget: 50,000.**
+Pass 16 measures a keyframe on the 2200G before going past it, and spreads it over ticks (or switches the page's recorder off)
+if it does not fit.
 
 ## 10. Jobs
 ```
@@ -404,8 +412,8 @@ runs short, commit trig and the oracle first, then end. Part 10: scheduler and N
 ## 17. What later passes get
 Pass 2: `log`, fault screen, harness (add screenshots and GPU flags), `loop`, handles for device-loss rebuild. Pass 4: `bounds`,
 `frustum`, interpolation columns, events outbox, the time API. Passes 15-16: jobs, positional hashes, f64 positions. Passes 24-26:
-command records, replay, events, time scale. Pass 29: snapshot walk (add versioned migrations there; the walk carries the format
-version and schema fingerprint).
+command records, replay, events, time scale. Pass 29: snapshot walk (a save file is a snapshot; it carries the game's `version` and
+its own layout; pass 29 raises the version when data changes meaning and keeps the migrations).
 Not in this pass, on purpose: extract/snapshot for drawing (pass 4), real input devices and storage (24, 29), asset decoding (10).
 
 ## 18. Known limits
