@@ -38,6 +38,13 @@
    "testsRed": false,
    "changed": true,
    "said": " about how the reference look is built, and `docs/ART-BAR.md` had few measurable targets for it.\n\n**What I changed:** RESEARCH now has sourced findings, weaknesses to avoid and my own reading, each tied to a pass; ART-BAR gained measurable lines on texel density, tall grass, outlines, proportions and silhouettes, the exploring camera, pop-in, move staging and battle text.\n\n**Still owed:** the owner's references or a hands-on look must check my reading and numbers, and pass 26 must settle that ART-BAR's battle interface layout is close to that game's, although pass 26 requires no shared layout."
+  },
+  {
+   "role": "fixer",
+   "brief": "Owner's request, documents only, keep it short. passes/05-foundation-proof.md already covers fixed shots and picture comparison, but not running a check at a chosen time. Add to what the pass owns, an",
+   "testsRed": false,
+   "changed": true,
+   "said": " run those checks now or at a chosen time, and no rule keeping third-party reference pictures out of the repository.\n**What I changed:** The pass now owns a command to run now, run at an ISO 8601 time or clear a pending run, plus local-only references. It lists what the owner must provide: Node, Chrome, a machine that is awake, a one-time scheduler entry to survive reboots, and carrying the report back. \"Finished means\" requires a clock-driven test with a deliberate break.\n**What is still owed:** The command, its test and break, and the git-ignored reference folder are all for pass 5 to build."
   }
  ],
  "pausedTold": 8078723883
