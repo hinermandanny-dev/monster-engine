@@ -31,7 +31,8 @@ export function createReplay({ gl, state, targets, vertex, copies, fallback, che
   const buffers = new Array(LIMITS.vertexBuffers).fill(null), bufferOffsets = new Array(LIMITS.vertexBuffers).fill(0);
   const colors = new Array(LIMITS.colorTargets).fill(null), resolves = new Array(LIMITS.colorTargets).fill(null);
   const colorFlags = new Array(LIMITS.colorTargets).fill(0), slices = new Array(LIMITS.colorTargets).fill(0);
-  const nothing = new Float32Array(4);
+  const nothing = new Float32Array(4), whole01 = Float32Array.of(0, 1);
+  const nothingBits = new Int32Array(nothing.buffer), whole01Bits = new Int32Array(whole01.buffer);
   const clearFloats = new Float32Array(4), clearUints = new Uint32Array(4), clearDepth = new Float32Array(1), clearStencil = new Int32Array(1);
   // What a pass discards, one kept list for each length: a list that is emptied and filled again allocates.
   const invalids = Array.from({ length: LIMITS.colorTargets + 2 }, (_, n) => new Array(n).fill(0));
@@ -68,10 +69,10 @@ export function createReplay({ gl, state, targets, vertex, copies, fallback, che
     }
     depth = s.refs[s.at++];
     depthFlags = 0;
-    let depthValue = 0, stencilValue = 0, hasStencil = false;
+    let stencilValue = 0, hasStencil = false;
     if (depth) {
       depthFlags = words[at++];
-      depthValue = s.floats[at++];
+      clearDepth[0] = s.floats[at++];
       stencilValue = words[at++];
       hasStencil = formatInfo(depth.texture.format).stencil;
       depthPoint = hasStencil ? gl.DEPTH_STENCIL_ATTACHMENT : gl.DEPTH_ATTACHMENT;
@@ -83,8 +84,8 @@ export function createReplay({ gl, state, targets, vertex, copies, fallback, che
     // What WebGPU resets at every pass, and what a GL clear obeys and WebGPU's does not. The scissor is off already: it is
     // on only inside a pass that asked for it.
     state.viewport(0, 0, width, height);
-    state.depthRange(0, 1);
-    state.blendColor(0, 0, 0, 0);
+    state.depthRange(whole01Bits, whole01, 0);
+    state.blendColor(nothingBits, nothing, 0);
     fullMasks();
     for (let i = 0; i < count; i++) {
       if (!(colorFlags[i] & CLEAR)) {
@@ -103,7 +104,6 @@ export function createReplay({ gl, state, targets, vertex, copies, fallback, che
     }
     if (drewSurface) frame.fresh = false;
     if (depthFlags & CLEAR) {
-      clearDepth[0] = depthValue;
       gl.clearBufferfv(gl.DEPTH, 0, clearDepth);
     }
     if (hasStencil && (depthFlags & STENCIL_CLEAR)) {
@@ -165,7 +165,7 @@ export function createReplay({ gl, state, targets, vertex, copies, fallback, che
       state.depthMask(p.depthWrite);
     }
     state.enable(gl.POLYGON_OFFSET_FILL, p.bias !== 0 || p.slope !== 0);
-    state.polygonOffset(p.slope, p.bias);
+    state.polygonOffset(p);
     state.enable(gl.STENCIL_TEST, p.stencil !== null);
     if (p.stencil) {
       for (let face = 0; face < 2; face++) {
@@ -256,8 +256,9 @@ export function createReplay({ gl, state, targets, vertex, copies, fallback, che
           indexOffset = words[at++];
           break;
         case OP.VIEWPORT:
-          state.viewport(floats[at], floats[at + 1], floats[at + 2], floats[at + 3]);
-          state.depthRange(floats[at + 4], floats[at + 5]);
+          // Whole texels, as the front has seen to.
+          state.viewport(floats[at] | 0, floats[at + 1] | 0, floats[at + 2] | 0, floats[at + 3] | 0);
+          state.depthRange(s.ints, floats, at + 4);
           at += 6;
           break;
         case OP.SCISSOR:
@@ -266,7 +267,7 @@ export function createReplay({ gl, state, targets, vertex, copies, fallback, che
           at += 4;
           break;
         case OP.BLEND_CONSTANT:
-          state.blendColor(floats[at], floats[at + 1], floats[at + 2], floats[at + 3]);
+          state.blendColor(s.ints, floats, at);
           at += 4;
           break;
         case OP.STENCIL_REFERENCE:

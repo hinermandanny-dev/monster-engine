@@ -1,0 +1,22 @@
+[
+  {"file": "src/rhi/rhi.js", "find": "        for (let i = 0; i < rings.length; i++) rings[i].flush();\n", "replace": "", "why": "what was taken from the rings is not sent before the commands that read it"},
+  {"file": "src/rhi/ring.js", "find": "page.written = page.used;", "replace": "", "why": "what was sent is sent again"},
+  {"file": "src/rhi/ring.js", "find": "page.used = offset + (((size + align - 1) / align) | 0) * align;", "replace": "page.used = offset + size;", "why": "ranges are not aligned"},
+  {"file": "src/rhi/ring.js", "find": "current = sets[n % SETS];", "replace": "current = sets[0];", "why": "every frame writes over the pages of the last"},
+  {"file": "src/rhi/ring.js", "find": "    frame(n) {\n      ring.flush();\n", "replace": "    frame(n) {\n", "why": "what a frame took and never submitted is lost"},
+  {"file": "src/rhi/ring.js", "find": "return page.groups.get(layout.record.id) ?? makeGroup(page, layout);", "replace": "return makeGroup(page, layout);", "why": "a group is made at every asking"},
+  {"file": "src/rhi/rhi.js", "find": "object.record.owners === 1) uniforms.forget(object.record);", "replace": "object.record.owners === 0) uniforms.forget(object.record);", "why": "the ring keeps a destroyed layout alive"},
+  {"file": "src/rhi/ring.js", "find": "for (const page of set.pages) deps.destroy(page.buffer);", "replace": "", "why": "a destroyed stream keeps its buffers"},
+  {"file": "src/rhi/rhi.js", "find": "      if (inFrame) guard(() => { throw new RhiError('frame', 'beginFrame inside a frame'); });\n", "replace": "", "why": "frames nest"},
+  {"file": "src/rhi/rhi.js", "find": "if (surface && !(canvas.width && canvas.height)) return false;", "replace": "", "why": "a canvas without a size is drawn to"},
+  {"file": "src/rhi/uploads.js", "find": "let n = Math.min(t.length - t.cursor, left - (left % 4));", "replace": "let n = t.length - t.cursor;", "why": "the budget is ignored for buffers"},
+  {"file": "src/rhi/uploads.js", "find": "      if (!first) return 0;\n      n = 1;", "replace": "      return 0;", "why": "a row larger than the budget starves"},
+  {"file": "src/rhi/uploads.js", "find": "region.offset = r.offset + (layer * r.rowsPerImage + from) * r.bytesPerRow;", "replace": "region.offset = r.offset + from * r.bytesPerRow;", "why": "every layer is read from the first image"},
+  {"file": "src/rhi/uploads.js", "find": "if (t.whole) {", "replace": "if (t.whole && left < 0) {", "why": "a format of whole levels is cut into rows"},
+  {"file": "src/rhi/uploads.js", "find": "    queue.tickets.push(ticket);\n", "replace": "    queue.tickets.push(ticket);\n    queue.tickets.sort((a, b) => b.priority - a.priority);\n", "why": "a later urgent write overtakes its own target"},
+  {"file": "src/rhi/uploads.js", "find": "for (let i = 0; i < queue.tickets.length; i++) highest = Math.max(highest, queue.tickets[i].priority);", "replace": "highest = queue.tickets[0].priority;", "why": "an urgent write waits behind everything on its target"},
+  {"file": "src/rhi/uploads.js", "find": "        remove(q, index);\n", "replace": "", "why": "a cancelled upload goes on"},
+  {"file": "src/rhi/rhi.js", "find": "if (record.kind === 'buffer' || record.kind === 'texture') uploads.forget(record, disposed ? 'disposed' : 'destroyed');", "replace": "", "why": "uploads to a destroyed target are not refused"},
+  {"file": "src/rhi/rhi.js", "find": "          check.writeBuffer(target, offset, bytes, validate);\n          return uploads.addBuffer", "replace": "          return uploads.addBuffer", "why": "a buffer upload is not checked"},
+  {"file": "src/rhi/webgl2/replay.js", "find": "if (frame.fresh && colors[i].surface)", "replace": "if (false)", "why": "the surface keeps its picture into the next frame"}
+]

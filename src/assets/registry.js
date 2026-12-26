@@ -259,8 +259,9 @@ export function createRegistry({ report: tell = () => {} } = {}) {
         for (let i = 0; i < now.length; i++) apply(now[i]);
         now.length = 0;
       }
-      startWaiting();
-      sweep();
+      // Guarded: going over an empty set makes an iterator where V8 does not see that it may leave it out.
+      if (waiting.size) startWaiting();
+      if (unused.size) sweep();
     },
     // Every value is worthless, as after a lost GPU device: dispose them, parents first, and load them all again. Handles,
     // holders and whoever waits stay. Loads under way are aborted and their results disposed. Failed assets stay failed.

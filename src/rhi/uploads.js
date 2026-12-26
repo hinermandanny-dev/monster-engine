@@ -80,7 +80,9 @@ export function createUploads(deps) {
 
   // Writes one slice of a texture: rows of blocks of one layer, or for a format that takes whole levels only, a whole layer.
   function sliceTexture(t, left, first) {
-    const r = t.region, row = t.rowBytes, layer = (t.cursor / t.rows) | 0, from = t.cursor - layer * t.rows;
+    // The layer by a division that comes out whole: a fraction, though cut off at once, is a number on the heap until the
+    // function is fully optimised.
+    const r = t.region, row = t.rowBytes, from = t.cursor % t.rows, layer = (t.cursor - from) / t.rows;
     let n = Math.min(t.rows - from, (left / row) | 0);
     if (t.whole) {
       if (t.rows * row > left && !first) return 0;

@@ -16,6 +16,10 @@ export function createEncoding(device, scoped, context, validate) {
   const box = (r) => ({ texture: r.texture.record.native, mipLevel: r.mipLevel, origin: [r.x, r.y, r.z], aspect: r.aspect });
   const rows = (l) => ({ buffer: l.buffer.record.native, offset: l.offset, bytesPerRow: l.statedBytesPerRow, rowsPerImage: l.statedRowsPerImage });
 
+  // Apart from what calls them, so that no closure makes a call allocate.
+  const checkedFinish = (label, encoder) => scoped(label, () => encoder.finish());
+  const checkedSubmit = (label, list) => scoped(label, () => device.queue.submit(list));
+
   class Encoder {
     constructor() {
       this.label = '';
@@ -92,7 +96,7 @@ export function createEncoding(device, scoped, context, validate) {
     copyTextureToTexture(from, to) { this.encoder.copyTextureToTexture(box(from), box(to), [from.width, from.height, from.depth]); }
     // WebGPU reports what was wrong in a pass here.
     finish() {
-      this.commands = validate ? scoped(this.label, () => this.encoder.finish()) : this.encoder.finish();
+      this.commands = validate ? checkedFinish(this.label, this.encoder) : this.encoder.finish();
       this.encoder = null;
     }
   }
@@ -123,8 +127,8 @@ export function createEncoding(device, scoped, context, validate) {
         list[i] = encoders[i].commands;
         encoders[i].commands = null;
       }
-      if (!validate) return device.queue.submit(list);
-      scoped(count ? encoders[0].label : 'submit', () => device.queue.submit(list));
+      if (validate) checkedSubmit(count ? encoders[0].label : 'submit', list);
+      else device.queue.submit(list);
     },
 
     // region: checkReadTexture's. `native` is the texture to copy from. -> tight rows, row 0 first, layer after layer.

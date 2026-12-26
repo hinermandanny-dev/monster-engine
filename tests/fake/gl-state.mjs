@@ -55,9 +55,9 @@ export function fakeState(gl, { method, extensions, track, untrack, error }) {
     buffer.data = data.slice(from ?? 0, length === undefined ? undefined : from + length);
     buffer.bytes = new Uint8Array(buffer.data.buffer, buffer.data.byteOffset, buffer.data.byteLength).slice();
   });
-  method('bufferSubData', (target, offset, data) => {
-    const buffer = bound(target);
-    buffer?.bytes.set(new Uint8Array(data.buffer, data.byteOffset, data.byteLength), offset);
+  method('bufferSubData', (target, offset, data, from = 0, length = 0) => {
+    const unit = data.BYTES_PER_ELEMENT ?? 1;
+    bound(target)?.bytes.set(new Uint8Array(data.buffer, data.byteOffset + from * unit, length ? length * unit : data.byteLength - from * unit), offset);
   });
   method('copyBufferSubData', (from, to, fromOffset, toOffset, size) => bound(to).bytes.set(bound(from).bytes.subarray(fromOffset, fromOffset + size), toOffset));
   method('getBufferSubData', (target, offset, out) => out.set(bound(target).bytes.subarray(offset, offset + out.byteLength)));

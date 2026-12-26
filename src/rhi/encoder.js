@@ -218,7 +218,9 @@ class CommandEncoder {
 
 // device: the backend. isLive(object, kind). surface(): the surface's view or null. stats: counters shared with the rhi.
 export function createEncoding({ device, isLive, surface, validate, diag, stats, mipmaps }) {
+  // Encoders that are free, kept below `free`: an array that is popped and pushed gives its room back and takes it again.
   const pool = [], natives = [];
+  let free = 0;
   const shared = {
     stats,
     mipmaps,
@@ -245,7 +247,7 @@ export function createEncoding({ device, isLive, surface, validate, diag, stats,
   return {
     createCommandEncoder(label) {
       if (typeof label !== 'string' || !label) shared.refuse('label', '', 'a command encoder needs a label');
-      const encoder = pool.pop() ?? new CommandEncoder(shared, device.createEncoder());
+      const encoder = free ? pool[--free] : new CommandEncoder(shared, device.createEncoder());
       encoder.label = label;
       encoder.state = 'recording';
       encoder.uses = 0;
@@ -275,7 +277,7 @@ export function createEncoding({ device, isLive, surface, validate, diag, stats,
       for (let i = 0; i < n; i++) {
         list[i].state = 'free';
         list[i].used.fill(null);
-        pool.push(list[i]);
+        pool[free++] = list[i];
       }
     },
   };

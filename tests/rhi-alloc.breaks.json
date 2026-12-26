@@ -1,0 +1,6 @@
+[
+  {"file": "src/rhi/webgl2/replay.js", "find": "    const p = pipeline;\n", "replace": "    const p = pipeline;\n    state.kept = [p];\n", "why": "an array literal at every draw in replay"},
+  {"file": "src/rhi/webgpu/encode.js", "find": "    setBindGroup(index, record, offsets, start, count) {\n", "replace": "    setBindGroup(index, record, offsets, start, count) {\n      this.kept = [index];\n", "why": "an array literal at every bind"},
+  {"file": "src/rhi/ring.js", "find": "return page.groups.get(layout.record.id) ?? makeGroup(page, layout);", "replace": "return page.groups.get(layout.record.id) ?? (() => makeGroup(page, layout))();", "why": "a closure over the page in bindGroup"},
+  {"file": "src/rhi/uploads.js", "find": "    region.mipLevel = r.mipLevel;\n", "replace": "    t.last = { at: from };\n    region.mipLevel = r.mipLevel;\n", "why": "an object for every slice of an upload"}
+]

@@ -35,6 +35,18 @@ export function createRing(deps, { label, usage, indexFormat, align }) {
     ring.u8 = page.u8;
   }
 
+  // Apart from bindGroup: a closure there over the page would make V8 allocate for it on every call.
+  function makeGroup(page, layout) {
+    const { entries, label: name } = layout.record.desc;
+    if (!entries.every((e) => e.buffer?.type === 'uniform' && e.buffer.hasDynamicOffset)) {
+      fail('ring-layout', `${name} holds more than uniform blocks with dynamic offsets: its group cannot come from the ring`);
+    }
+    const group = deps.createGroup({ label: `${name} of ${page.buffer.label}`, layout,
+      entries: entries.map((e) => ({ binding: e.binding, resource: { buffer: page.buffer, offset: 0, size: e.buffer.minBindingSize } })) });
+    page.groups.set(layout.record.id, group);
+    return group;
+  }
+
   const ring = {
     // Of the range alloc last gave: its page's number in this frame's set, the page's buffer and CPU copy.
     page: 0, buffer: null, f32: null, u32: null, u16: null, u8: null,
@@ -79,16 +91,7 @@ export function createRing(deps, { label, usage, indexFormat, align }) {
     bindGroup(layout) {
       if (!deps.isLive(layout)) fail('destroyed', 'uniforms.bindGroup: not a live bind group layout of this rhi');
       const page = current.pages.length ? current.pages[current.at] : addPage(current);
-      let group = page.groups.get(layout.record.id);
-      if (group) return group;
-      const { entries, label: name } = layout.record.desc;
-      if (!entries.every((e) => e.buffer?.type === 'uniform' && e.buffer.hasDynamicOffset)) {
-        fail('ring-layout', `${name} holds more than uniform blocks with dynamic offsets: its group cannot come from the ring`);
-      }
-      group = deps.createGroup({ label: `${name} of ${page.buffer.label}`, layout,
-        entries: entries.map((e) => ({ binding: e.binding, resource: { buffer: page.buffer, offset: 0, size: e.buffer.minBindingSize } })) });
-      page.groups.set(layout.record.id, group);
-      return group;
+      return page.groups.get(layout.record.id) ?? makeGroup(page, layout);
     },
 
     // The layout is going: its groups go with it.

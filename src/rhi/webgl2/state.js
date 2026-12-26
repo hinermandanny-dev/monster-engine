@@ -19,8 +19,12 @@ export function createState(gl, ext) {
   const textures = new Array(UNITS * textureTargets.length).fill(null);
   const samplers = new Array(UNITS).fill(null);
   const enabled = new Map(caps.map((cap) => [cap, false]));
-  const viewport = [UNKNOWN, UNKNOWN, UNKNOWN, UNKNOWN], scissor = [UNKNOWN, UNKNOWN, UNKNOWN, UNKNOWN];
-  const depthRange = [0, 1], polygonOffset = [0, 0], blendColor = [0, 0, 0, 0];
+  // Compared as integers, so that looking whether anything changed makes no number on the heap: V8 boxes a float it loads to
+  // compare until the function is fully optimised. So whole texels are integers, and what may be a fraction is kept as its
+  // 32 bits and handed over as the floats, the same bytes seen as integers, and a place in both.
+  const viewport = new Int32Array(4).fill(UNKNOWN), scissor = new Int32Array(4).fill(UNKNOWN);
+  const depthRange = new Int32Array(Float32Array.of(0, 1).buffer), blendColor = new Int32Array(4);
+  const polygonOffset = new Float64Array(2);
   let depthFunc = gl.LESS, depthMask = true, cullFace = gl.BACK, frontFace = gl.CCW;
   const blends = Array.from({ length: TARGETS }, () => ({ on: false, colorOp: gl.FUNC_ADD, alphaOp: gl.FUNC_ADD,
     srcColor: gl.ONE, dstColor: gl.ZERO, srcAlpha: gl.ONE, dstAlpha: gl.ZERO, mask: 15 }));
@@ -78,21 +82,27 @@ export function createState(gl, ext) {
     },
     viewport(x, y, w, h) { if (!same(viewport, x, y, w, h)) { keep(viewport, x, y, w, h); gl.viewport(x, y, w, h); } },
     scissor(x, y, w, h) { if (!same(scissor, x, y, w, h)) { keep(scissor, x, y, w, h); gl.scissor(x, y, w, h); } },
-    depthRange(near, far) {
-      if (depthRange[0] === near && depthRange[1] === far) return;
-      depthRange[0] = near; depthRange[1] = far;
-      gl.depthRange(near, far);
+    // [near, far] from place at on.
+    depthRange(bits, floats, at) {
+      if (depthRange[0] === bits[at] && depthRange[1] === bits[at + 1]) return;
+      depthRange[0] = bits[at]; depthRange[1] = bits[at + 1];
+      gl.depthRange(floats[at], floats[at + 1]);
     },
     depthFunc(f) { if (depthFunc !== f) gl.depthFunc(depthFunc = f); },
     depthMask(on) { if (depthMask !== on) gl.depthMask(depthMask = on); },
     cullFace(mode) { if (cullFace !== mode) gl.cullFace(cullFace = mode); },
     frontFace(mode) { if (frontFace !== mode) gl.frontFace(frontFace = mode); },
-    polygonOffset(factor, units) {
-      if (polygonOffset[0] === factor && polygonOffset[1] === units) return;
-      polygonOffset[0] = factor; polygonOffset[1] = units;
-      gl.polygonOffset(factor, units);
+    // of: a pipeline, its slope and bias.
+    polygonOffset(of) {
+      if (polygonOffset[0] === of.slope && polygonOffset[1] === of.bias) return;
+      polygonOffset[0] = of.slope; polygonOffset[1] = of.bias;
+      gl.polygonOffset(of.slope, of.bias);
     },
-    blendColor(r, g, b, a) { if (!same(blendColor, r, g, b, a)) { keep(blendColor, r, g, b, a); gl.blendColor(r, g, b, a); } },
+    blendColor(bits, floats, at) {
+      if (blendColor[0] === bits[at] && blendColor[1] === bits[at + 1] && blendColor[2] === bits[at + 2] && blendColor[3] === bits[at + 3]) return;
+      for (let i = 0; i < 4; i++) blendColor[i] = bits[at + i];
+      gl.blendColor(floats[at], floats[at + 1], floats[at + 2], floats[at + 3]);
+    },
     // Blend state and write mask of one target (i), or of all of them (i < 0).
     blend(i, on, colorOp, alphaOp, srcColor, dstColor, srcAlpha, dstAlpha) {
       const from = i < 0 ? 0 : i, to = i < 0 ? TARGETS : i + 1;
@@ -188,8 +198,8 @@ export function createState(gl, ext) {
       for (const [cap, on] of enabled) is(`capability ${cap}`, gl.isEnabled(cap), on);
       all('the viewport', gl.getParameter(gl.VIEWPORT), viewport);
       all('the scissor', gl.getParameter(gl.SCISSOR_BOX), scissor);
-      all('the depth range', gl.getParameter(gl.DEPTH_RANGE), depthRange);
-      all('the blend colour', gl.getParameter(gl.BLEND_COLOR), blendColor);
+      all('the depth range', gl.getParameter(gl.DEPTH_RANGE), new Float32Array(depthRange.buffer));
+      all('the blend colour', gl.getParameter(gl.BLEND_COLOR), new Float32Array(blendColor.buffer));
       is('the depth function', gl.getParameter(gl.DEPTH_FUNC), depthFunc);
       is('the depth mask', gl.getParameter(gl.DEPTH_WRITEMASK), depthMask);
       is('the culled face', gl.getParameter(gl.CULL_FACE_MODE), cullFace);

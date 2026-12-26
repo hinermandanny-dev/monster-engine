@@ -71,6 +71,8 @@ export async function openWebGPU({ gpu, diag, validate }) {
   // What writeTexture is told, kept and refilled.
   const to = { texture: null, mipLevel: 0, origin: [0, 0, 0], aspect: 'all' };
   const layout = { offset: 0, bytesPerRow: 0, rowsPerImage: 0 }, size = [0, 0, 0];
+  const checkedWriteBuffer = (record, offset, bytes, from, length) => scoped(record.label, () => device.queue.writeBuffer(record.native, offset, bytes, from, length));
+  const checkedWriteTexture = (label, bytes) => scoped(label, () => device.queue.writeTexture(to, bytes, layout, size));
 
   return {
     ...encoding,
@@ -107,10 +109,11 @@ export async function openWebGPU({ gpu, diag, validate }) {
         fragment: fragment && { module: native(fragment.module), entryPoint: 'fs', targets: fragment.targets },
       });
     },
-    // Without validation no scope is pushed and no closure made: uploads and the rings write every frame.
+    // Uploads and the rings write every frame. The checked forms are apart: a closure in here over what is given would make
+    // V8 allocate for it on every call, also on the calls that never reach it.
     writeBuffer(record, offset, bytes, from, length) {
-      if (!validate) return device.queue.writeBuffer(record.native, offset, bytes, from, length);
-      scoped(record.label, () => device.queue.writeBuffer(record.native, offset, bytes, from, length));
+      if (validate) checkedWriteBuffer(record, offset, bytes, from, length);
+      else device.queue.writeBuffer(record.native, offset, bytes, from, length);
     },
     writeTexture(record, r, bytes) {
       to.texture = record.native;
@@ -125,8 +128,8 @@ export async function openWebGPU({ gpu, diag, validate }) {
       size[0] = r.width;
       size[1] = r.height;
       size[2] = r.depth;
-      if (!validate) return device.queue.writeTexture(to, bytes, layout, size);
-      scoped(record.label, () => device.queue.writeTexture(to, bytes, layout, size));
+      if (validate) checkedWriteTexture(record.label, bytes);
+      else device.queue.writeTexture(to, bytes, layout, size);
     },
     // A new frame's canvas texture is empty by itself.
     beginFrame() {},

@@ -52,7 +52,22 @@ export function createStream(counters) {
 export function createRecorder(counters) {
   const s = createStream(counters);
   const flags = (load, store) => (load === 'clear' ? CLEAR : 0) | (store === 'discard' ? DISCARD : 0);
-  const colorValue = (c, i) => (!c ? 0 : Array.isArray(c) ? c[i] : i === 0 ? c.r : i === 1 ? c.g : i === 2 ? c.b : c.a);
+  // The four numbers of a colour, straight into the stream: handed back from a function, a fraction would be boxed. Integers
+  // and floats are written by a function each, for one that writes either array boxes too.
+  function floatColor(c) {
+    const to = s.floats, at = s.length;
+    if (!c) to[at] = to[at + 1] = to[at + 2] = to[at + 3] = 0;
+    else if (Array.isArray(c)) { to[at] = c[0]; to[at + 1] = c[1]; to[at + 2] = c[2]; to[at + 3] = c[3]; }
+    else { to[at] = c.r; to[at + 1] = c.g; to[at + 2] = c.b; to[at + 3] = c.a; }
+    s.length = at + 4;
+  }
+  function uintColor(c) {
+    const to = s.words, at = s.length;
+    if (!c) to[at] = to[at + 1] = to[at + 2] = to[at + 3] = 0;
+    else if (Array.isArray(c)) { to[at] = c[0]; to[at + 1] = c[1]; to[at + 2] = c[2]; to[at + 3] = c[3]; }
+    else { to[at] = c.r; to[at + 1] = c.g; to[at + 2] = c.b; to[at + 3] = c.a; }
+    s.length = at + 4;
+  }
   const op = (code, words) => { s.room(words + 1); s.word(code); };
 
   // One side of a copy: its record, then where in it.
@@ -78,12 +93,13 @@ export function createRecorder(counters) {
         s.ref(a.resolveTarget ?? null);
         s.word(flags(a.loadOp, a.storeOp));
         s.word(a.depthSlice ?? 0);
-        for (let k = 0; k < 4; k++) if (uint) s.word(colorValue(a.clearValue, k)); else s.float(colorValue(a.clearValue, k));
+        if (uint) uintColor(a.clearValue);
+        else floatColor(a.clearValue);
       }
       s.ref(d?.view ?? null);
       if (!d) return;
       s.word(flags(d.depthLoadOp, d.depthStoreOp) | (d.stencilLoadOp === 'clear' ? STENCIL_CLEAR : 0) | (d.stencilStoreOp === 'discard' ? STENCIL_DISCARD : 0));
-      s.float(d.depthClearValue ?? 0);
+      s.floats[s.length++] = d.depthClearValue ?? 0;
       s.word(d.stencilClearValue ?? 0);
     },
     setPipeline(record) { op(OP.PIPELINE, 0); s.ref(record); },
@@ -101,9 +117,9 @@ export function createRecorder(counters) {
       s.float(x); s.float(y); s.float(width); s.float(height); s.float(minDepth); s.float(maxDepth);
     },
     setScissorRect(x, y, width, height) { op(OP.SCISSOR, 4); s.word(x); s.word(y); s.word(width); s.word(height); },
-    setBlendConstant(color) {
+    setBlendConstant(constant) {
       op(OP.BLEND_CONSTANT, 4);
-      for (let k = 0; k < 4; k++) s.float(colorValue(color, k));
+      floatColor(constant);
     },
     setStencilReference(reference) { op(OP.STENCIL_REFERENCE, 1); s.word(reference); },
     draw(vertices, instances, firstVertex, firstInstance) {

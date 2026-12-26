@@ -25,7 +25,13 @@ export function ownProgram(gl, vertex, fragment) {
 
 // A state with nothing in the way of a full-screen triangle that replaces what is there.
 export function plainState(gl, state, width, height) {
-  for (const cap of [gl.SCISSOR_TEST, gl.DEPTH_TEST, gl.STENCIL_TEST, gl.CULL_FACE, gl.POLYGON_OFFSET_FILL, gl.SAMPLE_ALPHA_TO_COVERAGE]) state.enable(cap, false);
+  // One by one: present does this every frame, and a list would be made each time.
+  state.enable(gl.SCISSOR_TEST, false);
+  state.enable(gl.DEPTH_TEST, false);
+  state.enable(gl.STENCIL_TEST, false);
+  state.enable(gl.CULL_FACE, false);
+  state.enable(gl.POLYGON_OFFSET_FILL, false);
+  state.enable(gl.SAMPLE_ALPHA_TO_COVERAGE, false);
   state.blend(-1, false, gl.FUNC_ADD, gl.FUNC_ADD, gl.ONE, gl.ZERO, gl.ONE, gl.ZERO);
   state.colorMask(-1, 15);
   state.viewport(0, 0, width, height);
