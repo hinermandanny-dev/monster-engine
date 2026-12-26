@@ -72,6 +72,8 @@ for (const kind of KINDS) {
       ['msaa-usage', () => texture(rhi, { sampleCount: 4 })],
       ['msaa-shape', () => texture(rhi, { sampleCount: 4, usage: color, mipLevelCount: 2 })],
       ['not-msaa', () => texture(rhi, { sampleCount: 4, usage: color, format: 'rgba32float' })],
+      ['not-msaa', () => texture(rhi, { sampleCount: 4, usage: color, format: 'rgba8uint' })],
+      ['no-arrays', () => texture(rhi, { format: 'bc5-rg-unorm', size: [8, 8, 2] })],
     ]);
     const layers = texture(rhi, { size: [8, 8, 4], mipLevelCount: 3 });
     refuses(rhi, [
@@ -216,6 +218,7 @@ for (const kind of KINDS) {
     const depth = texture(rhi, { format: 'depth16unorm', usage: T.COPY_DST });
     const msaa = texture(rhi, { sampleCount: 4, usage: T.RENDER_ATTACHMENT });
     const blocks = texture(rhi, { format: 'bc1-rgba-unorm' });
+    const astc = texture(rhi, { format: 'astc-4x4-unorm', mipLevelCount: 4 });
     const write = (dst, bytes, lay, size) => () => rhi.queue.writeTexture(dst, new Uint8Array(bytes), lay, size);
     const full = { bytesPerRow: 32 };
     refuses(rhi, [
@@ -238,12 +241,15 @@ for (const kind of KINDS) {
       ['data-size', write({ texture: t }, 255, full, [8, 8])],
       ['data-size', write({ texture: t }, 256, { ...full, offset: 4 }, [8, 8])],
       ['block-align', write({ texture: blocks }, 32, { bytesPerRow: 16 }, [6, 8])],
+      ['whole-level', write({ texture: astc }, 16, {}, [4, 4])],
     ]);
     // 0xffff is an ordinary half of a 32 bit index, and data may sit anywhere in its array.
     rhi.queue.writeBuffer(wide, 0, new Uint32Array([0xffff]));
     rhi.queue.writeBuffer(b, 8, new Float32Array(8), 2, 4);
     rhi.queue.writeTexture({ texture: t, mipLevel: 3 }, new Uint8Array(4), {}, [1, 1]);
     rhi.queue.writeTexture({ texture: blocks }, new Uint8Array(32), { bytesPerRow: 16 }, [8, 8]);
+    rhi.queue.writeTexture({ texture: astc }, new Uint8Array(64), { bytesPerRow: 32 }, [8, 8]);
+    rhi.queue.writeTexture({ texture: astc, mipLevel: 3 }, new Uint8Array(16), {}, [4, 4]);
   });
 
   test(`equal descriptors give one object, owned once for each creation, in ${kind}`, async () => {
@@ -440,6 +446,10 @@ test('auto takes WebGPU, falls back with the reason and says when there is nothi
   assert.ok(second.describe().log.some((e) => e.code === 'no-webgpu' && /no adapter/.test(e.message)));
   assert.ok(log.entries().some((e) => e.channel === 'rhi' && e.code === 'no-webgpu'), 'and the page log has it');
   assert.equal((await createRhi({ canvas: gl.canvas })).backend, 'webgl2');
+  const small = fakeGpu({ limits: { maxTextureDimension2D: 2048 } });
+  const third = await createRhi({ gpu: small.gpu, canvas: gl.canvas });
+  assert.deepEqual([third.backend, small.named('destroyDevice').length], ['webgl2', 1], 'a device that offers too little is given back');
+  assert.match(third.reason, /textureSize2d is 2048/);
   await assert.rejects(createRhi({ canvas: fakeGl({ context: false }).canvas }), (e) => e.code === 'no-graphics' && /no WebGPU.*no WebGL2/s.test(e.message));
   await assert.rejects(createRhi({ backend: 'webgpu', canvas: gl.canvas }), (e) => e.code === 'no-webgpu');
   await assert.rejects(createRhi({ backend: 'metal' }), (e) => e.code === 'backend');

@@ -1,0 +1,7 @@
+[
+  {"file": "src/rhi/webgpu/backend.js", "find": "const features = WANTED.filter((f) => adapter.features.has(f));", "replace": "const features = WANTED;", "why": "features are asked for that are not there"},
+  {"file": "src/rhi/webgpu/backend.js", "find": "r.texture ? r.native : native(r)", "replace": "r.texture ? native(r.texture) : native(r)", "why": "a texture is bound instead of its view"},
+  {"file": "src/rhi/webgpu/backend.js", "find": "mipLevel: r.mipLevel, origin: [r.x, r.y, r.z]", "replace": "mipLevel: 0, origin: [r.x, r.y, r.z]", "why": "every write goes to level 0"},
+  {"file": "src/rhi/webgpu/backend.js", "find": "if (error) diag.error('driver', error.message, label);", "replace": "if (error) diag.error('driver', error.message);", "why": "an error does not name its object"},
+  {"file": "tests/fake/gpu.mjs", "find": "const alive = (object) => { if (object?.dead) report", "replace": "const alive = (object) => { if (false) report", "why": "the fake lets a dead resource through"}
+]

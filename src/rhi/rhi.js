@@ -51,18 +51,25 @@ function checkLimits(limits) {
 }
 
 async function openBackend({ backend, gpu, canvas, diag, validate, force }) {
-  const open = {
+  const backends = {
     webgpu: () => openWebGPU({ gpu, diag, validate }),
     webgl2: () => openWebGL2({ canvas, diag, validate, force }),
   };
+  // A backend whose driver offers too little is one that could not be opened.
+  const open = async (name) => {
+    const device = await backends[name]();
+    try { checkLimits(device.limits); }
+    catch (e) { device.dispose(); throw e; }
+    return device;
+  };
   if (backend !== 'auto') {
-    if (!open[backend]) throw new RhiError('backend', `there is no backend "${backend}"`);
-    return { device: await open[backend](), reason: 'asked for' };
+    if (!backends[backend]) throw new RhiError('backend', `there is no backend "${backend}"`);
+    return { device: await open(backend), reason: 'asked for' };
   }
   let why;
-  try { return { device: await open.webgpu(), reason: 'WebGPU is there' }; }
+  try { return { device: await open('webgpu'), reason: 'WebGPU is there' }; }
   catch (e) { why = e.message; diag.warn('no-webgpu', why); }
-  try { return { device: await open.webgl2(), reason: `WebGPU: ${why}` }; }
+  try { return { device: await open('webgl2'), reason: `WebGPU: ${why}` }; }
   catch (e) { throw new RhiError('no-graphics', `WebGPU: ${why}; WebGL2: ${e.message}`); }
 }
 
@@ -70,7 +77,6 @@ async function openBackend({ backend, gpu, canvas, diag, validate, force }) {
 export async function createRhi({ canvas, gpu, backend = 'auto', validate = false, log = null, force = {} } = {}) {
   const diag = createDiag(log);
   const { device, reason } = await openBackend({ backend, gpu, canvas, diag, validate, force });
-  checkLimits(device.limits);
   const support = formatSupport(device.name, device.features);
   const cache = new Map(), pending = new Set();
   let disposed = false;

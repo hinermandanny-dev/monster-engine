@@ -1,0 +1,18 @@
+[
+  {"file": "src/rhi/webgl2/backend.js", "find": "antialias: false,", "replace": "antialias: true,", "why": "the canvas is antialiased, so present cannot work"},
+  {"file": "src/rhi/webgl2/backend.js", "find": "if (clip) clip.clipControlEXT(", "replace": "if (false) clip.clipControlEXT(", "why": "depth stays -1 to 1"},
+  {"file": "src/rhi/webgl2/backend.js", "find": "const got = !hidden.has(name) && gl.getExtension(name);", "replace": "const got = gl.getExtension(name);", "why": "a forced-away extension is used"},
+  {"file": "src/rhi/webgl2/textures.js", "find": "gl.texStorage3D(target, d.mipLevelCount, internal, d.width, d.height, d.depthOrArrayLayers);", "replace": "gl.texStorage3D(target, 1, internal, d.width, d.height, d.depthOrArrayLayers);", "why": "arrays get one level"},
+  {"file": "src/rhi/formats.js", "find": "'COMPRESSED_RGBA_ASTC_4x4_KHR'", "replace": "'COMPRESSED_RGBA_ASTC_4X4_KHR'", "why": "a constant that does not exist"},
+  {"file": "src/rhi/webgl2/textures.js", "find": "gl.pixelStorei(gl.UNPACK_ROW_LENGTH, r.bytesPerRow / info.bytes);", "replace": "gl.pixelStorei(gl.UNPACK_ROW_LENGTH, 0);", "why": "rows are read as tightly packed"},
+  {"file": "src/rhi/webgl2/textures.js", "find": "for (let i = 0; i < rowBytes; i++) scratch[to + i] = bytes[from + i];", "replace": "for (let i = 0; i < rowBytes; i++) scratch[to + i] = bytes[r.offset + to + i];", "why": "the repack is skipped"},
+  {"file": "src/rhi/webgl2/textures.js", "find": "gl[`${d.minFilter.toUpperCase()}_MIPMAP_${d.mipmapFilter.toUpperCase()}`]", "replace": "gl[`${d.magFilter.toUpperCase()}_MIPMAP_${d.mipmapFilter.toUpperCase()}`]", "why": "the minify filter is the magnify filter"},
+  {"file": "src/rhi/webgl2/backend.js", "find": "if (target === gl.ELEMENT_ARRAY_BUFFER) gl.bindVertexArray(null);", "replace": "", "why": "an index upload changes the bound vertex array"},
+  {"file": "src/rhi/webgl2/programs.js", "find": "points.set(`${g},${e.binding}`, { point: points.size,", "replace": "points.set(`${g},${e.binding}`, { point: e.binding,", "why": "binding points collide across groups"},
+  {"file": "src/rhi/webgl2/programs.js", "find": "if (real > size) throw", "replace": "if (false) throw", "why": "the block size check is gone"},
+  {"file": "src/rhi/webgl2/backend.js", "find": "        module.native.programs.set(layout.id, program);\n", "replace": "", "why": "a program is linked for every pipeline"},
+  {"file": "src/rhi/webgl2/programs.js", "find": "    gl.deleteProgram(program);\n    throw e;", "replace": "    throw e;", "why": "a failed link leaves its program"},
+  {"file": "src/rhi/webgl2/epilogue.js", "find": "const z = clipControl ? '' :", "replace": "const z = !clipControl ? '' :", "why": "depth is remapped when it must not be"},
+  {"file": "src/rhi/webgl2/backend.js", "find": "diag.error('driver', `GL error", "replace": "void (`GL error", "why": "driver errors are swallowed"},
+  {"file": "src/rhi/webgl2/textures.js", "find": "if (!native.texture) return;   // the context is lost", "replace": "if (!native.texture) throw new Error('lost');", "why": "a write on a lost context throws"}
+]

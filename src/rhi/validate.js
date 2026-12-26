@@ -101,6 +101,7 @@ export function createValidator({ backend, caps, support, isLive }) {
       if (usage & (TextureUsage.RENDER_ATTACHMENT | TextureUsage.STORAGE_BINDING)) fail('compressed-usage', label, 'a compressed texture is only sampled and copied');
       if (dimension === '3d') fail('compressed-3d', label, 'a compressed texture cannot be 3d');
       if (width % info.block || height % info.block) fail('block-size', label, `${width}x${height} is not a multiple of the ${info.block}x${info.block} block`);
+      if (binding === '2d-array' && !info.arrays) fail('no-arrays', label, `${info.name} cannot be an array (Firefox's WebGL2)`);
     }
     if (info.depth && dimension === '3d') fail('depth-3d', label, 'a depth texture cannot be 3d');
     if ((usage & TextureUsage.RENDER_ATTACHMENT) && !can.renderable) fail('not-renderable', label, `${info.name} cannot be rendered into here`);
@@ -474,6 +475,7 @@ export function createValidator({ backend, caps, support, isLive }) {
       fail('range', label, `${width}x${height}x${depth} at ${x},${y},${z} leaves level ${mipLevel} (${levelWidth}x${levelHeight}x${levelDepth})`);
     }
     if (x % info.block || y % info.block || width % info.block || height % info.block) fail('block-align', label, `a write of ${d.format} moves whole blocks`);
+    if (info.wholeLevels && (width !== levelWidth || height !== levelHeight)) fail('whole-level', label, `${d.format} is written a whole level at a time (Firefox's WebGL2)`);
     fields(layout, label, 'layout', ['offset', 'bytesPerRow', 'rowsPerImage']);
     const rows = height / info.block, rowBytes = (width / info.block) * info.bytes;
     const offset = layout.offset ?? 0;

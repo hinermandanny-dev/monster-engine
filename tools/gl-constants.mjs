@@ -10,7 +10,7 @@ export async function harvest(page) {
     const gl = document.createElement('canvas').getContext('webgl2');
     const numbers = (object) => {
       const out = {};
-      for (const key in object) if (typeof object[key] === 'number' && key === key.toUpperCase()) out[key] = object[key];
+      for (const key in object) if (typeof object[key] === 'number' && /^[A-Z][A-Z0-9_x]*$/.test(key)) out[key] = object[key];
       return Object.fromEntries(Object.entries(out).sort());
     };
     const extensions = {};

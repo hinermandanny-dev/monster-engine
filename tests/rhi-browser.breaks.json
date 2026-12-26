@@ -1,0 +1,5 @@
+[
+  {"file": "src/rhi/webgpu/backend.js", "find": "sampleCount: d.sampleCount, usage: d.usage }),", "replace": "sampleCount: d.sampleCount, usage: 4 }),", "why": "WebGPU textures are made with another usage"},
+  {"file": "src/rhi/formats.js", "find": "r16float: [2, 'float', 'R16F', 'RED', 'HALF_FLOAT'", "replace": "r16float: [2, 'float', 'R16F', 'RED', 'UNSIGNED_BYTE'", "why": "a GL triple the driver refuses"},
+  {"file": "tests/fake/gl-constants.json", "find": "\"ARRAY_BUFFER\":34962,", "replace": "\"ARRAY_BUFFER\":34961,", "why": "the fake invents a constant"}
+]

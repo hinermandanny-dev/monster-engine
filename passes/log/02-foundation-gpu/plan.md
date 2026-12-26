@@ -159,6 +159,11 @@ Portable rules WebGL2 forces (each a named validation error):
 - Depth textures sampled without a comparison sampler use nearest filtering.
 - `baseVertex != 0` is refused for a module with `usesVertexIndex` (GL's vertex id would differ).
 - Buffer writes and copies are multiples of 4 bytes.
+- An `INDEX` buffer declares `indexFormat` (ours, not WebGPU's): the largest-index check needs the width when data is written,
+  and `setIndexBuffer` must name the same one.
+- Integer formats are never multisampled (WebGL2 has no such renderbuffer; found on both real drivers in part 2).
+- BC4 and BC5 are never 2d arrays, and ASTC is written only as whole levels, layer by layer: Firefox's WebGL2 refuses the rest
+  (measured in part 2; Chrome allows it). Pass 10 picks BC7 where a compressed array of normals is wanted.
 - For pass 3 (cannot be checked here): flat varyings are `either` (GL provokes on the last vertex, WebGPU on the first); no
   `mat2x2` in uniforms (std140 stride differs); one sampler per texture per shader.
 
@@ -232,6 +237,8 @@ counted); an allocation larger than a page is an error. `uniforms.bindGroup(layo
 page: a layout holding a ring binding holds only ring bindings. `rhi.stream(usage)` is the same class for vertex and index data.
 - Alternatives: a uniform buffer and group per object (allocation and binds grow with objects); `mapAsync`ed staging rings on
   WebGPU (no gain in a browser, and unlike GL); one region reused each frame (GL may stall on a buffer in flight).
+
+An ASTC level is never cut into block rows (section 5): one layer of one level is its smallest slice, whatever the budget.
 
 **Upload queue** (`uploads.js`): `uploads.buffer(target, offset, bytes, {priority})` and `uploads.texture(dst, bytes, layout,
 size, {priority})` return `{ promise, cancel() }`. `beginFrame` pumps a byte budget (default 4 MiB). Large writes are cut into
@@ -397,6 +404,13 @@ library or a pixel-diff package: a dependency for forty lines. Running GL tests 
 | 10 | Loss and restore (12) | state machine, resurrection, canvas replacement, `assets/gpu.js`, registry wiring | loss suite (every operation, three configurations), real crash, `dead` after repeats; Node: order and double loss | restore in reverse order; callbacks skipped; upload not rewound; adapter reused; stale encoder submitted; `rebuild` not called |
 | 11 | Boot, diagnosis, page (10, 11) | probe, selection and fallback, `describe`, report button, resize, panel rows, `?backend ?validate ?conformance`, pause on loss | a deliberately broken WebGPU falls back and says which step; a broken WebGL2 shows the fault screen with the report; no graphics says so; resize keeps the picture; clean start prints nothing | probe always passes; fallback silent; describe omits errors; resize applied mid-frame; readPixels stall warning |
 | 12 | Stress and closing (14) | browser leak run, soak with rendering and losses, ARCHITECTURE corrected, `npm test` and prove timed, self-audit against this file and the pass, `status` = complete | the leak and soak tests; every screenshot read | one view kept per destroy; a vertex array never deleted; soak with a per-frame object retained |
+
+As built (part 2): the resource half of both backends is written too (`webgpu/backend.js`; `webgl2/backend.js`, `textures.js`,
+`programs.js`, `epilogue.js`), because a contract with no real implementation cannot show that the format table and upload
+paths are right; `tests/rhi-browser.test.mjs` runs them on the three real drivers and found three rules the fakes could not
+(section 5). Part 3 adds encoders, passes, submit, readback and the surface to WebGPU; part 4 the same to WebGL2 with the state
+cache and vertex arrays, and routes part 2's direct binds through the cache; part 8 adds parallel compile and warm-up to
+`compile`. The fakes' "lose before the N-th call" is added by part 10, which is the first to use it.
 
 Dependencies are in order. The "Finished means" lines are proven by parts 3-9 (matching pictures), 10 (loss) and 2 and 12
 (nothing left). From part 3 on, every scene is written restorable, so part 10 changes no scene.

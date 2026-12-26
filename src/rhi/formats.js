@@ -2,7 +2,7 @@
 // adapter's features or the context's extensions; nothing else decides.
 
 // Color: [bytes per texel, sample kind, GL internal format, GL format, GL type, render cost in bytes per sample or 0, flags]
-// Flags: b blendable, m multisample, s storage.
+// Flags: b blendable, m multisample, s storage. WebGL2 multisamples no integer format.
 const COLOR = {
   r8unorm: [1, 'float', 'R8', 'RED', 'UNSIGNED_BYTE', 1, 'bm'],
   rg8unorm: [2, 'float', 'RG8', 'RG', 'UNSIGNED_BYTE', 2, 'bm'],
@@ -17,12 +17,12 @@ const COLOR = {
   r32float: [4, 'float32', 'R32F', 'RED', 'FLOAT', 4, 'ms'],
   rg32float: [8, 'float32', 'RG32F', 'RG', 'FLOAT', 8, 's'],
   rgba32float: [16, 'float32', 'RGBA32F', 'RGBA', 'FLOAT', 16, 's'],
-  r8uint: [1, 'uint', 'R8UI', 'RED_INTEGER', 'UNSIGNED_BYTE', 1, 'm'],
-  r16uint: [2, 'uint', 'R16UI', 'RED_INTEGER', 'UNSIGNED_SHORT', 2, 'm'],
+  r8uint: [1, 'uint', 'R8UI', 'RED_INTEGER', 'UNSIGNED_BYTE', 1, ''],
+  r16uint: [2, 'uint', 'R16UI', 'RED_INTEGER', 'UNSIGNED_SHORT', 2, ''],
   r32uint: [4, 'uint', 'R32UI', 'RED_INTEGER', 'UNSIGNED_INT', 4, 's'],
   rg32uint: [8, 'uint', 'RG32UI', 'RG_INTEGER', 'UNSIGNED_INT', 8, 's'],
-  rgba8uint: [4, 'uint', 'RGBA8UI', 'RGBA_INTEGER', 'UNSIGNED_BYTE', 4, 'ms'],
-  rgba16uint: [8, 'uint', 'RGBA16UI', 'RGBA_INTEGER', 'UNSIGNED_SHORT', 8, 'ms'],
+  rgba8uint: [4, 'uint', 'RGBA8UI', 'RGBA_INTEGER', 'UNSIGNED_BYTE', 4, 's'],
+  rgba16uint: [8, 'uint', 'RGBA16UI', 'RGBA_INTEGER', 'UNSIGNED_SHORT', 8, 's'],
   rgba32uint: [16, 'uint', 'RGBA32UI', 'RGBA_INTEGER', 'UNSIGNED_INT', 16, 's'],
 };
 // Depth: [bytes per texel as an estimate, GL internal format, GL format, GL type, stencil, WebGPU feature]
@@ -57,7 +57,7 @@ export const FAMILIES = {
 
 const table = new Map();
 const add = (name, info) => table.set(name, Object.freeze({ name, block: 1, depth: false, stencil: false, compressed: false, srgb: false,
-  cost: 0, blend: false, msaa: false, storage: false, feature: null, family: null, extension: null, ...info }));
+  cost: 0, blend: false, msaa: false, storage: false, feature: null, family: null, extension: null, arrays: true, wholeLevels: false, ...info }));
 for (const [name, [bytes, sample, internal, format, type, cost, flags]] of Object.entries(COLOR)) {
   add(name, { bytes, sample, gl: [internal, format, type], cost, srgb: name.endsWith('-srgb'),
     blend: flags.includes('b'), msaa: flags.includes('m'), storage: flags.includes('s') });
@@ -67,7 +67,8 @@ for (const [name, [bytes, internal, format, type, stencil, feature]] of Object.e
 }
 for (const [linear, bytes, format, srgb, family] of BLOCKS) {
   const [feature, extension, srgbExtension] = FAMILIES[family];
-  const shared = { block: 4, bytes, sample: 'float', compressed: true, feature, family };
+  // What Firefox's WebGL2 refuses, so it is refused everywhere: BC4 and BC5 in arrays, and ASTC written in part.
+  const shared = { block: 4, bytes, sample: 'float', compressed: true, feature, family, arrays: family !== 'rgtc', wholeLevels: family === 'astc' };
   add(linear, { ...shared, gl: [format], extension });
   if (srgb) add(`${linear}-srgb`, { ...shared, gl: [srgb], extension: srgbExtension, srgb: true });
 }
