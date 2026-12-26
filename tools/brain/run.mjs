@@ -7,7 +7,7 @@ import { readFileSync, writeFileSync, existsSync, mkdirSync, readdirSync, rmSync
 import { join, dirname } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { open, discover } from './private.mjs';
-import { readUsage, activeAgreement, mayStart, managerDue, advance, nextPass, leaks, forbidden } from './core.mjs';
+import { readUsage, activeAgreement, mayStart, managerDue, advance, nextPass, leaks, forbidden, field } from './core.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const read = (f) => (existsSync(f) ? readFileSync(f, 'utf8') : '');
@@ -175,6 +175,9 @@ export async function shift({ root, stateDir, env = process.env, priv, now = () 
     const usage = await usageNow(), agreement = activeAgreement(await priv.agreement(), usage, t, cfg);
     try { state.mail = await priv.mail(state.mailCursor, t); } catch { state.mail ||= []; }
     if (!state.mailCursor && !state.mail.length) state.mailCursor = 1;
+    // With no usage reading nothing may run, not even the commander, so the owner's mail would sit unanswered. Say so without a session, once per message.
+    const asked = !usage && state.mail.filter((m) => field(m.body, 'from').toLowerCase() === 'dan' && m.id > (state.pausedTold || 0)).pop();
+    if (asked) { await priv.say('dan', 'Monster game is paused: the shared usage reading is unavailable (usually an expired Claude login), so no session can start. Your message is kept and will be answered when the reading is back.', asked.id); state.pausedTold = asked.id; save(); }
     const why = managerDue({ mail: state.mail, usage, state, agreement, now: t, cfg });
     if (why) { await commander(why, usage); worked = true; continue; }
     const may = mayStart({ usage, ledger, agreement, now: t, cfg });

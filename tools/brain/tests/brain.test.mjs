@@ -8,6 +8,7 @@ import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import * as core from '../core.mjs';
 import { shift } from '../run.mjs';
+import { open } from '../private.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '../../..');
 const cfg = JSON.parse(readFileSync(join(ROOT, 'tools/brain/config.json'), 'utf8'));
@@ -98,7 +99,7 @@ if (stage === 'handoff') writeFileSync(f + '/handoff.md', 'handoff');
 if (mode === 'limit') { console.log(JSON.stringify({ is_error: true, result: 'usage limit reached' })); process.exit(1); }
 console.log(JSON.stringify({ result, total_cost_usd: 0.5 }));`;
 
-function world({ gate = '', agreement = null } = {}) {
+function world({ gate = '', agreement = null, blind = false } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'brain-')), g = (cwd, ...a) => { const r = spawnSync('git', a, { cwd, encoding: 'utf8' }); assert.equal(r.status, 0, r.stderr); return r.stdout.trim(); };
   const origin = join(dir, 'origin.git'), root = join(dir, 'root'), stateDir = join(dir, 'state');
   g(dir, 'init', '-q', '--bare', '-b', 'main', origin); g(dir, 'clone', '-q', origin, root);
@@ -117,7 +118,7 @@ function world({ gate = '', agreement = null } = {}) {
   w.run = () => { let ticks = 0; return shift({ root, stateDir, now: () => (w.clock += 1000), log: (l) => w.logs.push(l),
     sleep: async () => { if (++ticks >= w.ticks) w.clock += 24 * H; },
     env: { ...process.env, CLAUDE_BIN: bin, FAKE_DIR: dir, BRAIN_PROVE: 'test ! -f "$FAKE_DIR/vacuous"', BRAIN_TEST: 'test ! -f src/red && { test ! -f "$FAKE_DIR/redmain" || test "$(git branch --show-current)" != main; }', CLAUDE_TOKEN: 'claude-token-value-123', PRIVATE_TOKEN: 'private-token-value-1', GIT_TOKEN: '', PRIVATE_REPO: 'x/y' },
-    priv: { usage: async () => raw(40, 5, w.clock), ledger: async () => w.ledger, saveLedger: async (l) => { w.ledger = l; }, agreement: async () => w.agreement, mail: async () => w.mail, say: async (to, t) => { w.said.push([to, t]); } } }); };
+    priv: { usage: async () => (blind ? null : raw(40, 5, w.clock)), ledger: async () => w.ledger, saveLedger: async (l) => { w.ledger = l; }, agreement: async () => w.agreement, mail: async () => w.mail, say: async (to, t) => { w.said.push([to, t]); } } }); };
   return w;
 }
 const rich = { at: NOW - H, until: new Date(NOW + 60 * H).toISOString(), signed: ['monster', 'sister'], monster: { sessions: 200, perWindow: 12 } };
@@ -186,6 +187,16 @@ test('an order from the commander runs before the pass goes on, once, and report
 });
 test('mail reaches our commander under both names and nobody else', () => {
   assert.equal(core.ours('to: monster\nfrom: commander\n\nhi'), true); assert.equal(core.ours('to: monster-commander\n\nhi'), true); assert.equal(core.ours('to: commander\nfrom: monster\n\nhi'), false);
+});
+test('with no usage reading nothing runs and the owner is told once per message', async () => {
+  const w = world({ blind: true }); w.mail = [{ id: 7, body: 'to: monster\nfrom: dan\n\nStatus' }, { id: 8, body: 'to: monster\nfrom: commander\n\nhi' }]; await w.run();
+  assert.deepEqual(w.calls(), []); assert.equal(w.said.length, 1); assert.equal(w.said[0][0], 'dan'); assert.match(w.said[0][1], /paused/);
+});
+test('mail left on a rotated bus is still read', async () => {
+  const bus = [{ number: 2, state: 'open' }, { number: 1, state: 'closed' }], on = { 1: [{ id: 5, body: 'to: monster\nfrom: dan\n\nStatus', created_at: 'x' }], 2: [] };
+  const fetchFn = async (url) => { const n = /issues\/(\d+)\/comments/.exec(url); const body = n ? on[n[1]] : url.includes('state=all') ? bus : bus.filter((i) => i.state === 'open'); return { ok: true, status: 200, json: async () => body, text: async () => '' }; };
+  const got = await open({ token: 't', repo: 'x/y', fetchFn }).mail(3, NOW);
+  assert.deepEqual(got.map((m) => m.id), [5]);
 });
 test('the owner has a plain status page without usage figures', async () => {
   const w = world({ agreement: rich, gate: 'Gate: SLICE' }); await w.run();
