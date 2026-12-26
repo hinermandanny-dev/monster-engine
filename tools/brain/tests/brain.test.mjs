@@ -21,17 +21,17 @@ const may = (o) => core.mayStart({ usage: use(), ledger: [], agreement: half, no
 test('caps bind whatever the commanders signed, and unknown usage never starts work', () => {
   const rich = { sessions: 200, perWindow: 12, from: NOW - H, until: NOW + H };
   assert.equal(may({ agreement: rich }).ok, true);
-  assert.equal(may({ agreement: rich, usage: use(80, 1) }).why, 'week-cap');
+  assert.equal(may({ agreement: rich, usage: use(90, 1) }).why, 'week-cap');
   assert.equal(may({ agreement: rich, usage: use(1, 75) }).why, 'window-cap');
   assert.equal(may({ usage: null }).why, 'usage-unknown');
   assert.equal(core.readUsage(raw(1, 1, NOW - H), NOW, cfg), null);
 });
 test('a share is spent per deal and per window', () => {
   const at = (n, t) => Array.from({ length: n }, () => ({ at: t, stage: 'build' }));
-  assert.equal(may({ ledger: at(4, NOW - H) }).why, 'window-share-used');
-  assert.equal(may({ ledger: at(4, NOW - 5 * H) }).ok, true);
-  assert.equal(may({ ledger: at(40, NOW - 30 * H) }).why, 'share-used');
-  assert.equal(may({ ledger: at(40, NOW - 30 * H).map((x) => ({ ...x, stage: 'commander' })) }).ok, true);
+  assert.equal(may({ ledger: at(8, NOW - H) }).why, 'window-share-used');
+  assert.equal(may({ ledger: at(8, NOW - 5 * H) }).ok, true);
+  assert.equal(may({ ledger: at(120, NOW - 30 * H) }).why, 'share-used');
+  assert.equal(may({ ledger: at(120, NOW - 30 * H).map((x) => ({ ...x, stage: 'commander' })) }).ok, true);
 });
 test('a split needs both signatures and an end that has not passed', () => {
   const a = { at: NOW - H, until: new Date(NOW + H).toISOString(), signed: ['monster', 'sister'], monster: { sessions: 9, perWindow: 3 } };
@@ -56,7 +56,7 @@ test('the commander wakes for mail, a new week, a new window, trouble and drift,
   assert.match(due({}, { trouble: 'x' }), /^trouble/);
   assert.equal(due({}, { trouble: 'x', troubleTold: 'x' }), null);
   assert.match(due({ usage: core.readUsage(raw(5, 10), NOW, cfg) }), /behind/);
-  assert.equal(due({ mail: [{}], usage: core.readUsage(raw(80, 10), NOW, cfg) }), null);
+  assert.equal(due({ mail: [{}], usage: core.readUsage(raw(90, 10), NOW, cfg) }), null);
   assert.equal(due({ mail: [{}] }, { managerRuns: Array(cfg.managerMaxPerDay).fill(NOW - H) }), null);
 });
 test('red tests or a refusing critic never lead to a merge', () => {
@@ -99,7 +99,7 @@ if (stage === 'handoff') writeFileSync(f + '/handoff.md', 'handoff');
 if (mode === 'limit') { console.log(JSON.stringify({ is_error: true, result: 'usage limit reached' })); process.exit(1); }
 console.log(JSON.stringify({ result, total_cost_usd: 0.5 }));`;
 
-function world({ gate = '', agreement = null, blind = false, flaky = false } = {}) {
+function world({ gate = '', agreement = null, blind = false, flaky = false, more = false } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'brain-')), g = (cwd, ...a) => { const r = spawnSync('git', a, { cwd, encoding: 'utf8' }); assert.equal(r.status, 0, r.stderr); return r.stdout.trim(); };
   const origin = join(dir, 'origin.git'), root = join(dir, 'root'), stateDir = join(dir, 'state');
   g(dir, 'init', '-q', '--bare', '-b', 'main', origin); g(dir, 'clone', '-q', origin, root);
@@ -109,6 +109,7 @@ function world({ gate = '', agreement = null, blind = false, flaky = false } = {
   for (const d of ['passes/approved', 'brain']) mkdirSync(join(root, d), { recursive: true });
   writeFileSync(join(root, 'passes/approved/README.md'), 'x'); writeFileSync(join(root, 'brain/switch'), 'on\n');
   writeFileSync(join(root, 'passes/01-one.md'), `# One\n${gate}\n`); writeFileSync(join(root, 'passes/02-two.md'), '# Two\n');
+  if (more) writeFileSync(join(root, 'passes/03-three.md'), '# Three\n');   // more work than one window's share
   g(root, 'add', '-A'); g(root, 'commit', '-qm', 'start'); g(root, 'push', '-q', 'origin', 'main');
   g(dir, 'init', '-q', '-b', 'brain-state', stateDir); g(stateDir, 'remote', 'add', 'origin', origin); g(stateDir, 'config', 'user.name', 't'); g(stateDir, 'config', 'user.email', 't@t.local');
   const bin = join(dir, 'claude'); writeFileSync(join(dir, 'fake.mjs'), FAKE); writeFileSync(bin, `#!/bin/sh\nexec "${process.execPath}" "${join(dir, 'fake.mjs')}"\n`, { mode: 0o755 });
@@ -132,9 +133,9 @@ test('a shift checks in with the commander, then takes passes from study to merg
   assert.ok(w.calls().every((c) => c.startsWith('commander') ? c.includes('private') : c.endsWith('- -')), 'only the commander holds the private token');
   assert.ok(!w.logs.join('\n').match(/%|token|usage \d/));
 });
-test('the default share stops after four sessions in one window', async () => {
-  const w = world(); await w.run();
-  assert.equal(w.ledger.filter((x) => x.stage !== 'commander').length, 4);
+test('the default share stops after eight sessions in one window', async () => {
+  const w = world({ more: true }); await w.run();
+  assert.equal(w.ledger.filter((x) => x.stage !== 'commander').length, 8);
 });
 test('red work is never merged and ends as trouble for the commander', async () => {
   const w = world({ agreement: rich }); w.mode('red'); await w.run();
