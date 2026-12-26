@@ -394,7 +394,9 @@ for (const kind of KINDS) {
     assert.ok(rhi.diag.entries().some((e) => e.label === 'broken'));
 
     // One destroyed while it compiles is no failure and leaves nothing.
+    // On WebGPU the driver cannot be stopped, so what it then says of it is not listened to.
     const errors = rhi.diag.errors;
+    if (kind === 'webgpu') fake.fail('createRenderPipelineAsync', 'too late to matter');
     const gone = rhi.createRenderPipeline(pipelineDesc(rhi, { label: 'gone', primitive: { cullMode: 'front' } }));
     gone.destroy();
     await rhi.pipelinesReady();

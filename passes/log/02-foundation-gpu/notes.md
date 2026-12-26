@@ -206,3 +206,32 @@ NEXT: part 7 (geometry, ring, uploads: plan sections 7.5 and 8): every vertex fo
 NEXT: part 8 (pipelines: plan section 10): parallel compile and one-per-poll on WebGL2, warm-up draws, progress, failures,
 block size check. `webgl2/backend.js` `compile` links everything in one microtask today. The dummy textures of the warm-up are
 also the answer to an unbound slot.
+
+## Part 8: pipelines (done)
+**Times:** `npm test` 472 tests, 2 min 58 s. Full `npm run prove` about 25 min (18 at part 7); its one fault was a break the new
+cancel path had made unnoticeable, after which `rhi.test` was proven again on its own.
+**Done**
+- `rhi/webgl2/compile.js`: pipelines built from a timer, one finished a step; `KHR_parallel_shader_compile` polled, else one
+  program compiled a step; destroy cancels; a lost context fails what waits.
+- `rhi/webgl2/warm.js`: one draw of the pipeline's own state into 4x4 targets of its formats, stand-in textures of each declared
+  kind. An error it raises fails the pipeline, which refuses on WebGL2 what WebGPU refuses at creation.
+- A block, loose uniform or attribute that nothing gives is refused by name. A misfit block, output type and missing attribute
+  are refused on all three real drivers (`rhi-browser.test.mjs`).
+- `pipelinesReady` progress only goes forward, also when more pipelines are asked for during it.
+- `tests/rhi-pipeline.test.mjs` on the fake; the conformance suite runs every scene through the warm-up.
+- Two faults the real drivers showed. (1) Chrome drops a global BLEND switch that repeats the last global one after indexed
+  calls: a pipeline without blend drew blended. It was there before part 8 and the warm-up exposed it (scene `targets`); the fake
+  now does as Chrome does. (2) A WebGPU pipeline failure was kept under code `0` (a DOMException's numeric code): `codeOf`.
+
+**Weak**
+- The parallel path has run on the fake only: neither driver here has the extension.
+- Whether one degenerate triangle makes ANGLE on Direct3D build what play will need is from its documentation, not measured.
+- One pipeline a step costs at least the browser's timer clamp (about 4 ms) each, and a background tab slows timers to about a
+  second: a few hundred pipelines would then load very slowly. A time budget per step would answer both.
+- A warm-up reads `getError` twice, a round trip each. Meant for load time.
+- `present`, readback and copy programs of the backend's own are still built at first use (small, but not warmed).
+- `verify()` looks at blend state of target 0 only, which is how fault (1) went unseen: nothing reads targets 1 to 3 back from
+  the driver except the pictures.
+- Recompiling after a loss, and emptying the compiler's list then, are part 10's. The warm-up's stand-ins must be dropped there.
+
+NEXT: part 9 (compute and timing: plan section 9): compute, storage, indirect draws and their flags, timestamps on both.

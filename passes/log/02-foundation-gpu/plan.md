@@ -459,6 +459,14 @@ floats allocates until a function is fully optimised, so the state cache compare
 Dependencies are in order. The "Finished means" lines are proven by parts 3-9 (matching pictures), 10 (loss) and 2 and 12
 (nothing left). From part 3 on, every scene is written restorable, so part 10 changes no scene.
 
+(as built, part 8: pipelines are built from a timer, one finished a step (`webgl2/compile.js`), with the warm-up draw of section
+10 in `webgl2/warm.js`; `programs.js` asks and looks in two halves so that the parallel path waits on nothing. "Also the answer
+to an unbound slot" is dropped: a draw that lacks a group is not made at all. A warm-up draw that raises a GL error fails the
+pipeline (code `draw`), which refuses on WebGL2 what WebGPU refuses at creation; so does a block, loose uniform or attribute that
+the package or the vertex buffers do not give. Found by the real driver: Chrome drops a global `enable` or `disable` of BLEND
+that repeats the last global one, whatever the indexed calls set in between, so with `OES_draw_buffers_indexed` blending is
+switched per target only.)
+
 ## 17. What fails, and how
 | Failure | What happens |
 |---|---|
