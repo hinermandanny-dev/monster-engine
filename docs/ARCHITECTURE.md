@@ -66,8 +66,11 @@ Shaped on WebGPU: immutable pipelines, bind groups by update rate (frame / view 
 compute, indirect draws, timestamp queries, texture arrays, mip chains, MSAA, compressed formats.
 - Uniform ring buffer with dynamic offsets; no per-draw buffer creation.
 - Pipeline cache keyed by shader variant and state; all pipelines built at load with a progress bar.
-- Capabilities reported as flags (`compute`, `storage`, `timestamps`, `bc7`, `etc2`, `astc`, `float32Filter`).
-- Device loss handled by rebuilding from asset handles (`assets/registry.js` `rebuild()`, built).
+- Capabilities reported as flags (`rhi.caps`: `compute`, `storageBuffers`, `storageTextures`, `indirect`, `timestamps`,
+  `float32Filter` and their like); which formats there are, compressed ones too, in `rhi.formats`.
+- Device and context loss is recovered inside the RHI: every object is a record made again on the new device, and whoever
+  holds data writes it again, by a `restore` callback or by being an asset (`assets/registry.js` `rebuild()`). What only
+  holds views, groups, targets and pipelines carries no loss code.
 
 ## 4. Render graph
 Modelled on Frostbite's FrameGraph: setup (passes declare reads and writes), compile (order, cull unused passes,
