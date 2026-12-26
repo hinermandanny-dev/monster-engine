@@ -16,6 +16,7 @@ import { JOBS } from './jobs.js';
 
 const fault = window.ME_FAULT;
 const INLINE_BUDGET_MS = 6;   // of each frame, for jobs that run on this thread
+const PUMP_AFTER_FAULT_MS = 16;
 
 // Time controls: P pauses, O steps one tick while paused, [ and ] halve and double the speed.
 function runSim(sim, panel, jobs) {
@@ -114,7 +115,11 @@ function boot() {
     determinism: panel.get('determinism'), workers: panel.get('workers'),
     'last log lines': log.entries(50).map(formatEntry),
   }));
-  fault.onFault(() => loop.stop());
+  fault.onFault(() => {
+    loop.stop();
+    // The loop's frames pumped the inline jobs. Those asked for still finish, as they would on workers.
+    setInterval(() => jobs.pump(INLINE_BUDGET_MS), PUMP_AFTER_FAULT_MS);
+  });
 
   status.textContent = `Monster Engine, build ${__BUILD_ID__}`;
   window.ME = { build: __BUILD_ID__, log, panel, jobs, sim, loop, clock: loop.clock, hash: () => hashState(sim), replay: () => recorder.replay(), fault: () => fault.state(), report: () => fault.report() };

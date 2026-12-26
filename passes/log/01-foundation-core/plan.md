@@ -269,6 +269,7 @@ job: run(payload, ctx) -> result | {result, transfer}   or a generator that yiel
 - **Fallback**: constructor throws, `error` before `ready`, or no `ready` in 5 s -> inline executor on the main thread, the same
   job registry, pumped by the frame loop with a time budget. It uses `structuredClone(x, {transfer})`, so detaching and clone errors
   behave as with real workers. Queued jobs move over; none is lost. `?workers=off` forces it.
+- A fault stops the loop but not the jobs: the inline pump then runs from a timer (added at closing).
 - Jobs never feed the sim on their own timing: a result becomes state only through a command at a tick.
 - Both: workers on WebGPU and WebGL2 pages are identical; neither backend matters to this pass.
 - Alternative: one new worker per job (start-up cost, no priority); several jobs queued inside each worker (priority inversion).

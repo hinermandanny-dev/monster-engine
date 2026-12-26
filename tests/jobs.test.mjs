@@ -101,6 +101,20 @@ for (const kind of BROWSERS) {
     assert.equal(got.fault, null, 'a refusal that is handled is not a fault');
   });
 
+  test(`jobs on the page's thread still finish behind the fault screen in ${kind}`, async (t) => {
+    const built = await builtPage(t), page = await browser(kind);
+    await page.goto(variant(t, built.html) + '?workers=off');
+    const got = await page.eval(`(async () => {
+      ME_FAULT.fatal('made to fail');
+      const late = new Promise((done) => setTimeout(done, 15000, 'still waiting'));
+      const hash = await Promise.race([ME.jobs.run('determinism').promise, late]);
+      return { hash, running: ME.loop.running, fault: ME.fault().message };
+    })()`);
+    assert.equal(got.running, false);
+    assert.equal(got.fault, 'made to fail');
+    assert.match(got.hash, /^[0-9a-f]{16}$/);
+  });
+
   test(`?workers=off runs the jobs on the page's thread in ${kind}`, async (t) => {
     const got = await gamePage(t, (html) => html, '?workers=off');
     assert.equal(got.workers, 'inline: workers are switched off');
