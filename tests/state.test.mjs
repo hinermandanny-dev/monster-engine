@@ -158,3 +158,23 @@ test('the state cannot be read from inside a tick or past waiting commands', () 
   s.world.endTick();
   hashState(s.sim);
 });
+
+test('hashing again reuses the buffer, and what an earlier, longer state left in it is not seen', () => {
+  const { sim } = scene();
+  const words = snapshot(sim), before = hashState(sim);
+  // A hash allocates far less than the state is long.
+  hashState(sim);
+  const held = process.memoryUsage().arrayBuffers;
+  for (let i = 0; i < 20; i++) hashState(sim);
+  assert.ok(process.memoryUsage().arrayBuffers - held < 10 * 4 * words.length, 'every hash takes a new buffer');
+  // A state that grows and shrinks again hashes as it did, whatever is left behind it.
+  const extra = [];
+  const prefab = sim.world.prefab([sim.world.schema.components[0]]);
+  for (let i = 0; i < 2000; i++) extra.push(sim.world.spawn(prefab));
+  assert.notEqual(hashState(sim), before);
+  for (const eid of extra) sim.world.destroy(eid);
+  const after = hashState(sim);
+  const fresh = scene().sim;
+  restore(fresh, snapshot(sim));
+  assert.equal(hashState(fresh), after);
+});

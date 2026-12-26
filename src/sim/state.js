@@ -148,11 +148,18 @@ class Reader {
   }
 }
 
+// One buffer per simulation, kept: the page hashes once a second while recording, and a new buffer of the whole state each
+// time would be garbage in step with the size of the world. What it holds is good until the next walk of the same simulation.
+const writers = new WeakMap();
+
 // Between ticks, or after a tick that failed (to say what the state was): never from inside a system.
 function written(sim) {
   if (sim.world.inTick && !sim.broken) throw new Error('the state cannot be read while a tick runs');
   if (!sim.broken && sim.commands.length) throw new Error('the state cannot be read while commands wait to be applied');
-  const writer = new Writer();
+  let writer = writers.get(sim);
+  if (!writer) writers.set(sim, writer = new Writer());
+  writer.at = 0;
+  writer.sections.length = 0;
   walk(sim, writer);
   return writer;
 }
