@@ -24,7 +24,13 @@ async function setup({ parallel = false, gl = {}, ...options } = {}) {
     queue.shift()?.();
     await new Promise(setImmediate);
   };
-  const finish = async () => { while (queue.length) await step(); };
+  // A compiler that never comes to an end fails here, rather than running into the proof's time limit.
+  const finish = async () => {
+    for (let turns = 0; queue.length; turns++) {
+      assert.ok(turns < 200, 'the compiler never ends');
+      await step();
+    }
+  };
   return { ...got, gl: got.fake.gl, kit, module, pipeline, step, finish, queue };
 }
 const states = (list) => list.map((p) => p.state);

@@ -10,6 +10,7 @@ import { builtPage, browser, variant } from './pages.mjs';
 
 const CLEAR = [16, 20, 28];
 const UP = 'ME.graphics.graphics !== null';
+const SHOWN = `(${UP} && ME.graphics.graphics.rhi.canvas.style.visibility === '')`;
 const boot = (page) => page.eval('ME.graphics.graphics.describe().boot');
 // A script that runs before the program's own: how a driver that does not do its work is made.
 const before = (html, code) => html.replace('<script>', () => `<script>\n${code}\n</script>\n<script>`);
@@ -30,7 +31,9 @@ const near = (got, want) => assert.ok(got.every((v, i) => Math.abs(v - want[i]) 
 async function running(t, kind, query = '', change = (html) => html) {
   const built = await builtPage(t), page = await browser(kind);
   await page.goto(`${variant(t, change(built.html))}${query}`);
-  await until(page, `${UP} && ME.graphics.graphics.rhi.canvas.style.visibility === ''`, 'the graphics never came up', 60_000);
+  // A fault screen ends the wait too: what failed is then said at once.
+  await until(page, `${SHOWN} || ME.fault() !== null`, 'the graphics never came up', 30_000);
+  assert.equal(await page.eval('ME.fault()'), null);
   return page;
 }
 
@@ -77,7 +80,9 @@ test('a WebGPU that draws nothing is given up for WebGL2, and the step that fail
 
 async function fatal(t, page, html, query = '') {
   await page.goto(`${variant(t, html)}${query}`);
-  await until(page, 'ME.fault() !== null', 'no fault screen', 60_000);
+  // Graphics that come up end the wait too: there will be no fault screen then.
+  await until(page, `ME.fault() !== null || ${SHOWN}`, 'no fault screen', 20_000);
+  assert.notEqual(await page.eval('ME.fault()'), null, 'the graphics came up: there is no fault screen');
   return { fault: await page.eval('ME.fault()'), report: await page.eval('ME.report()') };
 }
 
@@ -153,14 +158,14 @@ async function lost(t, { kind, query }) {
   await until(page, 'ME.graphics.graphics.registry.state(handle) === "ready"', 'the asset never loaded');
   const tick = await page.eval('ME.sim.tick');
   await page.eval('ME.graphics.graphics.rhi.debug.lose()');
-  await until(page, 'seen.length === 2 && ME.graphics.graphics.registry.state(handle) === "ready" && loads === 2', 'not brought back', 60_000);
+  await until(page, 'seen.length === 2 && ME.graphics.graphics.registry.state(handle) === "ready" && loads === 2', 'not brought back', 30_000);
   assert.deepEqual(await page.eval('seen'), [['lost', true, 'lost (' + (await page.eval('ME.graphics.graphics.describe().losses[0].reason')) + '), bringing it back'],
     ['restored', false, 'ready']]);
   await until(page, `ME.sim.tick > ${tick + 10}`, 'the simulation did not go on');
   near(await seen(page), CLEAR);
   // A game the player had paused stays paused.
   await page.eval('(dispatchEvent(new KeyboardEvent("keydown", { code: "KeyP" })), ME.graphics.graphics.rhi.debug.lose())');
-  await until(page, 'seen.length === 4', 'not brought back', 60_000);
+  await until(page, 'seen.length === 4', 'not brought back', 30_000);
   assert.equal(await page.eval('ME.clock.paused'), true);
   assert.equal(await page.eval('ME.fault()'), null);
 }
