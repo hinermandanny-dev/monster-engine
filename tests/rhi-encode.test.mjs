@@ -281,7 +281,7 @@ test('commands reach WebGPU with their arguments, and the pass descriptor is mad
 
   const [a, b] = fake.named('beginRenderPass').map((c) => c[1]);
   assert.equal(a.label, 'first');
-  assert.deepEqual(a.colorAttachments, [{ view: msaa.native, resolveTarget: view.native, clearValue: [1, 2, 3, 4], loadOp: 'clear', storeOp: 'discard' }]);
+  assert.deepEqual(a.colorAttachments, [{ view: msaa.native, depthSlice: undefined, resolveTarget: view.native, clearValue: [1, 2, 3, 4], loadOp: 'clear', storeOp: 'discard' }]);
   assert.deepEqual(a.depthStencilAttachment, { view: depth.native, depthClearValue: 0.5, depthLoadOp: 'clear', depthStoreOp: 'store',
     stencilClearValue: 7, stencilLoadOp: 'clear', stencilStoreOp: 'store' });
   assert.deepEqual([b.label, b.colorAttachments.length, b.colorAttachments[0].view, b.colorAttachments[0].resolveTarget, b.colorAttachments[0].loadOp, b.depthStencilAttachment],

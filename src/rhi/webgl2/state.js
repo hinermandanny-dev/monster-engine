@@ -203,11 +203,13 @@ export function createState(gl, ext) {
       for (const [name, query, want] of [['the colour equation', gl.BLEND_EQUATION_RGB, b.colorOp], ['the alpha equation', gl.BLEND_EQUATION_ALPHA, b.alphaOp],
         ['the source colour factor', gl.BLEND_SRC_RGB, b.srcColor], ['the destination colour factor', gl.BLEND_DST_RGB, b.dstColor],
         ['the source alpha factor', gl.BLEND_SRC_ALPHA, b.srcAlpha], ['the destination alpha factor', gl.BLEND_DST_ALPHA, b.dstAlpha]]) is(name, gl.getParameter(query), want);
-      // Masks are compared in the eight bits there are.
+      // Masks are compared in the eight bits there are. The reference is answered for the framebuffer bound, clamped to its
+      // stencil bits, and Firefox answers an incomplete one with an error: it is asked only where there is a stencil.
+      const stencilled = gl.checkFramebufferStatus(gl.DRAW_FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE && gl.getParameter(gl.STENCIL_BITS) > 0;
       stencil.forEach((s, i) => {
         const q = i ? [gl.STENCIL_BACK_FUNC, gl.STENCIL_BACK_REF, gl.STENCIL_BACK_VALUE_MASK, gl.STENCIL_BACK_FAIL, gl.STENCIL_BACK_PASS_DEPTH_FAIL, gl.STENCIL_BACK_PASS_DEPTH_PASS, gl.STENCIL_BACK_WRITEMASK]
           : [gl.STENCIL_FUNC, gl.STENCIL_REF, gl.STENCIL_VALUE_MASK, gl.STENCIL_FAIL, gl.STENCIL_PASS_DEPTH_FAIL, gl.STENCIL_PASS_DEPTH_PASS, gl.STENCIL_WRITEMASK];
-        const got = q.map((name) => gl.getParameter(name));
+        const got = q.map((name, k) => (k === 1 && !stencilled ? s.ref : gl.getParameter(name)));
         const want = [s.func, s.ref, s.read & 0xff, s.fail, s.zfail, s.pass, s.write & 0xff];
         got[2] &= 0xff;
         got[6] &= 0xff;

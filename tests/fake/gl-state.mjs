@@ -1,6 +1,6 @@
 // The part of the fake WebGL2 context that keeps state as a driver does: what is bound and switched on, what each vertex
 // array and framebuffer holds, what was there at each draw, and buffers' bytes. getParameter answers from it.
-export function fakeState(gl, { method, extensions, track, untrack }) {
+export function fakeState(gl, { method, extensions, track, untrack, error }) {
   const vertexArray = () => ({ attributes: [], element: null });
   const targets = () => Array.from({ length: 4 }, () => ({ on: false, colorOp: gl.FUNC_ADD, alphaOp: gl.FUNC_ADD, srcColor: gl.ONE,
     dstColor: gl.ZERO, srcAlpha: gl.ONE, dstAlpha: gl.ZERO, mask: 15 }));
@@ -27,7 +27,7 @@ export function fakeState(gl, { method, extensions, track, untrack }) {
     f.attached ??= new Map();
     return f;
   };
-  method('framebufferTexture2D', (target, point, face2d, texture, level) => fb(target).attached.set(point, { texture, face: face2d, level }));
+  method('framebufferTexture2D', (target, point, face2d, texture, level) => (texture ? fb(target).attached.set(point, { texture, face: face2d, level }) : fb(target).attached.delete(point)));
   method('framebufferTextureLayer', (target, point, texture, level, layer) => fb(target).attached.set(point, { texture, level, layer }));
   method('framebufferRenderbuffer', (target, point, kind, renderbuffer) => fb(target).attached.set(point, { renderbuffer }));
   method('drawBuffers', (list) => { if (s.drawFramebuffer) s.drawFramebuffer.drawBuffers = [...list]; });
@@ -145,6 +145,18 @@ export function fakeState(gl, { method, extensions, track, untrack }) {
       ['PASS_DEPTH_FAIL', 'zfail'], ['PASS_DEPTH_PASS', 'pass'], ['WRITEMASK', 'write']].map(([name, key]) => [`STENCIL${side}_${name}`, () => s.stencil[i][key]])),
   ].map(([name, read]) => [gl[name], read]));
 
+  // A framebuffer of the caller's is complete once something is attached. Its stencil bits are its stencil attachment's, the
+  // reference is answered clamped to them, and an incomplete one answers that with an error, as Firefox does.
+  const complete = () => !s.drawFramebuffer || (s.drawFramebuffer.attached?.size ?? 0) > 0;
+  const stencilBits = () => (s.drawFramebuffer?.attached?.has(gl.STENCIL_ATTACHMENT) || s.drawFramebuffer?.attached?.has(gl.DEPTH_STENCIL_ATTACHMENT) ? 8 : 0);
+  gl.checkFramebufferStatus = () => (complete() ? gl.FRAMEBUFFER_COMPLETE : gl.FRAMEBUFFER_INCOMPLETE_MISSING_ATTACHMENT);
+  answers.set(gl.STENCIL_BITS, stencilBits);
+  for (const [name, i] of [['STENCIL_REF', 0], ['STENCIL_BACK_REF', 1]]) {
+    answers.set(gl[name], () => {
+      if (!complete()) { error(gl.INVALID_FRAMEBUFFER_OPERATION); return null; }
+      return Math.min(s.stencil[i].ref, (1 << stencilBits()) - 1);
+    });
+  }
   return {
     state: s, draws, clears, waits, source,
     answer: (value) => answers.get(value),

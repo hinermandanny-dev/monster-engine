@@ -163,6 +163,12 @@ class CommandEncoder {
     this.use(b);
   }
 
+  // Every level below the first of a texture made with `mipmaps`, each from the one above it, as passes of this encoder.
+  generateMipmaps(texture) {
+    if (this.state !== 'recording') this.shared.refuse('encoder-state', this.label, `generateMipmaps while ${this.state === 'pass' ? 'a pass is open' : this.state}`);
+    this.shared.mipmaps(this, texture);
+  }
+
   copyBufferToBuffer(source, sourceOffset, destination, destinationOffset, size) {
     this.copy('bufferToBuffer', source, sourceOffset, destination, destinationOffset, size);
     this.useBoth(source, destination);
@@ -211,10 +217,11 @@ class CommandEncoder {
 }
 
 // device: the backend. isLive(object, kind). surface(): the surface's view or null. stats: counters shared with the rhi.
-export function createEncoding({ device, isLive, surface, validate, diag, stats }) {
+export function createEncoding({ device, isLive, surface, validate, diag, stats, mipmaps }) {
   const pool = [], natives = [];
   const shared = {
     stats,
+    mipmaps,
     check: validate ? createPassValidator({ isLive, surface }) : null,
     copies: createCopyChecks({ isLive }),
     caught(e) {

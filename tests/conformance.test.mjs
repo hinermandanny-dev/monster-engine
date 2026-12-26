@@ -52,6 +52,9 @@ test('a picture is read in its own format and a probe that misses is reported', 
   // One channel is shown red; layers follow one another downwards.
   const red = picture({ data: Uint8Array.of(7, 9), width: 1, height: 1, layers: 2, format: 'r8unorm' });
   assert.deepEqual([red.width, red.height, red.values], [1, 2, [7, 0, 0, 255, 9, 0, 0, 255]]);
+  // Bytes of integers are shown as they are; one float channel as a value.
+  assert.deepEqual(picture({ data: Uint8Array.of(9, 8, 7, 6), width: 1, height: 1, format: 'rgba8uint' }).values, [9, 8, 7, 6]);
+  assert.deepEqual(picture({ data: new Uint8Array(Float32Array.of(1000.5).buffer), width: 1, height: 1, format: 'r32float' }).values, [1000.5, 0, 0, 1]);
   const pictures = { bytes, float };
   assert.deepEqual(probe(pictures, [['bytes', 1, 0, [7, 6, 5, 8]], ['bytes', 0, 0, [4, 2, 0, 4]], ['float', 0, 0, [1, -2, 0.5, 0]]]), []);
   assert.equal(probe(pictures, [['bytes', 0, 0, [5, 2, 1, 4]]]).length, 1, 'two away');
@@ -89,7 +92,7 @@ for (const configuration of CONFIGURATIONS) {
   test(configuration.scenes, async (t) => {
     const { scenes, errors } = await pictures(t, configuration);
     assert.deepEqual([...scenes.keys()], SCENES.map((s) => s.name));
-    assert.ok(scenes.size >= 15, `only ${scenes.size} scenes`);
+    assert.ok(scenes.size >= 22, `only ${scenes.size} scenes`);
     const wrong = [];
     for (const [name, got] of scenes) if (got.wrong.length || got.errors.length || got.skipped || got.left) wrong.push({ name, ...got, pictures: undefined });
     assert.deepEqual(wrong, []);

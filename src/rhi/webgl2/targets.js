@@ -12,7 +12,9 @@ export function createTargets(gl, state, surface) {
   const views = new Array(SLOTS).fill(null), keys = new Array(SLOTS).fill(0);
 
   const idOf = (view) => (view.surface ? SURFACE_ID : view.texture.record.id);
-  const keyOf = (view) => (view.surface ? SURFACE_ID : view.texture.record.id * 4096 + view.baseMipLevel * 256 + view.baseArrayLayer);
+  // A 3d view is drawn into one slice, any other into its one layer.
+  const layerOf = (view, slice) => (view.dimension === '3d' ? slice : view.baseArrayLayer);
+  const keyOf = (view, slice) => (view.surface ? SURFACE_ID : view.texture.record.id * 4096 + view.baseMipLevel * 256 + layerOf(view, slice));
 
   // One layer of one level of a native texture, on an attachment point of the framebuffer bound as `binding`.
   function attach(binding, point, native, level, layer) {
@@ -27,14 +29,15 @@ export function createTargets(gl, state, surface) {
   return {
     attach,
     nativeOf: (view) => (view.surface ? surface() : view.texture.record.native),
-    // colors: views, the first `count` of them. depth: a view or null. -> the framebuffer, left bound for drawing.
-    get(colors, count, depth, depthPoint) {
+    // colors: views, the first `count` of them. depth: a view or null. slices: the depthSlice of each colour view.
+    // -> the framebuffer, left bound for drawing.
+    get(colors, count, depth, depthPoint, slices) {
       for (let i = 0; i < SLOTS - 1; i++) {
         views[i] = i < count ? colors[i] : null;
-        keys[i] = views[i] ? keyOf(views[i]) : 0;
+        keys[i] = views[i] ? keyOf(views[i], slices[i]) : 0;
       }
       views[SLOTS - 1] = depth;
-      keys[SLOTS - 1] = depth ? keyOf(depth) : 0;
+      keys[SLOTS - 1] = depth ? keyOf(depth, 0) : 0;
       // Asked first: a resized surface drops the framebuffers of the old one here.
       if (count && colors[0].surface) surface();
       const found = cache.get(keys, SLOTS);
@@ -50,7 +53,7 @@ export function createTargets(gl, state, surface) {
         if (!view) continue;
         const native = this.nativeOf(view);
         const point = i === SLOTS - 1 ? depthPoint : gl.COLOR_ATTACHMENT0 + i;
-        if (native) attach(gl.DRAW_FRAMEBUFFER, point, native, view.baseMipLevel, view.baseArrayLayer);
+        if (native) attach(gl.DRAW_FRAMEBUFFER, point, native, view.baseMipLevel, layerOf(view, slices[i]));
         ids.push(idOf(view));
       }
       const buffers = [];

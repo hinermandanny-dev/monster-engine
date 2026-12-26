@@ -436,6 +436,14 @@ Compressed rows with space between them go to GL from a buffer one row of blocks
 a 3d or array texture on a high unit in its own record of bindings, found by `verify()`: the state cache unbinds a texture by
 hand before it is deleted.)
 
+(as built, part 6: two things section 4 did not have. A texture made with `mipmaps: true` (ours, like `indexFormat`) has its
+pipeline built when it is created, and `encoder.generateMipmaps(texture)` draws the levels in `rhi/mipmap.js`; asking before the
+pipeline is ready is refused, never skipped. The rhi's own objects are counted apart in `report().internal`. A colour
+attachment takes WebGPU's `depthSlice` to draw into one slice of a 3d texture, without which 3d levels could not be made.
+A cube cannot be fetched from, so its levels sample along the direction through each texel. 24 bit depth is still not read
+back: scenes fetch or test it instead, and nothing needs the bytes. **Part 10** must compile the rhi's own pipelines before
+`restore` callbacks run, since a callback that writes level 0 will ask for the other levels.)
+
 Dependencies are in order. The "Finished means" lines are proven by parts 3-9 (matching pictures), 10 (loss) and 2 and 12
 (nothing left). From part 3 on, every scene is written restorable, so part 10 changes no scene.
 

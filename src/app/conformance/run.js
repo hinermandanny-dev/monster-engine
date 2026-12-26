@@ -18,8 +18,16 @@ import shapes from './scenes/shapes.js';
 import updates from './scenes/updates.js';
 import compressed from './scenes/compressed.js';
 import copies from './scenes/copies.js';
+import targets from './scenes/targets.js';
+import blending from './scenes/blending.js';
+import srgb from './scenes/srgb.js';
+import stencil from './scenes/stencil.js';
+import bias from './scenes/bias.js';
+import coverage from './scenes/coverage.js';
+import mips from './scenes/mips.js';
 
-export const SCENES = [clear, orientation, winding, position, depth, offsets, groups, state, msaa, formats, samplers, shapes, updates, compressed, copies];
+export const SCENES = [clear, orientation, winding, position, depth, offsets, groups, state, msaa, formats, samplers, shapes, updates, compressed, copies,
+  targets, blending, srgb, stencil, bias, coverage, mips];
 
 const half = (h) => {
   const sign = h & 0x8000 ? -1 : 1, exponent = (h >> 10) & 31, rest = h & 1023;
@@ -37,8 +45,13 @@ export function picture({ data, width, height, layers = 1, format }) {
     const depths = new Float32Array(data.buffer, data.byteOffset, data.byteLength / 4);
     return { width, height, float: true, values: Array.from(depths, (d) => [d, d, d, 1]).flat() };
   }
+  if (format === 'r32float') {
+    const floats = new Float32Array(data.buffer, data.byteOffset, data.byteLength / 4);
+    return { width, height, float: true, values: Array.from(floats, (r) => [r, 0, 0, 1]).flat() };
+  }
   if (format === 'r8unorm') return { width, height, float: false, values: Array.from(data, (r) => [r, 0, 0, 255]).flat() };
-  if (!/^(rgba|bgra)8unorm/.test(format)) throw new Error(`conformance: no picture from ${format}`);
+  // Integers in 8 bits are shown as the bytes they are.
+  if (format !== 'rgba8uint' && !/^(rgba|bgra)8unorm/.test(format)) throw new Error(`conformance: no picture from ${format}`);
   const values = Array.from(data);
   if (format.startsWith('bgra')) for (let i = 0; i < values.length; i += 4) [values[i], values[i + 2]] = [values[i + 2], values[i]];
   return { width, height, float: false, values };

@@ -25,7 +25,7 @@ export function createEncoding(device, scoped, context) {
       this.descriptor = { label: '' };
       this.colors = [];
       for (let n = 0; n <= LIMITS.colorTargets; n++) {
-        this.colors.push(Array.from({ length: n }, () => ({ view: null, resolveTarget: undefined, clearValue: ZERO, loadOp: 'load', storeOp: 'store' })));
+        this.colors.push(Array.from({ length: n }, () => ({ view: null, depthSlice: undefined, resolveTarget: undefined, clearValue: ZERO, loadOp: 'load', storeOp: 'store' })));
       }
       this.depth = { view: null, depthClearValue: 0, depthLoadOp: undefined, depthStoreOp: undefined, stencilClearValue: 0,
         stencilLoadOp: undefined, stencilStoreOp: undefined };
@@ -44,6 +44,7 @@ export function createEncoding(device, scoped, context) {
       for (let i = 0; i < count; i++) {
         const a = from[i], c = colors[i];
         c.view = viewOf(a.view);
+        c.depthSlice = a.depthSlice;
         c.resolveTarget = a.resolveTarget && viewOf(a.resolveTarget);
         c.clearValue = a.clearValue ?? ZERO;
         c.loadOp = a.loadOp;

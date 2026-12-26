@@ -14,6 +14,7 @@ import { createRecords } from './records.js';
 import { createValidator } from './validate.js';
 import { createDiag } from './diag.js';
 import { cacheKey } from './cache.js';
+import { createMipmaps } from './mipmap.js';
 import { openWebGPU } from './webgpu/backend.js';
 import { openWebGL2 } from './webgl2/backend.js';
 
@@ -88,9 +89,11 @@ export async function createRhi({ canvas, gpu, backend = 'auto', validate = fals
   const { device, reason } = await openBackend({ backend, gpu, canvas, diag, validate, force, readableSurface, timers, stats });
   const support = formatSupport(device.name, device.features);
   const cache = new Map(), pending = new Set();
-  let disposed = false;
+  // internal: whether what is being created now is the rhi's own.
+  let disposed = false, internal = false, mipmaps = null;
   const records = createRecords((record) => {
     if (record.key) cache.delete(record.key);
+    if (record.kind === 'texture' && record.desc.mipmaps && !disposed) mipmaps.forget(record);
     // A pipeline still compiling has nothing to free yet; its arrival is handled below.
     device.destroy(record);
     record.native = null;
@@ -120,7 +123,8 @@ export async function createRhi({ canvas, gpu, backend = 'auto', validate = fals
     });
   }
   const check = createValidator({ backend: device.name, caps: device.caps, support, isLive, surfaceFormat: surface?.format });
-  const encoding = createEncoding({ device, isLive: (object, kind) => isLive(object, kind), surface: () => surfaceView, validate, diag, stats });
+  const encoding = createEncoding({ device, isLive: (object, kind) => isLive(object, kind), surface: () => surfaceView, validate, diag, stats,
+    mipmaps: (encoder, texture) => mipmaps.generate(encoder, texture) });
 
   // Every mistake is kept for the report before it is thrown where it was made.
   function guard(fn) {
@@ -130,7 +134,7 @@ export async function createRhi({ canvas, gpu, backend = 'auto', validate = fals
   }
 
   function make(kind, desc, { deps, bytes, key } = {}) {
-    const record = records.add(kind, desc, { deps, bytes, key });
+    const record = records.add(kind, desc, { deps, bytes, key, internal });
     const wrapper = new CLASSES[kind](rhi, record);
     record.wrapper = wrapper;
     return wrapper;
@@ -143,7 +147,8 @@ export async function createRhi({ canvas, gpu, backend = 'auto', validate = fals
   }
   // Equal descriptors give one object, owned once more.
   function shared(kind, desc, build) {
-    const key = cacheKey(kind, desc), found = cache.get(key);
+    // The rhi's own are never shared with a caller's: a caller's would then be hidden from the leak report.
+    const key = `${internal ? 'own ' : ''}${cacheKey(kind, desc)}`, found = cache.get(key);
     if (found) { found.record.owners++; return found; }
     const wrapper = build(key);
     cache.set(key, wrapper);
@@ -217,7 +222,12 @@ export async function createRhi({ canvas, gpu, backend = 'auto', validate = fals
     diag,
 
     createBuffer: (desc) => guard(() => { const d = check.buffer(desc); return create('buffer', d, { bytes: d.size }); }),
-    createTexture: (desc) => guard(() => { const d = check.texture(desc); return create('texture', d, { bytes: textureBytes(formatInfo(d.format), d) }); }),
+    createTexture: (desc) => guard(() => {
+      const d = check.texture(desc), texture = create('texture', d, { bytes: textureBytes(formatInfo(d.format), d) });
+      // Built ahead: its pipeline is compiled with the others, not when the levels are first asked for.
+      if (d.mipmaps) mipmaps.prepare(texture);
+      return texture;
+    }),
     createSampler: (desc) => guard(() => { const d = check.sampler(desc); return shared('sampler', d, (key) => create('sampler', d, { key })); }),
     createBindGroupLayout: (desc) => guard(() => {
       const d = check.bindGroupLayout(desc);
@@ -303,7 +313,7 @@ export async function createRhi({ canvas, gpu, backend = 'auto', validate = fals
         if (r.wrapper.state === 'failed') pipelines.failed.push({ label: r.label, error: r.wrapper.error.message });
         else if (r.wrapper.state) pipelines[r.wrapper.state]++;
       }
-      return { backend: device.name, reason, info: { ...device.info }, features: [...device.features].sort(), limits: { ...device.limits },
+      return { backend: device.name, reason, internalResources: totals.internal, info: { ...device.info }, features: [...device.features].sort(), limits: { ...device.limits },
         caps: { ...device.caps }, formats: [...support.keys()], errorCount: diag.errors, log: diag.entries(),
         resources: { count: totals.count, bytes: totals.bytes, byKind: totals.byKind }, pipelines, stats: { ...stats },
         surface: surface && { format: surface.format, width: canvas.width, height: canvas.height } };
@@ -316,5 +326,13 @@ export async function createRhi({ canvas, gpu, backend = 'auto', validate = fals
       device.dispose();
     },
   };
+  // What is made inside fn is the rhi's own.
+  function own(fn) {
+    const before = internal;
+    internal = true;
+    try { return fn(); }
+    finally { internal = before; }
+  }
+  mipmaps = createMipmaps(rhi, own);
   return rhi;
 }

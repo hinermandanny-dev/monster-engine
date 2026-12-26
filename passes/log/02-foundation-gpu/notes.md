@@ -147,3 +147,34 @@ find, after which `proof` and `rhi-copy` were proven again on their own.
 NEXT: part 6 (targets and mips: plan sections 7.5 and 9): MRT, blending, masks, alpha to coverage, stencil, depth formats,
 mip generation (`generateMipmaps` on the encoder), sRGB and HDR, as scenes. `over()` in `scenes/common.js` draws a fetch or a
 sample over a viewport; `image()` is the CPU model the probes come from.
+
+## Part 6: targets and mips (done)
+**Times:** `npm test` 427 tests, 2 min 45 s. Full `npm run prove` 599 breaks in 44 files, 16 min 33 s; after it one probe was added
+to `blending`, then `npm test` and the conformance proof (45 breaks) were run again.
+**Done**
+- `rhi/mipmap.js`: `mipmaps: true` on a texture and `encoder.generateMipmaps(texture)`; 2d, arrays, cubes, 3d, box weights
+  right at odd sizes, linear light for sRGB, the same on both. Pipelines built when the texture is made; its passes and groups
+  go with it. The rhi's own objects are counted apart (`report().internal`).
+- `depthSlice`: drawing into a slice of a 3d texture, both backends (not in the plan; 3d levels need it).
+- Seven scenes, same pictures in all four configurations: `targets` (four kinds at once, own masks and blend), `blending`
+  (every factor and operation, masks, constant, HDR), `srgb` (encode, linear blend, decode, HDR formats), `stencil` (both
+  formats), `bias` (all five depth formats), `coverage` (alpha to coverage, store then load of samples), `mips`. I looked at them.
+- Firefox found what ANGLE forgave: `verify()` asked for the stencil reference of an incomplete framebuffer, which is a GL error
+  there, and of one with no stencil, where the answer is 0.
+- The open question of part 4: a blend constant outside 0..1 behaves the same on all three drivers. No rule needed.
+
+**Weak**
+- 24 bit and stencil formats are still not read back to the CPU. Scenes test them; nothing yet needs the bytes.
+- Cube levels are made by sampling along the direction of each texel; exact on three software drivers at 5x5, not measured on
+  large faces or on hardware.
+- Mips of rg11b10, rgb10a2, r8, rg8, rg16f and rg32f have no scene of their own (same code, other format).
+- `generateMipmaps` makes a bind group and a view per level and face on first use of a texture. Meant for load time; part 7's
+  allocation proof should show that a repeat on the same texture allocates nothing before anything calls it every frame.
+- Alpha to coverage is only held to "about alpha times four": the sample pattern is the driver's.
+- Firefox's sRGB encode rounds 187.52 down (llvmpipe). Probes near such edges need their byte tolerance.
+
+**For part 10:** compile the rhi's own pipelines before `restore` callbacks run (a callback that writes level 0 asks for the
+rest); the groups `mipmap.js` keeps per texture are records and come back with the others.
+
+NEXT: part 7 (geometry, ring, uploads: plan sections 7.5 and 8): every vertex format, instancing, `firstInstance`, base vertex,
+`ring.js`, `uploads.js`, `beginFrame` (which may clear the GL surface, part 4's note), the allocation proof on both.

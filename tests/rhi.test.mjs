@@ -344,7 +344,7 @@ for (const kind of KINDS) {
     module.destroy();
     while (alive.length) alive.splice(rng.intBelow(alive.length), 1)[0].destroy();
     await rhi.pipelinesReady();
-    assert.deepEqual(rhi.report(), { count: 0, bytes: 0, byKind: {}, resources: [] });
+    assert.deepEqual(rhi.report(), { count: 0, bytes: 0, byKind: {}, resources: [], internal: 0 });
     assert.equal(fake.live(), 0);
     assert.equal(rhi.diag.errors, 0, JSON.stringify(rhi.diag.entries()));
   });

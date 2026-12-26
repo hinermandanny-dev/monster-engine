@@ -30,9 +30,10 @@ export function createReplay({ gl, state, targets, vertex, copies, fallback, che
   const offsets = new Uint32Array(LIMITS.bindGroups * LIMITS.dynamicOffsetsPerLayout);
   const buffers = new Array(LIMITS.vertexBuffers).fill(null), bufferOffsets = new Array(LIMITS.vertexBuffers).fill(0);
   const colors = new Array(LIMITS.colorTargets).fill(null), resolves = new Array(LIMITS.colorTargets).fill(null);
-  const colorFlags = new Array(LIMITS.colorTargets).fill(0);
+  const colorFlags = new Array(LIMITS.colorTargets).fill(0), slices = new Array(LIMITS.colorTargets).fill(0);
   const clearFloats = new Float32Array(4), clearUints = new Uint32Array(4), clearDepth = new Float32Array(1), clearStencil = new Int32Array(1);
-  const invalid = [], one = [null];
+  // A resolve target is a 2d view: it has no slice.
+  const invalid = [], one = [null], whole = [0];
   let pipeline = null, applied = null, index = null, indexOffset = 0, indexWidth = 2, reference = 0;
   let count = 0, depth = null, depthFlags = 0, depthPoint = 0, label = '', drewSurface = false;
 
@@ -54,7 +55,8 @@ export function createReplay({ gl, state, targets, vertex, copies, fallback, che
       colors[i] = view;
       resolves[i] = s.refs[s.at++];
       colorFlags[i] = words[at];
-      at += 5;
+      slices[i] = words[at + 1];
+      at += 6;
       width = mipSize(view.texture.width, view.baseMipLevel);
       height = mipSize(view.texture.height, view.baseMipLevel);
       if (view.surface) drewSurface = true;
@@ -72,7 +74,7 @@ export function createReplay({ gl, state, targets, vertex, copies, fallback, che
       width = mipSize(depth.texture.width, depth.baseMipLevel);
       height = mipSize(depth.texture.height, depth.baseMipLevel);
     }
-    targets.get(colors, count, depth, depthPoint);
+    targets.get(colors, count, depth, depthPoint, slices);
 
     // What WebGPU resets at every pass, and what a GL clear obeys and WebGPU's does not. The scissor is off already: it is
     // on only inside a pass that asked for it.
@@ -82,7 +84,7 @@ export function createReplay({ gl, state, targets, vertex, copies, fallback, che
     fullMasks();
     for (let i = 0; i < count; i++) {
       if (!(colorFlags[i] & CLEAR)) continue;
-      const from = clears + i * 5 + 1;
+      const from = clears + i * 6 + 2;
       if (!colors[i].surface && formatInfo(colors[i].texture.format).sample === 'uint') {
         for (let k = 0; k < 4; k++) clearUints[k] = words[from + k];
         gl.clearBufferuiv(gl.COLOR, i, clearUints);
@@ -115,10 +117,10 @@ export function createReplay({ gl, state, targets, vertex, copies, fallback, che
     for (let i = 0; i < count; i++) {
       const to = resolves[i];
       if (!to) continue;
-      framebuffer ??= targets.get(colors, count, depth, depthPoint);
+      framebuffer ??= targets.get(colors, count, depth, depthPoint, slices);
       const width = mipSize(to.texture.width, to.baseMipLevel), height = mipSize(to.texture.height, to.baseMipLevel);
       one[0] = to;
-      targets.get(one, 1, null, 0);
+      targets.get(one, 1, null, 0, whole);
       state.readFramebuffer(framebuffer);
       gl.readBuffer(gl.COLOR_ATTACHMENT0 + i);
       gl.blitFramebuffer(0, 0, width, height, 0, 0, width, height, gl.COLOR_BUFFER_BIT, gl.NEAREST);
@@ -132,7 +134,7 @@ export function createReplay({ gl, state, targets, vertex, copies, fallback, che
       else if (depthFlags & STENCIL_DISCARD) invalid.push(gl.STENCIL_ATTACHMENT);
     }
     if (invalid.length) {
-      targets.get(colors, count, depth, depthPoint);
+      targets.get(colors, count, depth, depthPoint, slices);
       gl.invalidateFramebuffer(gl.DRAW_FRAMEBUFFER, invalid);
     }
     colors.fill(null);

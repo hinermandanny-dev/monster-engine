@@ -7,7 +7,7 @@ import { formatInfo, mipSize, VERTEX_FORMATS } from './formats.js';
 const fail = (code, label, message) => { throw new RhiError(code, message, label); };
 const whole = (v, min = 0, max = 0xffffffff) => Number.isInteger(v) && v >= min && v <= max;
 const PASS_FIELDS = ['label', 'colorAttachments', 'depthStencilAttachment'];
-const COLOR_FIELDS = ['view', 'resolveTarget', 'clearValue', 'loadOp', 'storeOp'];
+const COLOR_FIELDS = ['view', 'depthSlice', 'resolveTarget', 'clearValue', 'loadOp', 'storeOp'];
 const DEPTH_FIELDS = ['view', 'depthClearValue', 'depthLoadOp', 'depthStoreOp', 'stencilClearValue', 'stencilLoadOp', 'stencilStoreOp'];
 const LOAD = ['load', 'clear'];
 const STORE = ['store', 'discard'];
@@ -33,26 +33,32 @@ export function createPassValidator({ isLive, surface }) {
   const isSurface = (view) => view !== null && view === surface();
 
   // A view to draw into: the surface, or one layer of one level of a live texture that was made to be drawn into.
-  function attachment(view, target, label, what, depth) {
+  function attachment(view, target, label, what, depth, slice) {
+    const volume = view?.dimension === '3d';
     if (!isSurface(view)) {
       if (!view?.texture || !isLive(view.texture, 'texture')) fail('destroyed', label, `${what} is not a view of a live texture`);
       if (!(view.texture.usage & TextureUsage.RENDER_ATTACHMENT)) fail('usage', label, `${what}: ${view.texture.label} was not made to be drawn into`);
-      if (view.dimension !== '2d' || view.arrayLayerCount !== 1 || view.mipLevelCount !== 1) fail('view-shape', label, `${what} is one layer of one level`);
+      if ((view.dimension !== '2d' && !volume) || view.arrayLayerCount !== 1 || view.mipLevelCount !== 1) fail('view-shape', label, `${what} is one layer of one level`);
     }
     const texture = view.texture, info = formatInfo(texture.format);
+    if (volume) {
+      const slices = mipSize(texture.depthOrArrayLayers, view.baseMipLevel);
+      if (!whole(slice, 0, slices - 1)) fail('depth-slice', label, `${what}: a 3d view is drawn into one slice, depthSlice 0 to ${slices - 1}`);
+    } else if (slice !== undefined) fail('depth-slice', label, `${what}: only a 3d view has a depthSlice`);
+    const layer = volume ? slice : view.baseArrayLayer;
     if (!!info?.depth !== depth) fail('format', label, `${what}: ${texture.format} is ${depth ? 'not ' : ''}a depth format`);
     const width = mipSize(texture.width, view.baseMipLevel), height = mipSize(texture.height, view.baseMipLevel);
     if (!target.samples) { target.width = width; target.height = height; target.samples = texture.sampleCount; }
     else if (width !== target.width || height !== target.height) fail('attachment-size', label, `${what} is ${width}x${height}, the others ${target.width}x${target.height}`);
     else if (texture.sampleCount !== target.samples) fail('attachment-samples', label, `${what} has ${texture.sampleCount} samples, the others ${target.samples}`);
     for (let i = 0; i < target.textures.length; i++) {
-      if (target.textures[i] === texture && target.levels[i] === view.baseMipLevel && target.layers[i] === view.baseArrayLayer) {
+      if (target.textures[i] === texture && target.levels[i] === view.baseMipLevel && target.layers[i] === layer) {
         fail('attachment-twice', label, `${what} is attached already`);
       }
     }
     target.textures.push(texture);
     target.levels.push(view.baseMipLevel);
-    target.layers.push(view.baseArrayLayer);
+    target.layers.push(layer);
   }
 
   function renderPass(desc, target) {
@@ -71,7 +77,7 @@ export function createPassValidator({ isLive, surface }) {
     for (let i = 0; i < colors.length; i++) {
       const a = colors[i], what = `color attachment ${i}`;
       fields(a, label, what, COLOR_FIELDS);
-      attachment(a.view, target, label, what, false);
+      attachment(a.view, target, label, what, false, a.depthSlice);
       target.colors.push(a.view.texture.format);
       op(a.loadOp, LOAD, label, `${what}: loadOp`);
       op(a.storeOp, STORE, label, `${what}: storeOp`);

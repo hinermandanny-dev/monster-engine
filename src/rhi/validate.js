@@ -73,7 +73,7 @@ export function createValidator({ backend, caps, support, isLive, surfaceFormat 
   }
 
   function texture(desc) {
-    const label = labelled(desc, ['size', 'format', 'dimension', 'textureBindingViewDimension', 'mipLevelCount', 'sampleCount', 'usage', 'restore'], 'texture');
+    const label = labelled(desc, ['size', 'format', 'dimension', 'textureBindingViewDimension', 'mipLevelCount', 'sampleCount', 'usage', 'mipmaps', 'restore'], 'texture');
     const { info, can } = format(desc.format, label);
     let size = desc.size;
     if (size && !Array.isArray(size)) {
@@ -117,8 +117,15 @@ export function createValidator({ backend, caps, support, isLive, surfaceFormat 
       if (dimension !== '2d' || depthOrArrayLayers !== 1 || mipLevelCount !== 1) fail('msaa-shape', label, 'a multisampled texture is 2d with one layer and one level');
       if (!can.msaa) fail('not-msaa', label, `${info.name} cannot be multisampled`);
     }
+    // Ours, not WebGPU's: the lower levels of this texture are made by generateMipmaps, which draws each from the one above.
+    const mipmaps = !!desc.mipmaps;
+    if (mipmaps) {
+      const both = TextureUsage.TEXTURE_BINDING | TextureUsage.RENDER_ATTACHMENT;
+      if (info.compressed || info.depth || info.sample === 'uint') fail('mipmap-format', label, `no mip levels are made for ${info.name}: it is not averaged`);
+      if ((usage & both) !== both) fail('usage', label, 'a texture with mipmaps is sampled and drawn into (TEXTURE_BINDING and RENDER_ATTACHMENT)');
+    }
     return { label, width, height, depthOrArrayLayers, format: info.name, dimension, textureBindingViewDimension: binding,
-      mipLevelCount, sampleCount, usage, restore: restorer(desc, label) };
+      mipLevelCount, sampleCount, usage, mipmaps, restore: restorer(desc, label) };
   }
 
   // A view is either what a shader samples (the declared dimension, every layer; the levels may be narrowed) or one layer of
@@ -134,7 +141,8 @@ export function createValidator({ backend, caps, support, isLive, surfaceFormat 
     if (!whole(baseMipLevel, 0) || !whole(mipLevelCount, 1) || baseMipLevel + mipLevelCount > d.mipLevelCount) fail('view-range', label, 'the view leaves the mip chain');
     if (!whole(baseArrayLayer, 0) || !whole(arrayLayerCount, 1) || baseArrayLayer + arrayLayerCount > layers) fail('view-range', label, 'the view leaves the layers');
     const sampled = dimension === d.textureBindingViewDimension && baseArrayLayer === 0 && arrayLayerCount === layers;
-    const target = dimension === '2d' && arrayLayerCount === 1 && mipLevelCount === 1 && d.dimension === '2d';
+    // One layer of one level; a 3d texture is drawn into one slice at a time, named by the attachment's depthSlice.
+    const target = dimension === d.dimension && arrayLayerCount === 1 && mipLevelCount === 1;
     if (!sampled && !target) fail('view-shape', label, 'a view covers all layers as declared, or is one layer of one level to draw into');
     const aspect = oneOf(desc.aspect ?? 'all', ['all', 'depth-only'], label, 'aspect');
     if (aspect === 'depth-only' && !formatInfo(d.format).depth) fail('aspect', label, `${d.format} has no depth`);

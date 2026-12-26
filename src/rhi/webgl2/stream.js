@@ -69,7 +69,7 @@ export function createRecorder(counters) {
     },
     beginPass(desc) {
       const colors = desc.colorAttachments, count = colors?.length ?? 0, d = desc.depthStencilAttachment;
-      op(OP.PASS, 4 + count * 5);
+      op(OP.PASS, 4 + count * 6);
       s.ref(desc.label);
       s.word(count);
       for (let i = 0; i < count; i++) {
@@ -77,6 +77,7 @@ export function createRecorder(counters) {
         s.ref(a.view);
         s.ref(a.resolveTarget ?? null);
         s.word(flags(a.loadOp, a.storeOp));
+        s.word(a.depthSlice ?? 0);
         for (let k = 0; k < 4; k++) if (uint) s.word(colorValue(a.clearValue, k)); else s.float(colorValue(a.clearValue, k));
       }
       s.ref(d?.view ?? null);

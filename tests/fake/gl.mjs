@@ -40,7 +40,7 @@ export function fakeGl({ extensions = ALL_EXTENSIONS, parameters = {}, context =
     'texSubImage3D', 'compressedTexSubImage2D', 'compressedTexSubImage3D', 'samplerParameteri', 'samplerParameterf', 'compileShader',
     'attachShader', 'linkProgram', 'uniform1i', 'uniformBlockBinding']) method(name);
   const extended = {};
-  model = fakeState(gl, { method, extensions: extended, track, untrack });
+  model = fakeState(gl, { method, extensions: extended, track, untrack, error: (code) => errors.push(code) });
   method('shaderSource', (shader, source) => { shader.source = source; });
   method('getShaderParameter', (shader) => !shader.source.includes('#error'));
   method('getShaderInfoLog', () => '0:1: the fake compiler found #error');
