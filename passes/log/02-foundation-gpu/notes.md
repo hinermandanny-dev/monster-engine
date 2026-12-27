@@ -370,3 +370,15 @@ page more in one of the three sets read as a leak.
 
 **For pass 4** (from the critic): one `stream.alloc` is at most 256 KiB, so 100,000 instances go in several draws or in
 buffers of the renderer's own. An asset's value keeps its identity, so materials may make their bind groups once.
+
+## Closing the rework (done)
+The session above ended without a full proof and without `status`. The full proof, run afterwards, was red:
+- The break "the canvas is emptied outside the frame that draws it" went unnoticed. The check asked from a `setTimeout(0)`,
+  which a late animation frame can overtake. It now asks in a microtask, as the resizing callback ends. With the break in,
+  all three resize tests were red in 6 of 6 runs, idle and beside six busy loops.
+- `fault.test` was "not green to begin with" that once. **Not explained and not fixed:** the proof does not say which test
+  failed; it passed alone, 4 times beside eight busy loops, and in the second full proof. It still has fixed waits (part 1's
+  weak point); if it recurs, look there first.
+
+**Then, on the final code:** `npm test` 604 of 604 (7 min 26 s). Full proof: 786 breaks in 56 files, all caught, 36 min 28 s
+(the brain stops it at 60). It ran from a scratch copy of `prove.mjs` that only also prints times and a failing base run.
