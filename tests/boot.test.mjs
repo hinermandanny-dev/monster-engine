@@ -243,7 +243,7 @@ async function suite(t, { kind, query, backend }) {
   const page = await running(t, kind, `${query}${query ? '&' : '?'}conformance&validate`);
   await until(page, "/right/.test(document.querySelector('#conformance h2')?.textContent)", 'the suite never ended', 120_000);
   const skipped = backend === 'webgpu' ? 0 : 1;
-  assert.equal(await page.eval("document.querySelector('#conformance h2').textContent"), `Conformance: ${28 - skipped} right, 0 wrong, ${skipped} not run here`);
+  assert.equal(await page.eval("document.querySelector('#conformance h2').textContent"), `Conformance: ${29 - skipped} right, 0 wrong, ${skipped} not run here`);
   assert.equal(await page.eval('ME.graphics.graphics.describe().validating'), true);
   // Every picture is one the browser could read, and the orientation scene's is the right way up.
   await until(page, "[...document.images].every((i) => i.complete)", 'pictures never loaded');

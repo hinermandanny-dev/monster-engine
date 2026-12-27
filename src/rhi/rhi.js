@@ -281,12 +281,16 @@ export async function createRhi({ canvas, gpu, backend = 'auto', validate = fals
     for (const record of records.values()) if (record.native) device.destroy(record);
   }
 
+  // A group of a destroyed buffer or texture can never be drawn with again, and cannot be made: it stays without a native.
+  const spent = (record) => record.kind === 'bind-group' &&
+    record.desc.entries.some(({ resource: r }) => { const of = r.buffer ?? r.texture; return of && !records.isLive(of.record); });
+
   // Every record again, in creation order, which is an order that has what each needs before it. Contents are empty.
   async function remake() {
     for (const record of records.values()) {
       try {
         if (record.wrapper.state !== undefined) build(record.wrapper);
-        else {
+        else if (!spent(record)) {
           record.native = device.create(record);
           if (record.kind === 'texture') views(record);
         }
@@ -436,10 +440,13 @@ export async function createRhi({ canvas, gpu, backend = 'auto', validate = fals
       const d = check.pipelineLayout(desc);
       return shared('pipeline-layout', d, (key) => create('pipeline-layout', d, { deps: d.bindGroupLayouts.map((l) => l.record), key }));
     }),
-    // A group does not keep its buffers and textures alive: destroying one frees it at once.
+    // A group does not keep its buffers and textures alive: destroying one frees it at once. A sampler holds no memory to give
+    // back and is shared by whoever asks for the same, so a group keeps it, as WebGPU's own groups do: it lives, and is made
+    // again after a loss, for as long as the group.
     createBindGroup: (desc) => guard(() => {
-      const d = check.bindGroup(desc);
-      return create('bind-group', d, { deps: [d.layout.record] });
+      const d = check.bindGroup(desc), kept = d.layout.record.desc.entries;
+      const samplers = d.entries.filter((entry, i) => kept[i].sampler).map((entry) => entry.resource.record);
+      return create('bind-group', d, { deps: [d.layout.record, ...samplers] });
     }),
     createShaderModule: (desc) => guard(() => create('shader-module', check.shaderModule(desc))),
     createRenderPipeline: (desc) => guard(() => { const d = check.renderPipeline(desc); return pipeline('render-pipeline', d, [d.vertex.module]); }),

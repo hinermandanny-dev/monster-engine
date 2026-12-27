@@ -541,3 +541,36 @@ test('a link that never ends in a recovery is given up too, and leaves nothing o
   assert.match(s.events.at(-1), /a pipeline of the new device gave no answer/);
   assert.equal(s.fake.live(), 0);
 });
+
+for (const kind of KINDS) {
+  test(`a sampler destroyed under a group lives on in it, and is made again before it, in ${kind}`, async () => {
+    const s = await setup(kind);
+    const world = scene(s);
+    await s.ready();
+    world.sampler.destroy();
+    assert.equal(s.rhi.report().byKind.sampler.count, 1, 'the group holds it');
+    await s.lose();
+    await s.clock.run(1000);
+    await s.ready();
+    const before = drawsOf(kind, s.fake);
+    world.render();
+    assert.equal(s.rhi.diag.errors, 0, JSON.stringify(s.rhi.diag.entries()));
+    assert.equal(drawsOf(kind, s.fake), before + 1);
+    // The group goes, and with it what only it held.
+    world.group.destroy();
+    assert.equal(s.rhi.report().byKind.sampler, undefined);
+  });
+
+  // It can never be drawn with again, so nothing is said of it.
+  test(`a group whose buffer or texture was destroyed is not made again, and is no error, in ${kind}`, async () => {
+    const s = await setup(kind);
+    const world = scene(s);
+    await s.ready();
+    world.image.destroy();
+    await s.lose();
+    await s.clock.run(1000);
+    await s.ready();
+    assert.equal(s.rhi.state, 'ready');
+    assert.equal(s.rhi.diag.errors, 0, JSON.stringify(s.rhi.diag.entries()));
+  });
+}

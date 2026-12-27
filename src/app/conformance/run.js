@@ -11,6 +11,7 @@ import depth from './scenes/depth.js';
 import depthOnly from './scenes/depth-only.js';
 import offsets from './scenes/offsets.js';
 import groups from './scenes/groups.js';
+import held from './scenes/held.js';
 import state from './scenes/state.js';
 import msaa from './scenes/msaa.js';
 import formats from './scenes/formats.js';
@@ -32,7 +33,7 @@ import ring from './scenes/ring.js';
 import uploads from './scenes/uploads.js';
 import compute from './scenes/compute.js';
 
-export const SCENES = [clear, orientation, winding, position, depth, depthOnly, offsets, groups, state, msaa, formats, samplers, shapes, updates, compressed, copies,
+export const SCENES = [clear, orientation, winding, position, depth, depthOnly, offsets, groups, held, state, msaa, formats, samplers, shapes, updates, compressed, copies,
   targets, blending, srgb, stencil, bias, coverage, mips, vertex, instances, ring, uploads, compute];
 
 const half = (h) => {
