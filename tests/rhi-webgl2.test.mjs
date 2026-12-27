@@ -46,7 +46,7 @@ const depthPass = (kit, view, more = {}) => {
 test("a draw has its pipeline's state, with the front face turned round", async () => {
   const added = { color: { srcFactor: 'src-alpha', dstFactor: 'one-minus-src-alpha', operation: 'subtract' }, alpha: { srcFactor: 'one', dstFactor: 'constant' } };
   const stencil = { compare: 'equal', failOp: 'invert', depthFailOp: 'increment-clamp', passOp: 'replace' };
-  const s = await setup({ pipeline: { targets: [{ format: 'rgba8unorm', blend: added, writeMask: 5 }], primitive: { topology: 'line-list', cullMode: 'back' },
+  const s = await setup({ pipeline: { targets: [{ format: 'rgba8unorm', blend: added, writeMask: 5 }], primitive: { topology: 'triangle-strip', cullMode: 'back' },
     ...depthState({ depthBias: 3, depthBiasSlopeScale: 1.5, stencilBack: stencil, stencilReadMask: 0x0f, stencilWriteMask: 0x3c }) } });
   const { gl } = s;
   s.run((pass) => {
@@ -58,7 +58,7 @@ test("a draw has its pipeline's state, with the front face turned round", async 
     pass.draw(6, 2, 1);
   }, depthPass(s.kit, s.out.view));
   const [d] = s.draws;
-  assert.deepEqual([d.name, d.args], ['drawArraysInstanced', [gl.LINES, 1, 6, 2]]);
+  assert.deepEqual([d.name, d.args], ['drawArraysInstanced', [gl.TRIANGLE_STRIP, 1, 6, 2]]);
   assert.equal(d.frontFace, gl.CW);
   assert.equal(d.cullFace, gl.BACK);
   assert.ok(d.caps.includes(gl.CULL_FACE) && d.caps.includes(gl.DEPTH_TEST) && d.caps.includes(gl.STENCIL_TEST) && d.caps.includes(gl.SCISSOR_TEST) && d.caps.includes(gl.POLYGON_OFFSET_FILL));

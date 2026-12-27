@@ -74,6 +74,11 @@ for (const [linear, bytes, format, srgb, family] of BLOCKS) {
 }
 
 export const formatInfo = (name) => table.get(name) ?? null;
+
+// Which multisampled formats WebGPU resolves: none of 32 bit floats, integers or depth, though WebGL2 resolves some of them.
+export const resolvable = (info) => info.msaa && info.sample === 'float';
+// Alpha to coverage takes the alpha of target 0, which WebGPU wants that format to have, and to be blendable.
+export const coverable = (info) => info.msaa && info.blend && info.gl[1] === 'RGBA';
 export const formatNames = () => [...table.keys()];
 
 // Which formats this device has and what can be done with each. has: the features (WebGPU) or extensions (WebGL2).
@@ -92,6 +97,8 @@ export function formatSupport(backend, has) {
       renderable,
       blendable: renderable && (info.blend || (info.sample === 'float32' && float32Blend)),
       msaa: renderable && info.msaa,
+      resolve: renderable && resolvable(info),
+      coverage: renderable && coverable(info),
       storage: backend === 'webgpu' && info.storage,
     }));
   }

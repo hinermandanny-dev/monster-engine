@@ -208,7 +208,19 @@ for (const kind of KINDS) {
       ['color-target', at(targets(null))],
       ['write-mask', at(targets({ format: 'rgba8unorm', writeMask: 16 }))],
       ['format', at(depth({ format: 'rgba8unorm' }))],
+      // What WebGPU refuses and WebGL2 would draw with.
+      ['alpha-to-coverage', at({ ...targets({ format: 'rg11b10ufloat' }), multisample: { count: 4, alphaToCoverageEnabled: true } })],
+      ['alpha-to-coverage', at({ ...targets({ format: 'r8unorm' }), multisample: { count: 4, alphaToCoverageEnabled: true } })],
+      ['depth-bias', at({ ...depth({ depthBias: 1 }), primitive: { topology: 'line-list' } })],
+      ['depth-bias', at({ ...depth({ depthBiasSlopeScale: 1 }), primitive: { topology: 'point-list' } })],
+      ['depth-bias', at(depth({ depthBias: 1.5 }))],
+      ['depth-bias', at(depth({ depthBiasSlopeScale: Infinity }))],
+      ['stencil', at(depth({ stencilReadMask: -1 }))],
+      ['stencil', at(depth({ stencilWriteMask: 2 ** 32 }))],
     ]);
+    // Without the bias, lines and points are drawn with a depth test as anything is.
+    rhi.createRenderPipeline({ ...pipelineDesc(rhi), ...depth(), primitive: { topology: 'line-list' } });
+    refuses(rhi, [['lod', () => rhi.createSampler({ label: 's', lodMaxClamp: Infinity })]]);
   });
 
   test(`a rule for what one driver or the other cannot do is refused by its name in ${kind}`, async () => {

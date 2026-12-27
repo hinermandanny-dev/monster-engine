@@ -2,7 +2,7 @@
 // run only when validating; they allocate nothing that a passing frame keeps, and write what they learn into the caller's
 // `target` (the attachments of the open pass) instead of returning new objects.
 import { BufferUsage, TextureUsage, LIMITS, RhiError } from './types.js';
-import { formatInfo, mipSize, VERTEX_FORMATS } from './formats.js';
+import { formatInfo, mipSize, resolvable, VERTEX_FORMATS } from './formats.js';
 
 const fail = (code, label, message) => { throw new RhiError(code, message, label); };
 const whole = (v, min = 0, max = 0xffffffff) => Number.isInteger(v) && v >= min && v <= max;
@@ -51,6 +51,8 @@ export function createPassValidator({ isLive, surface }) {
       if (!whole(slice, 0, slices - 1)) fail('depth-slice', label, `${what}: a 3d view is drawn into one slice, depthSlice 0 to ${slices - 1}`);
     } else if (slice !== undefined) fail('depth-slice', label, `${what}: only a 3d view has a depthSlice`);
     const layer = volume ? slice : view.baseArrayLayer;
+    // WebGPU attaches every aspect a format has; WebGL2 would not notice.
+    if (info?.stencil && view.aspect !== 'all') fail('aspect', label, `${what}: ${texture.format} is drawn into with its stencil, through a view of all aspects`);
     if (!!info?.depth !== depth) fail('format', label, `${what}: ${texture.format} is ${depth ? 'not ' : ''}a depth format`);
     const width = mipSize(texture.width, view.baseMipLevel), height = mipSize(texture.height, view.baseMipLevel);
     if (!target.samples) { target.width = width; target.height = height; target.samples = texture.sampleCount; }
@@ -89,6 +91,10 @@ export function createPassValidator({ isLive, surface }) {
       op(a.storeOp, STORE, label, `${what}: storeOp`);
       if (a.clearValue !== undefined) checkColor(a.clearValue, label, `${what}: clearValue`);
     }
+    // The surface, whose format is not in the table, costs what rgba8unorm does.
+    let bytes = 0;
+    for (let i = 0; i < target.colors.length; i++) bytes += formatInfo(target.colors[i])?.cost ?? 8;
+    if (bytes > LIMITS.colorBytesPerSample) fail('color-bytes', label, `${bytes} bytes per sample, at most ${LIMITS.colorBytesPerSample}`);
     const d = desc.depthStencilAttachment;
     if (d) {
       fields(d, label, 'depth attachment', DEPTH_FIELDS);
@@ -109,6 +115,7 @@ export function createPassValidator({ isLive, surface }) {
       if (to === undefined) continue;
       const what = `resolve target ${i}`, from = colors[i].view.texture;
       if (target.samples !== 4) fail('resolve', label, `${what}: only a multisampled attachment is resolved`);
+      if (!resolvable(formatInfo(from.format))) fail('resolve', label, `${what}: ${from.format} is not resolved (WebGPU)`);
       if (!isSurface(to)) {
         if (!to?.texture || !isLive(to.texture, 'texture')) fail('destroyed', label, `${what} is not a view of a live texture`);
         if (!(to.texture.usage & TextureUsage.RENDER_ATTACHMENT)) fail('usage', label, `${what}: ${to.texture.label} was not made to be drawn into`);
@@ -305,8 +312,10 @@ export function createPassValidator({ isLive, surface }) {
       const layout = buffers[slot], buffer = vertexSet(state, slot, label);
       // Which vertices an indexed draw reads is in the indices; only the instances can be checked.
       const perInstance = layout.stepMode === 'instance';
-      if (!count || !instances || (indexed && !perInstance)) continue;
-      const last = perInstance ? firstInstance + instances - 1 : first + count - 1;
+      // As WebGPU counts it: also a draw of nothing reaches what its first vertex or instance says.
+      const reached = perInstance ? firstInstance + instances : first + count;
+      if (!reached || (indexed && !perInstance)) continue;
+      const last = reached - 1;
       let end = 0;
       for (let i = 0; i < layout.attributes.length; i++) end = Math.max(end, layout.attributes[i].offset + VERTEX_FORMATS[layout.attributes[i].format][0]);
       if (last * layout.arrayStride + end > state.vertexSize[slot]) fail('range', label, `the draw leaves vertex buffer ${slot} (${buffer.label})`);

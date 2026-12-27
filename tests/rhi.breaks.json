@@ -29,5 +29,11 @@
   {"file": "src/rhi/validate.js", "find": "if (given.has(e.binding)) fail('bindings', label, `binding ${e.binding} is given twice`);", "replace": "", "why": "a binding given twice is taken"},
   {"file": "src/rhi/validate.js", "find": "if (!caps.independentBlend && out.some((t) => shared(t) !== shared(out[0]))) fail(", "replace": "if (false) fail(", "why": "WebGL2 without per-target blend takes differing targets"},
   {"file": "src/rhi/validate.js", "find": "if (out.depthBiasClamp && !caps.depthBiasClamp) fail(", "replace": "if (false) fail(", "why": "a depth bias clamp is taken where there is none"},
-  {"file": "src/rhi/validate.js", "find": "if (!whole(out.maxAnisotropy, 1, 16)) fail(", "replace": "if (false) fail(", "why": "any anisotropy is taken"}
+  {"file": "src/rhi/validate.js", "find": "if (!whole(out.maxAnisotropy, 1, 16)) fail(", "replace": "if (false) fail(", "why": "any anisotropy is taken"},
+  {"file": "src/rhi/validate.js", "find": "!coverable(formatInfo(first))) {", "replace": "!formatInfo(first)) {", "why": "alpha to coverage is taken for a target with no alpha"},
+  {"file": "src/rhi/validate.js", "find": "if (bias && !out.primitive.topology.startsWith('triangle') &&", "replace": "if (bias && !bias.format &&", "why": "lines and points are given a depth bias"},
+  {"file": "src/rhi/validate.js", "find": "!whole(out.depthBias, -0x80000000, 0x7fffffff) || ", "replace": "", "why": "a depth bias with a fraction is cut off by one backend"},
+  {"file": "src/rhi/validate.js", "find": "!Number.isFinite(out.depthBiasSlopeScale) || ", "replace": "", "why": "an infinite slope scale is taken"},
+  {"file": "src/rhi/validate.js", "find": "if (!whole(out.stencilReadMask, 0, 0xffffffff) || !whole(out.stencilWriteMask, 0, 0xffffffff)) fail", "replace": "if (false) fail", "why": "a negative stencil mask is taken"},
+  {"file": "src/rhi/validate.js", "find": "!(Number.isFinite(out.lodMaxClamp) && ", "replace": "!(", "why": "an infinite level clamp is taken"}
 ]

@@ -46,6 +46,24 @@ for (const [kind, backend, name] of CONFIGURATIONS) {
   });
 }
 
+const USES = [
+  ['chrome', 'webgpu', 'every use the layer allows of every format is accepted by the driver in chrome on webgpu'],
+  ['chrome', 'webgl2', 'every use the layer allows of every format is accepted by the driver in chrome on webgl2'],
+  ['firefox', 'webgl2', 'every use the layer allows of every format is accepted by the driver in firefox on webgl2'],
+];
+for (const [kind, backend, name] of USES) {
+  test(name, async (t) => {
+    const page = await browser(kind);
+    await page.goto(variant(t, PAGE));
+    const got = await page.eval(`RHI.everyUse('${backend}')`);
+    assert.deepEqual(got.refused, []);
+    assert.deepEqual(got.errors, []);
+    assert.ok(got.count >= 90, `only ${got.count} uses`);
+    assert.equal(got.left, 0);
+    assert.deepEqual(page.errors, []);
+  });
+}
+
 test('the fake context\'s constants are the real ones', async (t) => {
   const page = await browser('chrome');
   await page.goto(variant(t, '<!doctype html><body>'));

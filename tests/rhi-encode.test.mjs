@@ -65,6 +65,7 @@ test('a pass with a mistake in its attachments is refused by name', async () => 
   gone.destroy();
   const sampledOnly = rhi.createTexture({ label: 'sampled only', size: [16, 16], format: 'rgba8unorm', usage: T.TEXTURE_BINDING }).createView();
   const layers = target(rhi, 'layers', { size: [16, 16, 2] }).createView();
+  const stencilDepthOnly = target(rhi, 'stencil again', { format: 'depth24plus-stencil8' }).createView({ aspect: 'depth-only' });
   const rows = [
     ['label', '', {}],
     ['unknown-field', 'main pass', { ...passOf(view), depthAttachment: {} }],
@@ -89,6 +90,10 @@ test('a pass with a mistake in its attachments is refused by name', async () => 
     ['resolve', 'main pass', { label: 'main pass', colorAttachments: [color(view, { resolveTarget: target(rhi, 'r').createView() })] }],
     ['resolve', 'main pass', { label: 'main pass', colorAttachments: [color(msaa, { resolveTarget: small })] }],
     ['descriptor', 'main pass', { label: 'main pass', colorAttachments: [5] }],
+    ['aspect', 'main pass', { ...passOf(), depthStencilAttachment: depthOf(stencilDepthOnly, { stencilLoadOp: 'clear', stencilStoreOp: 'store' }) }],
+    ['color-bytes', 'main pass', passOf(...[1, 2, 3].map((i) => target(rhi, `wide ${i}`, { format: 'rgba32float' }).createView()))],
+    ['resolve', 'main pass', { label: 'main pass', colorAttachments: [color(target(rhi, 'msaa r32', { format: 'r32float', sampleCount: 4, usage: T.RENDER_ATTACHMENT }).createView(),
+      { resolveTarget: target(rhi, 'r32', { format: 'r32float' }).createView() })] }],
     ['stencil-clear', 'main pass', { ...passOf(), depthStencilAttachment: depthOf(stencil, { stencilLoadOp: 'clear', stencilStoreOp: 'store', stencilClearValue: 256 }) }],
     ['destroyed', 'main pass', { label: 'main pass', colorAttachments: [color(msaa, { resolveTarget: goneView })] }],
     ['usage', 'main pass', { label: 'main pass', colorAttachments: [color(msaa, { resolveTarget: sampledOnly })] }],

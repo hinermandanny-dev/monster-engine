@@ -91,6 +91,77 @@ async function readBack(rhi, keep) {
   return { wrong, count };
 }
 
+// Every format with every use the layer says it allows: a driver that refuses one of them shows a rule that is missing.
+const FULL = '@vertex fn vs(@builtin(vertex_index) i: u32) -> @builtin(position) vec4f { return vec4f(f32((i << 1u) & 2u) * 2.0 - 1.0, f32(i & 2u) * 2.0 - 1.0, 0.5, 1.0); }';
+const FULL_GL = '#version 300 es\nvoid main() { gl_Position = vec4(float((gl_VertexID << 1) & 2) * 2.0 - 1.0, float(gl_VertexID & 2) * 2.0 - 1.0, 0.5, 1.0); }';
+async function uses(rhi, keep) {
+  const module = (label, type, glType) => keep(rhi.createShaderModule({ label, gl: { blocks: {}, textures: {} },
+    wgsl: `${FULL}\n@fragment fn fs() -> @location(0) ${type} { return ${type}(1); }`,
+    glsl: { vertex: FULL_GL, fragment: `#version 300 es\nprecision highp float;\nout highp ${glType} o;\nvoid main() { o = ${glType}(1); }` } }));
+  const floats = module('uses float', 'vec4f', 'vec4'), integers = module('uses uint', 'vec4u', 'uvec4');
+  const layout = keep(rhi.createPipelineLayout({ label: 'uses', bindGroupLayouts: [] }));
+  const texture = (label, format, more) => keep(rhi.createTexture({ label, size: [4, 4], format, usage: T.RENDER_ATTACHMENT, ...more })).createView();
+  const passes = [];
+  // One pipeline and one pass that draws with it, into what it names.
+  function use(label, desc, attachments) {
+    const pipeline = keep(rhi.createRenderPipeline({ label, layout, ...desc }));
+    passes.push({ pipeline, pass: { label, ...attachments() } });
+  }
+  const cleared = (view, resolveTarget) => ({ view, loadOp: 'clear', storeOp: 'store', clearValue: [0, 0, 0, 0], ...(resolveTarget && { resolveTarget }) });
+  let count = 0;
+  for (const [format, can] of rhi.formats) {
+    const info = formatInfo(format);
+    if (info.depth) {
+      for (const [topology, depthBias] of [['triangle-list', 2], ['triangle-strip', 2], ['line-list', 0], ['point-list', 0]]) {
+        for (const sampleCount of can.msaa ? [1, 4] : [1]) {
+          const label = `${format} ${topology} x${sampleCount}`;
+          const stencil = info.stencil && { stencilLoadOp: 'clear', stencilStoreOp: 'store' };
+          use(label, { vertex: { module: floats }, primitive: { topology }, multisample: { count: sampleCount },
+            depthStencil: { format, depthWriteEnabled: true, depthCompare: 'less', depthBias, depthBiasSlopeScale: depthBias } },
+          () => ({ depthStencilAttachment: { view: texture(label, format, { sampleCount }), depthLoadOp: 'clear', depthStoreOp: 'store', depthClearValue: 1, ...stencil } }));
+        }
+      }
+      continue;
+    }
+    if (!can.renderable) continue;
+    const drawing = info.sample === 'uint' ? integers : floats;
+    const one = (name, target, sampleCount, resolve, multisample = {}) => {
+      const label = `${format} ${name}`;
+      use(label, { vertex: { module: drawing }, fragment: { module: drawing, targets: [{ format, ...target }] }, multisample: { count: sampleCount, ...multisample } },
+        () => ({ colorAttachments: [cleared(texture(label, format, { sampleCount }), resolve && texture(`${label} resolved`, format))] }));
+    };
+    one('target', {}, 1);
+    if (can.blendable) one('blend', { blend: { color: { srcFactor: 'src-alpha', dstFactor: 'one-minus-src-alpha' } } }, 1);
+    if (can.msaa) one('msaa', {}, 4);
+    if (can.resolve) one('resolve', {}, 4, true);
+    if (can.coverage) one('coverage', {}, 4, can.resolve, { alphaToCoverageEnabled: true });
+  }
+  const errors = rhi.diag.errors;
+  await rhi.pipelinesReady();
+  const encoder = rhi.createCommandEncoder('uses');
+  for (const { pipeline, pass } of passes) {
+    const open = encoder.beginRenderPass(pass);
+    open.setPipeline(pipeline);
+    open.draw(pipeline.state === 'ready' ? 3 : 0);
+    open.end();
+    count++;
+  }
+  rhi.queue.submit([encoder.finish()]);
+  await rhi.drainErrors();
+  return { count, refused: passes.filter((p) => p.pipeline.state !== 'ready').map((p) => [p.pipeline.label, p.pipeline.error?.message]),
+    errors: rhi.diag.errors === errors ? [] : rhi.diag.entries().slice(-6) };
+}
+
+export async function everyUse(backend) {
+  const rhi = await createRhi({ backend, canvas: document.createElement('canvas'), gpu: navigator.gpu, validate: true });
+  const made = [], keep = (object) => (made.push(object), object);
+  const got = await uses(rhi, keep);
+  for (const object of made.reverse()) object.destroy();
+  got.left = rhi.report().count;
+  rhi.dispose();
+  return got;
+}
+
 export async function run(backend) {
   const canvas = document.createElement('canvas');
   const rhi = await createRhi({ backend, canvas, gpu: navigator.gpu, validate: true });

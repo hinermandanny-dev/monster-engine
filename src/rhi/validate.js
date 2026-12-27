@@ -2,7 +2,7 @@
 // Each function takes a caller's descriptor and returns a private copy with every default filled in, or throws an RhiError
 // that says which rule and which object. Nothing of the caller's descriptor is kept by reference except rhi objects and data.
 import { BufferUsage, TextureUsage, ShaderStage, LIMITS, RhiError } from './types.js';
-import { formatInfo, maxMipLevels, mipSize, blocksAcross, VERTEX_FORMATS } from './formats.js';
+import { formatInfo, maxMipLevels, mipSize, blocksAcross, coverable, VERTEX_FORMATS } from './formats.js';
 
 const COMPARE = ['never', 'less', 'equal', 'less-equal', 'greater', 'not-equal', 'greater-equal', 'always'];
 const ADDRESS = ['clamp-to-edge', 'repeat', 'mirror-repeat'];
@@ -157,7 +157,7 @@ export function createValidator({ backend, caps, support, isLive, surfaceFormat 
     for (const name of ['magFilter', 'minFilter', 'mipmapFilter']) out[name] = oneOf(desc[name] ?? 'nearest', FILTER, label, name);
     out.lodMinClamp = desc.lodMinClamp ?? 0;
     out.lodMaxClamp = desc.lodMaxClamp ?? 32;
-    if (!(out.lodMinClamp >= 0 && out.lodMaxClamp >= out.lodMinClamp)) fail('lod', label, 'needs 0 <= lodMinClamp <= lodMaxClamp');
+    if (!(Number.isFinite(out.lodMaxClamp) && out.lodMinClamp >= 0 && out.lodMaxClamp >= out.lodMinClamp)) fail('lod', label, 'needs 0 <= lodMinClamp <= lodMaxClamp, both finite');
     if (desc.compare !== undefined) out.compare = oneOf(desc.compare, COMPARE, label, 'compare');
     out.maxAnisotropy = desc.maxAnisotropy ?? 1;
     if (!whole(out.maxAnisotropy, 1, 16)) fail('anisotropy', label, `maxAnisotropy ${out.maxAnisotropy} is outside 1 to 16`);
@@ -400,6 +400,11 @@ export function createValidator({ backend, caps, support, isLive, surfaceFormat 
       depthBias: d.depthBias ?? 0, depthBiasSlopeScale: d.depthBiasSlopeScale ?? 0, depthBiasClamp: d.depthBiasClamp ?? 0 };
     const stencils = [out.stencilFront, out.stencilBack].some((f) => f.compare !== 'always' || f.failOp !== 'keep' || f.depthFailOp !== 'keep' || f.passOp !== 'keep');
     if (stencils && !info.stencil) fail('stencil', label, `${info.name} has no stencil`);
+    // WebGPU takes a whole number here and would quietly cut a fraction off, which WebGL2 does not.
+    if (!whole(out.depthBias, -0x80000000, 0x7fffffff) || !Number.isFinite(out.depthBiasSlopeScale) || !Number.isFinite(out.depthBiasClamp)) {
+      fail('depth-bias', label, 'depthBias is a whole number, the slope scale and the clamp are finite');
+    }
+    if (!whole(out.stencilReadMask, 0, 0xffffffff) || !whole(out.stencilWriteMask, 0, 0xffffffff)) fail('stencil', label, 'the stencil masks are 32 bit whole numbers');
     if (out.depthBiasClamp && !caps.depthBiasClamp) fail('depth-bias-clamp', label, 'depthBiasClamp must be 0 here');
     return out;
   }
@@ -439,6 +444,10 @@ export function createValidator({ backend, caps, support, isLive, surfaceFormat 
       out.primitive.stripIndexFormat = oneOf(p.stripIndexFormat, ['uint16', 'uint32'], label, 'stripIndexFormat');
     }
     if (desc.depthStencil) out.depthStencil = depthState(desc.depthStencil, label);
+    const bias = out.depthStencil;
+    if (bias && !out.primitive.topology.startsWith('triangle') && (bias.depthBias || bias.depthBiasSlopeScale || bias.depthBiasClamp)) {
+      fail('depth-bias', label, `a ${out.primitive.topology} pipeline has no depth bias`);
+    }
     if (!out.fragment?.targets.length && !out.depthStencil) fail('no-attachments', label, 'a pipeline draws into something');
     const m = desc.multisample ?? {};
     fields(m, label, 'multisample', ['count', 'mask', 'alphaToCoverageEnabled']);
@@ -446,6 +455,10 @@ export function createValidator({ backend, caps, support, isLive, surfaceFormat 
     if (out.multisample.count !== 1 && out.multisample.count !== 4) fail('sample-count', label, `count ${out.multisample.count} is not 1 or 4`);
     if (out.multisample.mask !== 0xffffffff) fail('sample-mask', label, 'the sample mask is all ones (WebGL2)');
     if (out.multisample.alphaToCoverageEnabled && (out.multisample.count !== 4 || !out.fragment?.targets.length)) fail('alpha-to-coverage', label, 'alpha to coverage needs 4 samples and a color target');
+    const first = out.multisample.alphaToCoverageEnabled && out.fragment.targets[0].format;
+    if (first && first !== 'bgra8unorm' && !coverable(formatInfo(first))) {
+      fail('alpha-to-coverage', label, `alpha to coverage takes the alpha of target 0, which ${first} has none of to give`);
+    }
     pairs(module, layout, label);
     return out;
   }
