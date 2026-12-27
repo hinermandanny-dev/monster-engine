@@ -4,7 +4,7 @@
 This is **the plot of a region for a Pokémon game**. It is not a storybook. "Monster game" is only the project's placeholder name.
 - Write a game plan: the region, its towns and routes, where the player goes and why, what happens there, who is fought, at what level.
   Short sections, lists and tables. No narration, no scene-setting prose, no written-out dialogue.
-- It must feel like Pokémon: the journey, exploring, catching, battling, with Pokémon at the centre of the conflict, not as scenery.
+- It must feel like Pokémon: the journey, exploring, catching, battling. A conflict does not have to be about particular Pokémon.
 - **Character first.** The plot is carried by a handful of memorable people: what they want, how they clash, how they change.
 - **Simple to follow, not childish.** The usual Pokémon story setup, with the depth of the better fan games (Team Rocket Edition,
   The New World Order): real villains, real stakes, grey motives, turns that matter. Far more than the official games offer.
