@@ -4,8 +4,8 @@
  ],
  "gate": null,
  "pass": "02-foundation-gpu",
- "stage": "build",
- "sessions": 10,
+ "stage": "critique",
+ "sessions": 0,
  "rounds": 0,
  "idle": 0,
  "hardened": 0
