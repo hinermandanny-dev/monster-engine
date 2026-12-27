@@ -62,7 +62,8 @@ between organizations and their operations should.
 ## Drafts 1 and 2 are replaced with totally new ideas (27 Dec)
 The old stories are not to be fixed or reworked. Invent new ones. The points below are lessons for any new story, from
 the last draft 2, which he found better than the ones before it:
-- Too scattered: it tries to combine several ideas and reads as scatterbrained. Give each story one clear spine.
+- Too scattered and scatterbrained. Combining several ideas is not bad in itself; combining them incoherently is.
+  Whatever a story combines has to hang together.
 - The start is unrealistic. A powerful boss would not just sit there and take being arrested, and above all his Pokémon
   would not be handed out at random.
 - It overdoes the pseudo-legendaries and uses them somewhat unrealistically.
