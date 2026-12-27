@@ -59,6 +59,7 @@ test('a pass with a mistake in its attachments is refused by name', async () => 
   const encoder = rhi.createCommandEncoder('frame');
   const small = target(rhi, 'small', { size: [8, 8] }).createView(), msaa = target(rhi, 'msaa', { sampleCount: 4, usage: T.RENDER_ATTACHMENT }).createView();
   const depth = target(rhi, 'depth', { format: 'depth32float' }).createView(), stencil = target(rhi, 'stencil', { format: 'depth24plus-stencil8' }).createView();
+  const msaa2 = target(rhi, 'msaa 2', { sampleCount: 4, usage: T.RENDER_ATTACHMENT }).createView();
   const gone = target(rhi, 'gone');
   const goneView = gone.createView();
   gone.destroy();
@@ -87,6 +88,12 @@ test('a pass with a mistake in its attachments is refused by name', async () => 
     ['enum', 'main pass', { ...passOf(), depthStencilAttachment: depthOf(stencil) }],
     ['resolve', 'main pass', { label: 'main pass', colorAttachments: [color(view, { resolveTarget: target(rhi, 'r').createView() })] }],
     ['resolve', 'main pass', { label: 'main pass', colorAttachments: [color(msaa, { resolveTarget: small })] }],
+    ['descriptor', 'main pass', { label: 'main pass', colorAttachments: [5] }],
+    ['stencil-clear', 'main pass', { ...passOf(), depthStencilAttachment: depthOf(stencil, { stencilLoadOp: 'clear', stencilStoreOp: 'store', stencilClearValue: 256 }) }],
+    ['destroyed', 'main pass', { label: 'main pass', colorAttachments: [color(msaa, { resolveTarget: goneView })] }],
+    ['usage', 'main pass', { label: 'main pass', colorAttachments: [color(msaa, { resolveTarget: sampledOnly })] }],
+    ['view-shape', 'main pass', { label: 'main pass', colorAttachments: [color(msaa, { resolveTarget: layers })] }],
+    ['attachment-twice', 'main pass', { label: 'main pass', colorAttachments: [msaa, msaa2].map((v) => color(v, { resolveTarget: view })) }],
   ];
   for (const [code, label, desc] of rows) refused(rhi, code, label, () => encoder.beginRenderPass(desc));
   // And what is right: colour, depth with stencil, and a resolve.
@@ -177,6 +184,28 @@ test('a pipeline must fit the pass it draws in', async () => {
   }
   const { pass } = s.begin();
   refused(rhi, 'destroyed', 'main pass', () => pass.setPipeline(s.g0));
+});
+
+test('a buffer or group destroyed before it is set, or before it is drawn with, is refused by name', async () => {
+  const s = await scene();
+  const { rhi, ready } = s;
+  const { pass } = s.begin();
+  ready(pass);
+  s.indices.destroy();
+  refused(rhi, 'destroyed', 'main', () => pass.drawIndexed(3));
+  refused(rhi, 'destroyed', 'main pass', () => pass.setIndexBuffer(s.indices, 'uint16'));
+  s.vertices.destroy();
+  refused(rhi, 'destroyed', 'main', () => pass.draw(3));
+  refused(rhi, 'destroyed', 'main pass', () => pass.setVertexBuffer(0, s.vertices));
+  s.g1.destroy();
+  refused(rhi, 'destroyed', 'main pass', () => pass.setBindGroup(1, s.g1));
+});
+
+test('there is no canvas to read where there is none, or where its surface was not made to be read', async () => {
+  const bare = await fakeRhi('webgpu', { canvas: undefined });
+  await assert.rejects(bare.rhi.readCanvas(), (e) => e.code === 'usage' && /no canvas/.test(e.message));
+  const s = await scene();
+  await assert.rejects(s.rhi.readCanvas(), (e) => e.code === 'usage' && /not made to be read/.test(e.message));
 });
 
 test('what is sampled may not be drawn into in the same pass', async () => {
@@ -389,6 +418,7 @@ test('a readback that cannot be done is refused, and one cut off by a lost devic
     ['range', 'r2', () => rhi.readTexture(made('r2'), { mipLevel: 1 })],
     ['unknown-field', 'r3', () => rhi.readTexture(made('r3'), { level: 0 })],
     ['destroyed', '', () => rhi.readTexture(null)],
+    ['destroyed', '', () => rhi.readBuffer(null)],
     ['usage', 'vertices', () => rhi.readBuffer(s.vertices)],
     ['range', 'source', () => rhi.readBuffer(source, 2, 4)],
     ['range', 'source', () => rhi.readBuffer(source, 60, 8)],

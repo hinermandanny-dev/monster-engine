@@ -74,6 +74,10 @@ for (const kind of KINDS) {
       ['not-msaa', () => texture(rhi, { sampleCount: 4, usage: color, format: 'rgba32float' })],
       ['not-msaa', () => texture(rhi, { sampleCount: 4, usage: color, format: 'rgba8uint' })],
       ['no-arrays', () => texture(rhi, { format: 'bc5-rg-unorm', size: [8, 8, 2] })],
+      ['usage', () => texture(rhi, { usage: 0 })],
+      ['usage', () => texture(rhi, { usage: 0x1000 })],
+      // WebGL2 has no storage textures at all, and says so first.
+      [kind === 'webgpu' ? 'not-storage' : 'unsupported', () => texture(rhi, { format: 'rgba8unorm-srgb', usage: T.STORAGE_BINDING })],
     ]);
     const layers = texture(rhi, { size: [8, 8, 4], mipLevelCount: 3 });
     refuses(rhi, [
@@ -98,7 +102,12 @@ for (const kind of KINDS) {
     refuses(rhi, [
       ['lod', () => rhi.createSampler({ label: 's', lodMinClamp: 2, lodMaxClamp: 1 })],
       ['anisotropy', () => rhi.createSampler({ label: 's', maxAnisotropy: 4, magFilter: 'linear', minFilter: 'linear' })],
-      ['anisotropy', () => rhi.createSampler({ label: 's', maxAnisotropy: 17 })],
+      // With linear filters, so that nothing but the range refuses.
+      ['anisotropy', () => rhi.createSampler({ label: 's', maxAnisotropy: 17, magFilter: 'linear', minFilter: 'linear', mipmapFilter: 'linear' })],
+      ['anisotropy', () => rhi.createSampler({ label: 's', maxAnisotropy: 0, magFilter: 'linear', minFilter: 'linear', mipmapFilter: 'linear' })],
+      ['binding', () => layout(rhi, [uniformEntry(1000)])],
+      ['descriptor', () => layout(rhi, [{ binding: 0, visibility: S.FRAGMENT, buffer: 5 }])],
+      ['descriptor', () => rhi.createBindGroupLayout({ label: 'bgl' })],
       ['enum', () => rhi.createSampler({ label: 's', magFilter: 'cubic' })],
       ['binding', () => layout(rhi, [uniformEntry(0), textureEntry(0)])],
       ['binding', () => layout(rhi, [{ ...uniformEntry(0), sampler: {} }])],
@@ -127,6 +136,8 @@ for (const kind of KINDS) {
     refuses(rhi, [
       ['bindings', () => group(big)],
       ['bindings', () => group(big, { buffer: uniforms }, { buffer: uniforms })],
+      ['bindings', () => rhi.createBindGroup({ label: 'g', layout: big, entries: [0, 0].map((binding) => ({ binding, resource: { buffer: uniforms, size: 64 } })) })],
+      ['resource', () => group(t1, {})],
       ['destroyed', () => group(big, { buffer: dead })],
       ['usage', () => group(big, { buffer: vertices })],
       ['offset-alignment', () => group(big, { buffer: uniforms, offset: 64, size: 64 })],
@@ -194,6 +205,36 @@ for (const kind of KINDS) {
       ['sample-count', at({ multisample: { count: 8 } })],
       ['alpha-to-coverage', at({ multisample: { alphaToCoverageEnabled: true } })],
       ['no-attachments', at({ fragment: undefined })],
+      ['color-target', at(targets(null))],
+      ['write-mask', at(targets({ format: 'rgba8unorm', writeMask: 16 }))],
+      ['format', at(depth({ format: 'rgba8unorm' }))],
+    ]);
+  });
+
+  test(`a rule for what one driver or the other cannot do is refused by its name in ${kind}`, async () => {
+    // WebGL2 without OES_draw_buffers_indexed and without a depth bias clamp; WebGPU has both and storage textures.
+    const { rhi } = await fakeRhi(kind, kind === 'webgl2' ? { gl: { extensions: ['EXT_color_buffer_float'] } } : {});
+    const desc = pipelineDesc(rhi), { module } = desc.vertex;
+    const two = { fragment: { module, targets: [{ format: 'rgba8unorm' }, { format: 'rgba8unorm', writeMask: 1 }] } };
+    const clamp = { depthStencil: { format: 'depth32float', depthWriteEnabled: true, depthCompare: 'greater', depthBiasClamp: 1 } };
+    const make = (more) => () => rhi.createRenderPipeline({ ...desc, ...more });
+    if (kind === 'webgl2') {
+      refuses(rhi, [['shared-blend', make(two)], ['depth-bias-clamp', make(clamp)]]);
+      return;
+    }
+    make(two)();
+    make(clamp)();
+    const stores = (format) => [{ binding: 0, visibility: S.FRAGMENT, storageTexture: { access: 'write-only', format } }];
+    refuses(rhi, [['not-storage', () => layout(rhi, stores('rgba8unorm-srgb'))]]);
+    const bound = layout(rhi, stores('rgba8unorm'));
+    const group = (t) => {
+      const view = t.createView();
+      return () => rhi.createBindGroup({ label: 'g', layout: bound, entries: [{ binding: 0, resource: view }] });
+    };
+    refuses(rhi, [
+      ['usage', group(texture(rhi))],
+      ['sample-type', group(texture(rhi, { usage: T.STORAGE_BINDING, mipLevelCount: 2 }))],
+      ['sample-type', group(texture(rhi, { usage: T.STORAGE_BINDING, format: 'r32float' }))],
     ]);
   });
 
@@ -373,6 +414,7 @@ for (const kind of KINDS) {
     rhi.dispose();
     assert.equal(fake.live(), 0, 'dispose frees everything');
     assert.throws(() => buffer(rhi), (e) => e.code === 'disposed');
+    assert.throws(() => rhi.beginFrame(), (e) => e.code === 'disposed');
   });
 
   test(`pipelines are compiled apart from the call, and a failure names itself in ${kind}`, async () => {

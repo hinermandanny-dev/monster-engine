@@ -25,5 +25,9 @@
   {"file": "src/rhi/rhi.js", "find": "catch (e) { diag.error(codeOf(e, 'threw'), e.message, ''); throw e; }", "replace": "catch (e) { throw e; }", "why": "a refusal is not kept for the report"},
   {"file": "src/rhi/rhi.js", "find": "} catch (e) { device.detach(); device.dispose(); throw e; }", "replace": "} catch (e) { throw e; }", "why": "a refused device is not given back"},
   {"file": "src/rhi/types.js", "find": "(typeof error.code === 'string' ? error.code : fallback)", "replace": "(error.code ?? fallback)", "why": "a browser refusal is kept under a number"},
-  {"file": "src/rhi/validate.js", "find": "!module.record.desc.glsl.fragment) fail", "replace": "!module.record.desc.glsl.fragment && desc.fragment.targets?.length) fail", "why": "a fragment stage without GLSL is taken when it has no target"}
+  {"file": "src/rhi/validate.js", "find": "!module.record.desc.glsl.fragment) fail", "replace": "!module.record.desc.glsl.fragment && desc.fragment.targets?.length) fail", "why": "a fragment stage without GLSL is taken when it has no target"},
+  {"file": "src/rhi/validate.js", "find": "if (given.has(e.binding)) fail('bindings', label, `binding ${e.binding} is given twice`);", "replace": "", "why": "a binding given twice is taken"},
+  {"file": "src/rhi/validate.js", "find": "if (!caps.independentBlend && out.some((t) => shared(t) !== shared(out[0]))) fail(", "replace": "if (false) fail(", "why": "WebGL2 without per-target blend takes differing targets"},
+  {"file": "src/rhi/validate.js", "find": "if (out.depthBiasClamp && !caps.depthBiasClamp) fail(", "replace": "if (false) fail(", "why": "a depth bias clamp is taken where there is none"},
+  {"file": "src/rhi/validate.js", "find": "if (!whole(out.maxAnisotropy, 1, 16)) fail(", "replace": "if (false) fail(", "why": "any anisotropy is taken"}
 ]

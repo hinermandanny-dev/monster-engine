@@ -120,7 +120,8 @@ for (const kind of KINDS) {
     kit.destroy();
     assert.equal(rhi.report().count, 0, JSON.stringify(rhi.report().resources));
     assert.equal(rhi.report().internal, ring.buffer ? rhi.stats.ringPages : 0, 'only the pages are left of the ring');
-    assert.throws(() => ring.bindGroup(two), { code: 'destroyed' });
+    // The ring says so itself, before a group would be made over it.
+    assert.throws(() => ring.bindGroup(two), { code: 'destroyed', message: /uniforms\.bindGroup/ });
     rhi.dispose();
   });
 

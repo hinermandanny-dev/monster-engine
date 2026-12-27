@@ -1,0 +1,4 @@
+[
+  {"file": "src/rhi/ring.js", "find": "      let at = current.at,", "replace": "      if (size === -1) fail('nobody', 'asks');\n      let at = current.at,", "why": "a refusal that no test meets is added and not noticed"},
+  {"file": "src/rhi/encoder.js", "find": "    refuse(code, label, message) {", "replace": "    refused: (shared) => shared.refuse('nobody', 'asks', ''),\n    refuse(code, label, message) {", "why": "a refusal of the encoder that no test meets is not noticed"}
+]

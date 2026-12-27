@@ -480,7 +480,6 @@ export function createValidator({ backend, caps, support, isLive, surfaceFormat 
     const d = live(dst.texture, 'texture', dst.texture?.label ?? '', 'the target of writeTexture').record.desc, label = d.label;
     const info = formatInfo(d.format);
     if (!(d.usage & TextureUsage.COPY_DST)) fail('usage', label, 'was not made to be written (COPY_DST)');
-    if (d.sampleCount !== 1) fail('msaa-write', label, 'a multisampled texture cannot be written');
     if (info.depth) fail('depth-write', label, 'a depth texture cannot be written');
     const mipLevel = dst.mipLevel ?? 0;
     if (!whole(mipLevel, 0, d.mipLevelCount - 1)) fail('range', label, `there is no level ${mipLevel}`);

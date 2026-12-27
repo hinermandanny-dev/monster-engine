@@ -58,6 +58,8 @@ for (const [kind, refused, lived] of PER_BACKEND) {
       ['range', (e) => e.copyBufferToBuffer(a, 0, b, 0, 6)],
       ['range', (e) => e.copyBufferToBuffer(a, 8180, b, 0, 16)],
       ['usage', (e) => e.copyBufferToTexture(rows(sink), at(t), [4, 4])],
+      ['descriptor', (e) => e.copyBufferToTexture(rows(a), 5, [4, 4])],
+      ['destroyed', (e) => e.copyBufferToTexture(rows(a), at(null), [4, 4])],
       ['index-copy', (e) => e.copyBufferToTexture(rows(indices), at(t), [4, 4])],
       ['usage', (e) => e.copyBufferToTexture(rows(a), at(sampled), [4, 4])],
       ['usage', (e) => e.copyTextureToTexture(at(msaa), at(t), [4, 4])],

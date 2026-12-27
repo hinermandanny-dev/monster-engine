@@ -322,7 +322,6 @@ export function checkReadTexture(texture, options, { isLive, surface }) {
   if (!own && !isLive(texture, 'texture')) fail('destroyed', texture?.label ?? '', 'readTexture: not a live texture of this rhi');
   const label = texture.label;
   if (!(texture.usage & TextureUsage.COPY_SRC)) fail('usage', label, 'was not made to be read (COPY_SRC)');
-  if (texture.sampleCount !== 1) fail('msaa-read', label, 'a multisampled texture cannot be read');
   const info = formatInfo(texture.format);
   if (info?.compressed) fail('compressed-read', label, 'a compressed texture cannot be read back (WebGL2)');
   if (texture.format === 'rgba8snorm') fail('snorm-read', label, 'a signed normalised texture cannot be read back (WebGL2 draws into none)');
