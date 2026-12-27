@@ -66,3 +66,15 @@ what the owner asked for.
 - Mature, not edgy: consequences are real; no shock for its own sake. Creative, not crazy or goofy. No preaching.
 - The five differ in premise, structure, tone, antagonists and ending, not only in setting.
 - This repository is public: nothing private about the owner goes in.
+
+## Research note: Team Rocket Edition by DragonsDen (26 Dec)
+The owner also meant this one (the Spanish-first hack, "Pokémon Edición Team Rocket"), not only the FireRed Rocket Edition that
+story/PITFALLS.md studies. This is research from public pages and forum posts, not from playing it. Learn from it; copy nothing.
+- **Shape:** a recruit at the bottom climbs Rocket by missions. Kanto runs alongside Red's story, seen from Rocket's side, then the
+  game goes on through other regions (about five stages, the later ones Spanish only).
+- **Praised:** the story above all, especially the Kanto part; the other side of known events; starting weak and ending strong.
+- **Faulted:** very hard and uneven, with grinding, from the first fights; the Johto story rated below Kanto by several posters,
+  with a filler character and a villain swap seen coming; new forms and transformations overused; a key item and the experiment
+  theme weakly set up; a pile of legendary rewards handed out at once.
+- **For these plots:** the player's low rank is felt and then visibly outgrown; a later act is as strong as the first; a new villain
+  has earlier groundwork and is not the obvious one; legendaries arrive one at a time, each with weight.
