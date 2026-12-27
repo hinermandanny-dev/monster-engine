@@ -307,3 +307,36 @@ passes must give breaks a `"test"` field where they can, and keep new browser te
 
 NEXT: part 12 (stress and closing: plan section 16): browser leak run counted from outside, soak with rendering and losses,
 ARCHITECTURE section 3's sentence on loss corrected, `npm test` and `prove` timed, self-audit, `status`.
+
+## Part 12: stress and closing (done)
+**Times:** `npm test` 582 tests, 6 min 9 s (limit 8). Full `npm run prove` 753 breaks in 55 files, 30 min 54 s (limit 40),
+all proven. It was run before the last two changes (`verify()`, upload patience); after them every file whose breaks touch the
+changed code was proven again on its own (`rhi-frame`, `rhi-webgl2`, `conformance`, `rhi-alloc`, `rhi-loss`, `rhi-mips`), and
+`npm test` is of the final tree.
+
+**Done**
+- Browser leak run counted from outside and a soak with some hundreds of losses, three configurations (`leak.test.mjs`); they
+  led to a program kept per set of binding points (not per layout), and `dispose` giving back timers and the empty vertex array.
+- `docs/ARCHITECTURE.md` section 3 says how loss is recovered as built.
+- Offsets in a plain array are refused on both backends also without `validate`; quick pipelines are built several to a step.
+- Loss before **every** operation (`ME_LOSS=all`), which part 10 left open: passed on Chrome WebGL2 (20 min), Firefox WebGL2
+  (12 min) and Chrome WebGL2 without clip control (19 min); Chrome WebGPU passed in part 10. These ran on the tree before the
+  last two changes; `npm test` runs the spread of eight on the final one.
+- `verify()` reads the blend equations, factors and write mask of all four targets (it read target 0 only, part 8's weak point).
+- A slow upload gets a slice after 60 pumps without one, so endless urgent writes cannot hold it back (part 7's weak point).
+- Self-audit against this plan and the pass file. Looked at: every conformance picture of the four configurations (contact
+  sheets) and the screen shots of the built page, before the loss, after it and at a clean start.
+
+**Weak** (what is still true at the end of the pass)
+- Nothing has run on a GPU. ANGLE on Direct3D, Mesa on AMD, real parallel compile, real timer values, warm-up cost and the
+  30 s self-check timeout are first met on the hardware page (pass 5).
+- WebGPU is Chrome on SwiftShader only.
+- Whether blending is **on** for targets 1 to 3 cannot be asked of GL (no indexed query on either driver), so `verify()` does
+  not see it; only the pictures do.
+- Without `validate` (the shipped page), many per-draw mistakes behave differently: WebGPU refuses and logs, WebGL2 draws.
+  Develop new drawing code with the dev build or `?validate`, on both backends.
+- The self-check of boot draws little: no compressed, float or multisampled format, no instancing.
+- 24 bit and stencil depth are not read back. The uniform ring keeps the most pages any frame ever took.
+- Some page tests still wait a fixed time (part 1); use `until` in new ones.
+
+NEXT: nothing of the plan is left. The critic.
