@@ -142,7 +142,8 @@ feature needed. A support matrix per backend comes from it and the adapter or ex
 | Compressed | `bc1-rgba bc3-rgba bc4-r bc5-rg bc7-rgba` (unorm, srgb where defined), `etc2-rgb8 etc2-rgba8 eac-r11 eac-rg11 astc-4x4` |
 
 `bgra8unorm` exists only as the surface format on WebGPU; on WebGL2 the surface is `rgba8unorm`. Pipelines that draw to the
-screen use `rhi.surface.format`.
+screen use `rhi.surface.format`, and so does a texture that is resolved into it: in that one format an attachment (and nothing
+else) may be made. (Changed after the second critique: there was no way to resolve into a `bgra8unorm` screen.)
 
 Portable limits (validated on both, checked at boot, the boot fails by name if a driver has less): bind groups 4; uniform
 binding at most 16,384 bytes and a multiple of 16; dynamic offsets aligned to 256, at most 8 per pipeline layout; 12 uniform
@@ -155,6 +156,13 @@ Portable rules WebGL2 forces (each a named validation error):
 - `INDEX` usage combines with neither `VERTEX` nor `UNIFORM`, and buffer copies do not cross that line.
 - No index equal to the type's maximum (GL restarts on it even in lists); checked on upload when validating.
 - Multisampled textures are attachments only (GL renderbuffers); resolve color, never depth.
+- What WebGPU refuses and WebGL2 would do, refused on both (second critique): 32 bit float formats are not resolved; alpha to
+  coverage needs a target 0 with alpha that can be blended; lines and points have no depth bias; `depthBias` is whole and the
+  slope scale, clamp and level clamps finite; stencil masks are 32 bit; a format with stencil is attached through a view of all
+  aspects; a pass, as a pipeline, holds at most 32 bytes a sample. A real-driver test takes every format with every use
+  `rhi.formats` allows (`resolve` and `coverage` among them) to all three drivers.
+- A bind group keeps its samplers: a destroyed one lives, and is made again after a loss, as long as the group. It does not
+  keep buffers and textures.
 - A sampled view covers all layers or faces; only the mip range may be narrowed. Its dimension is the declared binding dimension.
 - Color targets of one pipeline share blend state and write mask, unless `caps.independentBlend`.
 - `sampleMask` is all ones. Depth bias clamp is 0 unless the capability is there. No point primitives beyond size 1.
@@ -310,6 +318,11 @@ canvas format and size, pixel ratio, each boot probe step with expected and got,
 resource totals by kind with estimated bytes, pipeline counts and failures, skipped draws. The fault report includes it.
 `ME_FAULT.report()` works with nothing thrown ("Report, no fault") and the panel gets a "Save report" button.
 
+**Deadlines** (`deadline.js`; second critique). An adapter and a device are each waited for 10 s, on the injected timers; a
+boot then goes on to WebGL2 and names the call, a recovery counts a failed try. In a recovery, 30 s without one pipeline or
+check answering is a failed try too. `describe().doing` and, before boot is done, the report's `notUp.doing` name what is
+waited for. The self-check keeps its own 30 s.
+
 **Boot probe** (`probe.js`): before the game uses a backend it draws, offscreen: a clear, an indexed textured triangle with a
 uniform and a dynamic offset, a depth test, and presents to the canvas; it reads both back and compares with computed values.
 `auto` takes WebGPU if it gets an adapter **and** passes; otherwise WebGL2 on a fresh canvas, and the panel and report say why.
@@ -338,6 +351,8 @@ States: `ready -> lost -> restoring -> ready`, or `dead`.
 3. **Restoring**: every live record is made again in creation order with empty contents; then each `restore(resource, rhi)`
    callback in the same order (may return a promise); pipelines recompile; `onRestore` runs when the callbacks have resolved.
 4. **Ready** when callbacks have resolved and pipelines are built.
+A group of a destroyed buffer or texture is not made again: it could never be drawn with. A `restore` that fails is logged,
+and an asset's loader also marks the asset `failed` (and whatever was made over it), to be retried.
 A loss during 2 or 3 starts 1 again. More than 3 losses in 60 s, or no device or context after the retries, is `dead`: fault
 screen, full report, "Reload the page" (with a link to `?backend=webgl2` if WebGPU was running). `dispose()` is not a loss.
 

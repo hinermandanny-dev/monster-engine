@@ -382,3 +382,38 @@ The session above ended without a full proof and without `status`. The full proo
 
 **Then, on the final code:** `npm test` 604 of 604 (7 min 26 s). Full proof: 786 breaks in 56 files, all caught, 36 min 28 s
 (the brain stops it at 60). It ran from a scratch copy of `prove.mjs` that only also prints times and a failing base run.
+
+## Second rework, after the second critique (done)
+Every finding is settled; each has a test that fails without its fix, and breaks for it. No finding is disputed.
+
+1. **A browser that never answers.** `rhi/deadline.js`: 10 s for an adapter and for a device, 30 s without any answer from a
+   recovering device's pipelines or checks. Boot falls back and names the call; recovery counts a try and ends in `dead`; the
+   report says what is waited for. Beyond the finding: the same hang was possible after the device opened (a pipeline or an
+   error scope that never answers left "restoring" for good).
+2. **Destroyed sampler.** Bind groups hold their samplers. Scene `held` draws it on every configuration and under the loss
+   suite. Beside it: a group of a destroyed buffer or texture was made again after a loss and logged "not restored"; skipped.
+3. **Backends refusing alike.** The three rules, and others of the same kind found by reading WebGPU's rules (plan section 5).
+   `rhi-browser.test` takes every format with every allowed use to the three drivers. One rule I wrote and removed: the
+   per-format alignment of colour bytes cannot push 4 targets past 32 bytes when the plain sum fits (all orders tried).
+4. **bgra8unorm.** An attachment may be made in the surface's format. Chrome here is told to prefer `bgra8unorm` in one test,
+   so the resolve into such a screen runs on a real driver.
+5. **The seven breaks.** A test and a break each.
+6. **Smaller.** A failed restore fails the asset (`broke` in the registry's load context). Mipmaps wait for their own
+   pipeline (`rhi.mipmapsReady`).
+
+**Found on the way:** Firefox empties the general `UNIFORM_BUFFER` binding when a buffer at any numbered point is deleted.
+The state cache remembered otherwise; only the leak run's shuffle, changed by the new scene, met it. It now unbinds by hand,
+and the fake context does as Firefox does.
+
+**For pass 4** (from the critic, not acted on): multisampled depth can be neither resolved nor read, and there is no read-only
+depth attachment. Scene depth with MSAA needs a single-sample prepass.
+
+**Weak**
+- The deadlines (10 s, 30 s) are guesses; nothing has run on a GPU. A tab hidden for minutes throttles timers, deadlines
+  and compile steps alike; a recovery there is not tried.
+- A `restore` callback of a game's own that never resolves still leaves "restoring": it is waiting on our code, not the browser.
+- `npm test` is at 8 minutes, the plan's limit: no room for more browser tests without making others quicker.
+
+**Times:** `npm test` 641 of 641, 7 min 59 s. Full `npm run prove` 39 min 36 s (the brain stops it at 60): every break caught;
+two new tests had no break, one was added for each, and their two files proven again on their own (`rhi-browser`,
+`rhi-encode`).
