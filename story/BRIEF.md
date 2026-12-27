@@ -117,3 +117,9 @@ what the owner asked for.
 - **Pseudo-legendaries, by stage.** His example: any youngster can catch a Dratini, most competent trainers can evolve
   it once, and only the best of the best get it to Dragonite. So first stages are uncommon or rare but findable and used,
   middle stages are normal among strong trainers, and final stages belong to the very few and are coveted.
+
+## Story 1 is being replaced (owner, 27 Dec)
+The first story 1 was cleared. Write a totally new one, unlike it and unlike stories 2 to 5. Do not read it back from history.
+
+Names already used. No new story may reuse any of these, or a first name or surname from them:
+Aldmere, Aldous Kell, Almond Cross, Amadeo Sant, Anvil Lake, Aurelio Bastian, Baltasar Roa, Bea, Bleachfield, Blind Cove, Boone Harrigan, Brannock, Brassford, Brightwater, Brisal, Cairnhead, Calder, Canebrake, Captain Bram Oduya, Captain Dagan, Captain Dray, Captain Orlo, Captain Rusk, Carrick, Carrick Landing, Cassia, Castellane, Ceiba, Celia Ocampo, Champion Hester Vane, Champion Oriol, Chief Marshal Ibarra, Colonel Brandt, Commander Tallis, Crown Mesa, Dane Ilves, Dee Marsh, Deepwell, Delphine, Dov, Dry Fork, Dunya Orr, Elin, Emberdeep, Farlight, Fenwick, Fort Cask, Glass Lake, Gullhaven, Halvard, Hamm, Harrow, Highwind, Hollin, Jess Amory, Joss Reyne, Julian Marlow, Juno, Kaja, Kettle Yard, Lieutenant Reyl, Livia Bastian, Lucan Sarto, Mama Luz, Meren, Midmark, Milo, Mireille Sato, Mournfield, Nadia Sarto, Nell Harrigan, Nico Sable, Odile Marrec, Ostry Bridge, Perrin, Pilar Moya, Port Amaro, Port Brisa, Port Sollen, Posy, Pío, Redgate, Rennick, Ria, Rose Lake, Rune Haskell, Ruth, Sea Lane, Sefa, Selvara, Sergeant Ferran, Sergeant Osk, Silas Locke, Silvano, Skerra, Sten Haskell, Sunder, Tamar Ode, Tamsin, Team Cairn, Team Lantern, Teodora Quist, The Holm, The Sunder, The Veil, Tomas, Vantage, Vic Kerr, Victini, Voss, Wendle, Wren Haskell, Wyatt Harrigan.
