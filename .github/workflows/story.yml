@@ -6,6 +6,8 @@ on:
     branches: [main]
     paths: ['story/BRIEF.md', '.github/workflows/story.yml']
   workflow_dispatch:
+    inputs:
+      force: { description: 'run one step now, over the 5-hour cap', type: boolean, default: false }
 concurrency:
   group: story
   cancel-in-progress: false
@@ -48,7 +50,8 @@ jobs:
           PRIVATE_TOKEN: ${{ secrets.MCLITE_PAT }}
           GIT_TOKEN: ${{ github.token }}
           BRAIN_WORKER: worker
+          BRAIN_FORCE: ${{ inputs.force && '1' || '' }}
         run: BRAIN_LANE=story STATE_DIR="$RUNNER_TEMP/state" node tools/brain/run.mjs 2> "$RUNNER_TEMP/err.log" || echo "[brain] exit $?"
-      - if: always() && steps.shift.outputs.result == 'again'
+      - if: always() && (steps.shift.outputs.result == 'again' || steps.shift.outputs.result == 'forced')
         env: { GH_TOKEN: '${{ github.token }}' }
         run: gh workflow run story.yml --ref main -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; echo "[brain] next $?"

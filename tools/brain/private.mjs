@@ -1,4 +1,4 @@
-// The private side: shared usage, mail between the two project managers, our ledger and the signed split. All of it lives in the
+// The private side: shared usage, mail between the two project managers, and our ledger. All of it lives in the
 // sister project's private repository, because this repository and its logs are public. Never print what these return.
 import { ours } from './core.mjs';
 const API = 'https://api.github.com';
@@ -24,7 +24,7 @@ export function open({ token, repo, fetchFn = fetch, branch = 'monster-engine' }
   const ensureBranch = async () => {
     if (await call('GET', `${R}/git/ref/heads/${branch}`)) return;
     // an empty root commit: this branch shares nothing with the sister project's code
-    const tree = await call('POST', `${R}/git/trees`, { tree: [{ path: 'README.md', mode: '100644', type: 'blob', content: 'Private data of the monster-engine brain: usage ledger and the split agreed by the two project managers.\n' }] });
+    const tree = await call('POST', `${R}/git/trees`, { tree: [{ path: 'README.md', mode: '100644', type: 'blob', content: 'Private data of the monster-engine brain: usage ledger of the two project managers.\n' }] });
     const c = await call('POST', `${R}/git/commits`, { message: 'monster-engine private data', tree: tree.sha, parents: [] });
     await call('POST', `${R}/git/refs`, { ref: `refs/heads/${branch}`, sha: c.sha });
   };
@@ -43,8 +43,6 @@ export function open({ token, repo, fetchFn = fetch, branch = 'monster-engine' }
     openIssues: async () => (await call('GET', `/search/issues?q=${encodeURIComponent(`repo:${repo} is:issue is:open`)}&per_page=1`))?.total_count ?? null,
     ledger: async () => (await read('ledger.json', branch)) || [],
     saveLedger: (l) => write('ledger.json', l.slice(-400)),
-    agreement: () => read('agreement.json', branch),
-    saveAgreement: (a) => write('agreement.json', a),
     state: () => read('state.json', branch),
     saveState: (s) => write('state.json', s),
     /** Mail to us after the cursor, across bus rotations (a comment id only ever grows). */

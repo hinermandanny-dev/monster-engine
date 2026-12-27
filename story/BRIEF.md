@@ -1,5 +1,25 @@
 # Story track: the owner's order
 
+## Read this first (overrides anything below that conflicts)
+This is **the plot of a region for a Pokémon game**. It is not a storybook. "Monster game" is only the project's placeholder name.
+- Write a game plan: the region, its towns and routes, where the player goes and why, what happens there, who is fought, at what level.
+  Short sections, lists and tables. No narration, no scene-setting prose, no written-out dialogue.
+- It must feel like Pokémon: the journey, exploring, catching, battling, with Pokémon at the centre of the conflict, not as scenery.
+- **Character first.** The plot is carried by a handful of memorable people: what they want, how they clash, how they change.
+- **Simple to follow, not childish.** The usual Pokémon story setup, with the depth of the better fan games (Team Rocket Edition,
+  The New World Order): real villains, real stakes, grey motives, turns that matter. Far more than the official games offer.
+- **Not overcomplicated.** No web of laws, offices or systems, no special mechanics the player has to remember, no huge cast.
+  The whole plot can be retold from memory. "Fully fleshed out" means no gaps. Length is whatever the story needs.
+- **Think big.** This is a whole game, not one episode. By level 30 the region has visibly changed at least twice, and the player has
+  travelled widely and won or lost something that matters. Do not shy from a longer story that carries the levels higher. No filler
+  and no boondoggling: every added chapter moves the plot. Simple to follow does not mean small.
+- Never a survival dystopia: no death tolls, no deciding which population dies.
+- **Plain words.** Where something already has a familiar name (gym leader, Elite Four, Champion, badge), use it, even if the person also
+  has another job, such as running a town. This is a lean, not a rule: not every role fits grunt or admin, and the point is not to remake
+  the official games. Name new roles freely when they really are new, in words a player gets at once.
+- Never use the word "dike".
+Wherever this file says "story", it means one such region plot.
+
 The owner's words (26 Dec): "i expect to wake up to 5 different story renditions all in the rough format of my fangame, human pokemon
 interaction and evil/complicated team oriented. not childish, matrure but not edgy. dont have to use my ideas but its fine. 5 full
 stories fully fleshed out, with rough levels at each major fight, plot, whole thing planned. each five must be decently different from
@@ -15,22 +35,79 @@ Added later (26 Dec): gyms and the other usual Pokemon story inclusions are opti
 five includes them the vanilla way (the traditional gyms and the rest), at least one does without them, and the other three choose.
 Where a story has them, they still obey everything else here. This applies to drafts, reviews and finals, and the index says which is which.
 
-## His fangame, for the format (using its ideas is optional)
-The government runs the region (the President is the Champion, town mayors are the elite four). The player is drafted into a company,
-Steelion Co., whose hidden head is the final boss. Two competent syndicates. A rival of the same rank. It opens on a small errand to a
-store, where the rival confronts grunts and the player picks a first creature from an uncommon three-stage trio. He likes completed
-stories driven by human conflict. He dislikes games that are punishingly hard or feel corporate, and writing that preaches.
+## Earlier drafts were thrown out (owner, 26 and 27 Dec)
+He wants to see new ideas. Write all five stories fresh, to the direction below. Do not bring back or rework the old ones.
+
+## What he is hoping for: a gritty power struggle between organizations (owner, 26 Dec)
+- **Organizations against each other,** each with ranks, territory, money, operations and beefs, both between them and
+  inside them. This, with drama between people, is what makes Team Rocket good. A lone ruler making moves against a
+  thin resistance is not it. Legendaries are not the engine of it.
+- **The player's place.** He prefers the player climbing inside an organization. An independent standing between
+  organizations is also good. Neither may be done in a trite way. A mole or informer: very sparingly, if ever.
+- **Variety** across stories in the organizations, the struggles and the player's role.
+- **No cartoon villains (owner, 26 Dec).**
+- **Do not force the Pokémon-with-a-story thread (owner, 26 Dec).** No story needs one of the player's Pokémon carrying an
+  arc through it. Critics: do not demand one.
+- **The legendary conflict he likes is an operation, not the end of the world.** His example, remembered from TNO:
+  the government is transporting Cobalion, and a team plans to intercept and kidnap it. A legendary as something
+  organizations move, guard, seize and answer for. Take the kind of thing, not that scene. Legendaries stay scarce.
+- **Other powerful Pokémon matter too (owner, 26 Dec).** Consider struggles over mythicals, pseudo-legendaries and
+  the like. Much of Lance's prowess is his Dragonites, so these should also be scarce: full forms reserved for higher
+  levels, and, when it fits, fought over or the subject of chicanery and illicit dealing.
+
+## Not a business simulator (26 Dec)
+Draft 2 was coherent but turned into a business simulator. Money, contracts and fees should not drive a plot; conflict
+between organizations and their operations should.
+
+## Drafts 1 and 2 are replaced with totally new ideas (27 Dec)
+The old stories are not to be fixed or reworked. Invent new ones. The points below are lessons for any new story, from
+the last draft 2, which he found better than the ones before it:
+- Too scattered and scatterbrained. Combining several ideas is not bad in itself; combining them incoherently is.
+  Whatever a story combines has to hang together.
+- The start is unrealistic. A powerful boss would not just sit there and take being arrested, and above all his Pokémon
+  would not be handed out at random.
+- It overdoes the pseudo-legendaries and uses them somewhat unrealistically.
+
+Both new stories start from nothing. Do not copy any discarded draft or read one back from the history, and do not reuse its
+premise, cast, places, teams or plot.
+
+## Ideas from him, not rules (26 Dec)
+- At least one story with the **lake trio**: perhaps an arms race, or a race to capture them, with a lot of chicanery and
+  illicit activity, and big plans to use them to support an organization, the way Lance caught the Johto beasts to win the
+  war against Kanto.
+
+## His fangame: the forest, not the trees (using its ideas is optional)
+The owner's own plot, the clearest sign of what he is looking for. Take its **feel**, not its scenes, names or choices.
+**It is not a formula the five must follow; he was only thinking aloud. The point is that each of the five is different.** The player's place
+changes from plot to plot: for example a member of a criminal team, like the real Team Rocket; part of the government; an outsider. The
+balance of power changes too: who rules, who is stronger, who is right. Those are examples, not assignments.
+What his own plot does:
+- The government and a few contracted companies are one establishment, and the player is drafted into one of them, at the very bottom.
+- The player is the establishment. Its escalations each seem justified: not "am I the villain" but "this works, and I can see what it costs".
+- Two criminal syndicates that are truly competent, with a real case, especially at the top. Never costumed fools.
+- The spine: the leaders and high-ups on each side coming face to face with Pokémon the player can only dream of. The player mostly
+  witnesses or holds the door, until the climax. There is someone to like on both sides.
+- The company has a side it does not admit to. The boss at the top is felt through what he does long before he is seen.
+- A rival of the same rank; a ladder where how rarely you see someone tells you how high they are.
+- It starts small and ordinary (an errand) and grows. The champion acts late. Gym leaders have a public office, so beating one matters.
+- Also his taste: completed stories driven by human conflict; nothing punishingly hard, corporate-feeling or preachy.
+
+The repository's content rule about creatures from other games is about game art and models. In this written plan, official Pokémon are
+what the owner asked for.
 
 ## What every story holds
-- A title and a one-paragraph pitch; the region and how it is governed; the stakes, personal and public, from the first hour.
+- A title and a one-paragraph pitch; the region, its map (towns, routes, landmarks, what lives where) and how it is governed, briefly; the stakes, personal and public, from the first hour.
 - Every faction: what it wants, why that is reasonable to its members, how it operates, and how it is competent.
 - The cast: the rival, the mentor, leaders and members of each faction, local allies, others. A few lines each, with what changes in them.
 - The whole plot, act by act and chapter by chapter, with no gaps and no "to be decided". Choices and their results where there are any.
-- Every major fight in order, with a level or level range, team size and what is at stake, and one table of them all. Levels only rise sensibly.
+- Every major fight in order, with a level or level range, the Pokémon on the team and what is at stake, and one table of them all. Levels only rise sensibly.
 - The legendary or rare creatures, the ending, and what remains after it.
 
 ## Rules
-- All creatures, places, people and teams are original. No official creature, character or place names, no copied plots or text.
+- Creatures are official Pokémon, by their real names, legendaries included. The region, its places, people and teams are new; no copied
+  plots or official text. This is a written plan only: no official art or models.
 - Mature, not edgy: consequences are real; no shock for its own sake. Creative, not crazy or goofy. No preaching.
 - The five differ in premise, structure, tone, antagonists and ending, not only in setting.
+- **Keep legendaries scarce.** A lean for critics to weigh, not a hard rule: a few appearances that carry weight beat many. The plot
+  built on a fight over legendaries still has one. The owner finds draft 3 a bit excessive on this.
 - This repository is public: nothing private about the owner goes in.

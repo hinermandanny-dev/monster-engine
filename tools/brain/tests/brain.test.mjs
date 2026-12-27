@@ -15,31 +15,18 @@ const cfg = JSON.parse(readFileSync(join(ROOT, 'tools/brain/config.json'), 'utf8
 const H = 3600e3, NOW = Date.parse('2026-12-28T06:00:00Z');
 const raw = (week = 10, win = 10, at = NOW) => ({ at: new Date(at).toISOString(), accounts: { default: { ok: false }, pro: { ok: true, readAt: new Date(at).toISOString(), week: { pct: week, resets_at: new Date(NOW + 72 * H).toISOString() }, window: { pct: win, resets_at: new Date(NOW + 3 * H).toISOString() } } } });
 const use = (w, x) => core.readUsage(raw(w, x), NOW, cfg);
-const half = core.activeAgreement(null, use(), NOW, cfg);
-const may = (o) => core.mayStart({ usage: use(), ledger: [], agreement: half, now: NOW, cfg, ...o });
+const may = (o) => core.mayStart({ usage: use(), ledger: [], now: NOW, cfg, ...o });
 
 test('caps bind whatever the commanders signed, and unknown usage never starts work', () => {
-  const rich = { sessions: 200, perWindow: 12, from: NOW - H, until: NOW + H };
-  assert.equal(may({ agreement: rich }).ok, true);
-  assert.equal(may({ agreement: rich, usage: use(90, 1) }).why, 'week-cap');
-  assert.equal(may({ agreement: rich, usage: use(1, 75) }).why, 'window-cap');
+  assert.equal(may().ok, true);
+  assert.equal(may({ usage: use(90, 1) }).why, 'week-cap');
+  assert.equal(may({ usage: use(1, cfg.maxWindowPct - cfg.sessionGuessPct + 1) }).why, 'window-cap');
   assert.equal(may({ usage: null }).why, 'usage-unknown');
   assert.equal(core.readUsage(raw(1, 1, NOW - H), NOW, cfg), null);
 });
-test('a share is spent per deal and per window', () => {
-  const at = (n, t) => Array.from({ length: n }, () => ({ at: t, stage: 'build' }));
-  assert.equal(may({ ledger: at(8, NOW - H) }).why, 'window-share-used');
-  assert.equal(may({ ledger: at(8, NOW - 5 * H) }).ok, true);
-  assert.equal(may({ ledger: at(120, NOW - 30 * H) }).why, 'share-used');
-  assert.equal(may({ ledger: at(120, NOW - 30 * H).map((x) => ({ ...x, stage: 'commander' })) }).ok, true);
-});
-test('a split needs both signatures and an end that has not passed', () => {
-  const a = { at: NOW - H, until: new Date(NOW + H).toISOString(), signed: ['monster', 'sister'], monster: { sessions: 9, perWindow: 3 } };
-  const g = (x) => core.activeAgreement(x, use(), NOW, cfg);
-  assert.equal(g(a).sessions, 9);
-  assert.equal(g({ ...a, signed: ['monster'] }).agreed, false);
-  assert.equal(g({ ...a, until: new Date(NOW - 1).toISOString() }).agreed, false);
-  assert.equal(g({ ...a, monster: { sessions: 1e9, perWindow: 3 } }).agreed, false);
+test('no count of sessions ever stops a start', () => {
+  const many = Array.from({ length: 500 }, () => ({ at: NOW - H, stage: 'build' }));
+  assert.equal(may({ ledger: many }).ok, true);
 });
 test('session cost is measured once there are three clean samples', () => {
   const x = (b, a) => ({ stage: 'build', windowId: 1, windowIdAfter: 1, windowBefore: b, windowAfter: a });
@@ -48,7 +35,7 @@ test('session cost is measured once there are three clean samples', () => {
 });
 test('the commander wakes for mail, a new week, a new window, trouble and drift, and for nothing else', () => {
   const u = core.readUsage(raw(45, 10), NOW, cfg), calm = { managerRuns: [NOW - 2 * H], managerWeek: u.week.resetsAt, managerWindow: u.window.resetsAt };
-  const due = (o = {}, s = {}) => core.managerDue({ mail: [], usage: u, state: { ...calm, ...s }, agreement: half, now: NOW, cfg, ...o });
+  const due = (o = {}, s = {}) => core.managerDue({ mail: [], usage: u, state: { ...calm, ...s }, now: NOW, cfg, ...o });
   assert.equal(due(), null);
   assert.match(due({ mail: [{}] }), /^mail/);
   assert.match(due({}, { managerWeek: 1 }), /week/);
@@ -102,7 +89,13 @@ if (out) { mkdirSync(out[1].slice(0, out[1].lastIndexOf('/')), { recursive: true
 if (mode === 'limit') { console.log(JSON.stringify({ is_error: true, result: 'usage limit reached' })); process.exit(1); }
 console.log(JSON.stringify({ result, total_cost_usd: 0.5 }));`;
 
-function world({ gate = '', agreement = null, blind = false, flaky = false, more = false } = {}) {
+/** Usage that rises with each session in its 5-hour window, as the real plan does: the cap is the only brake there is. */
+function burning(w) {
+  const from = NOW + Math.floor((w.clock - NOW) / (5 * H)) * 5 * H, r = raw(40, Math.min(99, 5 + 6 * w.ledger.filter((x) => x.stage !== 'commander' && x.at >= from).length), w.clock);
+  r.accounts.pro.window.resets_at = new Date(from + 5 * H).toISOString();
+  return r;
+}
+function world({ gate = '', agreement = null, blind = false, flaky = false, more = false, flat = false, win = 5 } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'brain-')), g = (cwd, ...a) => { const r = spawnSync('git', a, { cwd, encoding: 'utf8' }); assert.equal(r.status, 0, r.stderr); return r.stdout.trim(); };
   const origin = join(dir, 'origin.git'), root = join(dir, 'root'), stateDir = join(dir, 'state');
   g(dir, 'init', '-q', '--bare', '-b', 'main', origin); g(dir, 'clone', '-q', origin, root);
@@ -122,7 +115,7 @@ function world({ gate = '', agreement = null, blind = false, flaky = false, more
   w.run = (extra = {}) => { let ticks = 0; return shift({ root, stateDir, now: () => (w.clock += 1000), log: (l) => w.logs.push(l),
     sleep: async () => { if (++ticks >= w.ticks) w.clock += 24 * H; },
     env: { ...process.env, CLAUDE_BIN: bin, FAKE_DIR: dir, BRAIN_PROVE: 'test ! -f "$FAKE_DIR/vacuous"', BRAIN_TEST: 'test ! -f src/red && { test ! -f "$FAKE_DIR/redmain" || test "$(git branch --show-current)" != main; }', CLAUDE_TOKEN: 'claude-token-value-123', PRIVATE_TOKEN: 'private-token-value-1', GIT_TOKEN: '', PRIVATE_REPO: 'x/y', ...extra },
-    priv: { usage: async () => { if (flaky && (w.flip = !w.flip)) throw new Error('other side closed'); return blind ? null : raw(40, 5, w.clock); }, ledger: async () => w.ledger, saveLedger: async (l) => { w.ledger = l; }, agreement: async () => w.agreement, state: async () => w.kept, saveState: async (s) => { w.kept = JSON.parse(JSON.stringify(s)); }, mail: async () => w.mail, say: async (to, t) => { w.said.push([to, t]); } } }); };
+    priv: { usage: async () => { if (flaky && (w.flip = !w.flip)) throw new Error('other side closed'); return blind ? null : flat ? raw(40, win, w.clock) : burning(w); }, ledger: async () => w.ledger, saveLedger: async (l) => { w.ledger = l; }, agreement: async () => w.agreement, state: async () => w.kept, saveState: async (s) => { w.kept = JSON.parse(JSON.stringify(s)); }, mail: async () => w.mail, say: async (to, t) => { w.said.push([to, t]); } } }); };
   return w;
 }
 const rich = { at: NOW - H, until: new Date(NOW + 60 * H).toISOString(), signed: ['monster', 'sister'], monster: { sessions: 200, perWindow: 12 } };
@@ -145,9 +138,9 @@ test('work sessions load only the tools work uses', async () => {
     assert.ok(c.includes('--strict-mcp-config') && c.includes('--disable-slash-commands'), c[0]);
   }
 });
-test('the default share stops after eight sessions in one window', async () => {
+test('more than eight sessions run in one window when usage allows', async () => {
   const w = world({ more: true }); await w.run();
-  assert.equal(w.ledger.filter((x) => x.stage !== 'commander').length, 8);
+  assert.ok(w.ledger.filter((x) => x.stage !== 'commander').length > 8);
 });
 test('red work is never merged and ends as trouble for the commander', async () => {
   const w = world({ agreement: rich }); w.mode('red'); await w.run();
@@ -177,13 +170,17 @@ test('a usage limit keeps the same stage for later', async () => {
   const w = world({ agreement: rich }); w.mode('limit'); await w.run();
   assert.equal(w.state().stage, 'study');
 });
-test('the story lane writes all its steps, can only change story/, and leaves the pass share alone', async () => {
-  const w = world(); mkdirSync(join(w.root, 'story')); writeFileSync(join(w.root, 'story/BRIEF.md'), 'brief'); w.g(w.root, 'add', '-A'); w.g(w.root, 'commit', '-qm', 'brief'); w.g(w.root, 'push', '-q', 'origin', 'main');
+test('the story lane writes all its steps, can only change story/, and nothing else', async () => {
+  const w = world({ flat: true }); mkdirSync(join(w.root, 'story')); writeFileSync(join(w.root, 'story/BRIEF.md'), 'brief'); w.g(w.root, 'add', '-A'); w.g(w.root, 'commit', '-qm', 'brief'); w.g(w.root, 'push', '-q', 'origin', 'main');
   assert.equal(await w.run({ BRAIN_LANE: 'story' }), 'done');
   assert.equal(w.calls().length, 22); assert.equal(w.main('story/5.md').status, 0); assert.equal(w.main('story/README.md').status, 0);
   assert.equal(w.main('story/BRIEF.md').stdout, 'brief'); assert.notEqual(w.main('outside.txt').status, 0);
   assert.equal(spawnSync('git', ['show', 'story:story/BRIEF.md'], { cwd: w.origin, encoding: 'utf8' }).stdout, 'brief', 'a session changed the brief on the story branch');
-  assert.equal(core.mayStart({ usage: { week: { pct: 1 }, window: { pct: 1, resetsAt: NOW + H } }, ledger: w.ledger.map((x) => ({ ...x, at: NOW })), agreement: { sessions: 1, perWindow: 1, from: 0 }, now: NOW, cfg }).ok, true);
+});
+test('a forced story run does exactly one step over the window cap', async () => {
+  const w = world({ flat: true, win: 85 }); mkdirSync(join(w.root, 'story')); writeFileSync(join(w.root, 'story/BRIEF.md'), 'brief'); w.g(w.root, 'add', '-A'); w.g(w.root, 'commit', '-qm', 'brief'); w.g(w.root, 'push', '-q', 'origin', 'main');
+  assert.equal(await w.run({ BRAIN_LANE: 'story', BRAIN_FORCE: '1' }), 'forced');
+  assert.equal(w.calls().length, 1);
 });
 test('switched off means nothing runs', async () => {
   const w = world(); writeFileSync(join(w.root, 'brain/switch'), 'off\n'); w.g(w.root, 'commit', '-qam', 'off'); w.g(w.root, 'push', '-q', 'origin', 'main');
@@ -214,7 +211,7 @@ test('with no usage reading nothing runs and the owner is told once per message'
   assert.deepEqual(w.calls(), []); assert.equal(w.said.length, 1); assert.equal(w.said[0][0], 'dan'); assert.match(w.said[0][1], /paused/);
 });
 test('one dropped usage request does not lose a session cost', async () => {
-  const w = world({ agreement: rich, flaky: true }); await w.run();
+  const w = world({ flat: true, agreement: rich, flaky: true }); await w.run();
   const work = w.ledger.filter((x) => x.stage !== 'commander'); assert.ok(work.length > 0 && work.every((x) => x.windowAfter === 5));
 });
 test('mail left on a rotated bus is still read', async () => {
@@ -245,7 +242,7 @@ test('a request on a connection that died during a long session is sent again', 
   assert.deepEqual(await open({ token: 't', repo: 'x/y', fetchFn }).ledger(), [1]);
 });
 test('a brief changed after the story track began still counts, and is not undone at the end', async () => {
-  const w = world(); mkdirSync(join(w.root, 'story')); const put = (t) => { writeFileSync(join(w.root, 'story/BRIEF.md'), t); w.g(w.root, 'add', '-A'); w.g(w.root, 'commit', '-qm', t); };
+  const w = world({ flat: true }); mkdirSync(join(w.root, 'story')); const put = (t) => { writeFileSync(join(w.root, 'story/BRIEF.md'), t); w.g(w.root, 'add', '-A'); w.g(w.root, 'commit', '-qm', t); };
   put('old'); w.g(w.root, 'push', '-q', 'origin', 'HEAD:story'); put('new'); w.g(w.root, 'push', '-q', 'origin', 'main');
   assert.equal(await w.run({ BRAIN_LANE: 'story' }), 'done'); assert.equal(w.main('story/BRIEF.md').stdout, 'new');
 });
