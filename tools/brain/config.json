@@ -6,6 +6,7 @@
   "maxBuildSessions": 24,
   "maxReviewRounds": 3,
   "maxHardenSessions": 4,
+  "storyHold": { "pass": "02-foundation-gpu", "until": "2027-01-01T07:00:00Z" },
   "maxWeekPct": 90,
   "maxWindowPct": 88,
   "sessionGuessPct": 8,

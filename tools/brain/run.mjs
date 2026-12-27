@@ -189,6 +189,8 @@ export async function shift({ root, stateDir, env = process.env, priv, now = () 
     let errors = 0;
     const force = env.BRAIN_FORCE === '1';   // the owner's order: one step now, whatever the 5-hour window says; the weekly cap still holds
     const g = (...a) => run('git', ['-c', 'core.hooksPath=/dev/null', ...auth, ...a], { cwd: root });
+    // the pass line runs beside this lane, so what is merged is read afresh from the published state; unreadable counts as nothing merged
+    const doneNow = () => { try { g('fetch', '-q', 'origin', '+brain-state:refs/remotes/origin/brain-state'); return JSON.parse(g('show', 'origin/brain-state:state.json').stdout).done || []; } catch { return []; } };
     while (true) {
       fetchMain();
       const power = git(root, 'show', 'origin/main:brain/switch');
@@ -200,6 +202,9 @@ export async function shift({ root, stateDir, env = process.env, priv, now = () 
       if (!step) break;
       const t = now();
       if (t - started >= cfg.shiftMin * 60e3) return 'again';
+      // the owner's order, engine first: no story step until that pass is merged, or the hold runs out. A forced step still goes.
+      const hold = cfg.storyHold;
+      if (!force && hold && t < Date.parse(hold.until) && existsSync(join(root, 'passes', `${hold.pass}.md`)) && !doneNow().includes(hold.pass)) { log('[brain] story waiting: engine first'); await sleep(cfg.tickMin * 60e3); continue; }
       const usage = await usageNow();
       const may = mayStart({ usage, ledger: await priv.ledger(), now: t, cfg });
       if (!may.ok && !(force && may.why === 'window-cap')) { log(`[brain] story waiting: ${may.why}`); await sleep(cfg.tickMin * 60e3); continue; }

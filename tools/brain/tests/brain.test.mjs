@@ -182,6 +182,13 @@ test('a forced story run does exactly one step over the window cap', async () =>
   assert.equal(await w.run({ BRAIN_LANE: 'story', BRAIN_FORCE: '1' }), 'forced');
   assert.equal(w.calls().length, 1);
 });
+test('the story lane holds until the engine pass it waits for is merged', async () => {
+  const w = world({ flat: true }); mkdirSync(join(w.root, 'story')); writeFileSync(join(w.root, 'story/BRIEF.md'), 'brief'); writeFileSync(join(w.root, 'passes/02-foundation-gpu.md'), '# Gpu\n');
+  w.g(w.root, 'add', '-A'); w.g(w.root, 'commit', '-qm', 'brief'); w.g(w.root, 'push', '-q', 'origin', 'main');
+  assert.equal(await w.run({ BRAIN_LANE: 'story' }), 'again'); assert.equal(w.calls().length, 0, 'a story step ran while the engine had priority');
+  writeFileSync(join(w.stateDir, 'state.json'), JSON.stringify({ done: ['02-foundation-gpu'] })); w.g(w.stateDir, 'add', '-A'); w.g(w.stateDir, 'commit', '-qm', 'merged'); w.g(w.stateDir, 'push', '-q', 'origin', 'brain-state');
+  w.clock = NOW; assert.equal(await w.run({ BRAIN_LANE: 'story' }), 'done');
+});
 test('switched off means nothing runs', async () => {
   const w = world(); writeFileSync(join(w.root, 'brain/switch'), 'off\n'); w.g(w.root, 'commit', '-qam', 'off'); w.g(w.root, 'push', '-q', 'origin', 'main');
   assert.equal(await w.run(), 'off'); assert.deepEqual(w.calls(), []);
