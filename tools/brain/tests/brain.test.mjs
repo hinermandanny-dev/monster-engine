@@ -22,7 +22,7 @@ test('caps bind whatever the commanders signed, and unknown usage never starts w
   const rich = { sessions: 200, perWindow: 12, from: NOW - H, until: NOW + H };
   assert.equal(may({ agreement: rich }).ok, true);
   assert.equal(may({ agreement: rich, usage: use(90, 1) }).why, 'week-cap');
-  assert.equal(may({ agreement: rich, usage: use(1, 75) }).why, 'window-cap');
+  assert.equal(may({ agreement: rich, usage: use(1, cfg.maxWindowPct - cfg.sessionGuessPct + 1) }).why, 'window-cap');
   assert.equal(may({ usage: null }).why, 'usage-unknown');
   assert.equal(core.readUsage(raw(1, 1, NOW - H), NOW, cfg), null);
 });
