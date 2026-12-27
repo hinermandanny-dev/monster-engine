@@ -35,6 +35,16 @@ Added later (26 Dec): gyms and the other usual Pokemon story inclusions are opti
 five includes them the vanilla way (the traditional gyms and the rest), at least one does without them, and the other three choose.
 Where a story has them, they still obey everything else here. This applies to drafts, reviews and finals, and the index says which is which.
 
+## Models, and what the region is (owner, 27 Dec)
+- **Lean much harder on his examples.** The main models are colonelsalt's *FireRed: Rocket Edition* and *The New Order*, as
+  studied in sections 1 and 2 of story/PITFALLS.md, and the feel of his own story below. For each plot, start from how those
+  work: a low rank inside an organization, jobs that lead into each other, rivalries inside and between organizations,
+  promotion you can feel. Copy no plot.
+- **No ongoing war** (too hard to implement as a game). No war, frozen war, invasion or army front, in the background or ahead.
+- **Not a realm.** The region is an ordinary modern Pokémon region that keeps working as usual. Stories keep drifting into
+  kingdom-like contests over who rules or owns the land, with thrones, houses and conquered territory. The plot is what
+  organizations and people do inside the region, not who gets to reign over it.
+
 ## Earlier drafts were thrown out (owner, 26 and 27 Dec)
 He wants to see new ideas. Write all five stories fresh, to the direction below. Do not bring back or rework the old ones.
 
@@ -80,7 +90,7 @@ premise, cast, places, teams or plot.
 The owner's own plot, the clearest sign of what he is looking for. Take its **feel**, not its scenes, names or choices.
 **It is not a formula the five must follow; he was only thinking aloud. The point is that each of the five is different.** The player's place
 changes from plot to plot: for example a member of a criminal team, like the real Team Rocket; part of the government; an outsider. The
-balance of power changes too: who rules, who is stronger, who is right. Those are examples, not assignments.
+balance of power changes too: which organization is stronger and which is right. Those are examples, not assignments.
 What his own plot does:
 - The government and a few contracted companies are one establishment, and the player is drafted into one of them, at the very bottom.
 - The player is the establishment. Its escalations each seem justified: not "am I the villain" but "this works, and I can see what it costs".
