@@ -58,6 +58,9 @@ He wants to see new ideas. Write stories 2 to 5 fresh, to the direction below. D
 ## Not a business simulator (26 Dec)
 Draft 2 was coherent but turned into a business simulator. Money, contracts and fees should not drive a plot; conflict
 between organizations and their operations should.
+The rewrite of draft 2 starts from nothing. Do not copy the discarded draft or read it back from the history, and do not
+reuse its premise (a house that leases out working creatures and collects on them), cast, places, teams or plot. Do not
+copy the other drafts either.
 
 ## Ideas from him, not rules (26 Dec)
 - At least one story with the **lake trio**: perhaps an arms race, or a race to capture them, with a lot of chicanery and
