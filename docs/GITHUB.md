@@ -1,6 +1,7 @@
 # GitHub: how this project uses it, and what to adopt (26 Dec 2026)
 
-Owner's research task 2 of 2. **Nothing here is applied.** Settings, `.github`, `brain` and `tools/brain` are the owner's.
+Owner's research task 2 of 2. **This study applied nothing** (item 1 of section 1 has been fixed
+since). Settings, `.github`, `brain` and `tools/brain` are the owner's.
 
 **Limits of this study.** **S**: read in the page or file named (web pages were condensed by a small model). **A**: read from this
 repository, its local git data or GitHub's anonymous API. **R**: a search summary or secondary report, not checked further.
@@ -11,11 +12,11 @@ interaction limits) were **not** seen. Nothing was posted anywhere.
 
 | # | Change | Where | Why |
 |---|---|---|---|
-| 1 | **Urgent.** Publish only a named list of state fields (stage, pass, counters, gate) to `brain-state`; keep everything read from the private side, and all free text, on the private side. Then replace the branch's history with one clean commit | `tools/brain/run.mjs`, `save()` and `git add -A` in the state folder | A, verified: the public branch holds private material, against CLAUDE.md. Details in 1.1 |
+| 1 | **Done** (commit `60fe73f`, 26 Dec). Only named state fields are published to `brain-state`, and its history starts after the fix | `tools/brain/run.mjs`, `save()` | The report was written before the fix, when the public branch held private material, against CLAUDE.md. See 1.1 |
 | 2 | Do not keep a runner waiting. When nothing can start (cap, share, gate), end the shift and let the schedule start the next | `run.mjs` shift loop, `idleShiftMin` | Ours: it restarts itself while idle, so it holds a hosted runner around the clock. GitHub's terms bar a burden "disproportionate to the benefits" [1]. The risk is the account, which cannot be undone by us |
 | 3 | Turn on secret scanning and push protection for the repository | Settings → Advanced Security | S: push protection is on for users by default, **not** for a repository [2] |
 | 4 | Pull requests: "Collaborators only". Issues: creation by collaborators only | Settings → Features | S, R: both settings exist [3][4]. A: today anyone may open either (`pull_request_creation_policy: all`) |
-| 5 | A ruleset on `main` with **only** "Restrict deletions" and "Block force pushes" | Settings → Rules | Free for public repositories [5]. The brain never force-pushes `main`, so nothing changes for it. Not on `brain-state`: item 1 needs one rewrite |
+| 5 | A ruleset on `main` with **only** "Restrict deletions" and "Block force pushes" | Settings → Rules | Free for public repositories [5]. The brain never force-pushes `main`, so nothing changes for it. Not on `brain-state`: nothing here asks for it |
 | 6 | Update `actions/checkout` and `actions/setup-node` to v7, pinned by commit | all three workflows | A: they use `@v4`, which declares Node 20; runners now run it on Node 24 regardless [6]. S: GitHub advises pinning to a commit [7] |
 | 7 | Pin the Claude Code version that is installed | `brain.yml`, `story.yml`, `selftest.yml` | Ours: an unpinned global install runs on the machine that later receives the secrets; 2026 saw several npm worms aimed at CI (R) [8] |
 | 8 | Choose a licence, or choose to have none | repository root | A: there is none, so others may read but have no right to reuse. Nothing forces a choice; contributions from others would |
@@ -27,16 +28,19 @@ actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1    # v7.0.1, MIT
 actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0, MIT
 ```
 
-### 1.1 Item 1
-`shift()` keeps one state object for both its own counters and what it reads from the private side, and writes all of it, with the
-whole state folder, to a public branch. The leak guard reads the commits of **work** and of the story, never this folder. So the fix
-is at the single exit: an allowlist of fields and files, then `leaks()` on the result, with a test in `tools/brain/tests` that
-puts a marked private string in every private input and finds none in what was pushed. A blocklist would miss the next field.
+### 1.1 Item 1 (done)
+The fault: the brain wrote one state object, its own counters and what it read from the private side together, with its whole state
+folder, to the public branch. Commit `60fe73f` publishes an allowlist of fields plus `STATUS.md`, keeps the rest and the
+commander's note and order files on the private side, and adds a test with a break.
 
-Rewriting the branch is not enough by itself: old commits stay reachable by hash, and GitHub Support removes cached views only for
-data that cannot be made harmless by rotating it [9]. The owner decides whether what was exposed calls for that.
+Checked on 27 Dec: the code is still in place; the brain's tests pass and `npm run prove:brain` catches its breaks; the fetched
+`brain-state` begins with a commit made after the fix, and every commit on it holds only `STATUS.md` and `state.json`, the latter
+with only the listed fields. `STATUS.md` also prints the brain's "problem" line, which the field list does not cover; the code
+writes that text itself, and no version on the branch had one.
 
-**Until it is fixed, everything a session says at its end may be published.** Sessions should write their last lines as public text.
+**Not verified:** what is stored on the private side; whether the replaced commits can still be fetched from GitHub by hash, or were
+copied by anyone before the rewrite. GitHub Support removes cached views only for data that cannot be made harmless by rotating it
+[9]. The owner decides whether what was exposed calls for that.
 
 ### 1.2 A risk without a one-line fix
 Work sessions hold the Claude login token, may fetch any web page and run any command. A page with planted instructions could
