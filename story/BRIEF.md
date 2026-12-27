@@ -67,6 +67,8 @@ with the backing of most town holders, so every seat is a vote worth fighting, b
 
 He also says Team Hearth reads less like a team and more like a bunch of people with shared interests: it lacks a
 hierarchy (ranks, who gives orders to whom, what each level wants).
+It does not have to have one (an observation, not a requirement), but without it the story fits the genre of
+organizational beefs and drama less.
 
 ## His fangame: the forest, not the trees (using its ideas is optional)
 The owner's own plot, the clearest sign of what he is looking for. Take its **feel**, not its scenes, names or choices.
