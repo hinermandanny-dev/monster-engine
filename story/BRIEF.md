@@ -48,6 +48,9 @@ He wants to see new ideas. Write stories 2 to 5 fresh, to the direction below. D
 - **The legendary conflict he likes is an operation, not the end of the world.** His example, remembered from TNO:
   the government is transporting Cobalion, and a team plans to intercept and kidnap it. A legendary as something
   organizations move, guard, seize and answer for. Take the kind of thing, not that scene. Legendaries stay scarce.
+- **Other powerful Pokémon matter too (owner, 26 Dec).** Consider struggles over mythicals, pseudo-legendaries and
+  the like. Much of Lance's prowess is his Dragonites, so these should also be scarce: full forms reserved for higher
+  levels, and, when it fits, fought over or the subject of chicanery and illicit dealing.
 
 ## His fangame: the forest, not the trees (using its ideas is optional)
 The owner's own plot, the clearest sign of what he is looking for. Take its **feel**, not its scenes, names or choices.
