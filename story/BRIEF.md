@@ -111,3 +111,8 @@ what the owner asked for.
 - **Keep legendaries scarce.** A lean for critics to weigh, not a hard rule: a few appearances that carry weight beat many. The plot
   built on a fight over legendaries still has one. The owner finds draft 3 a bit excessive on this.
 - This repository is public: nothing private about the owner goes in.
+
+## Names and pseudo-legendaries (owner, 27 Dec)
+- **New names.** Names of people, teams and places must not repeat from earlier stories or drafts, or between the five.
+- **Pseudo-legendaries, by stage.** Early stages are uncommon or rare, but present and used by people and in the wild.
+  Only the late stages are truly rare and coveted.
