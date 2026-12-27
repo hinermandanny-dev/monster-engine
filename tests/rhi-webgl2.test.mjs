@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import { BufferUsage as B, TextureUsage as T, ShaderStage as S } from '../src/rhi/types.js';
 import { createKit, clearPass, loadPass, floats } from '../src/app/conformance/kit.js';
 import { createIdCache } from '../src/rhi/webgl2/idcache.js';
+import { half } from '../src/rhi/webgl2/readback.js';
 import { fakeRhi } from './fake/rhi.mjs';
 
 const BODY = { wgsl: 'w', vertex: 'void main() {}', fragment: 'void main() {}' };
@@ -581,4 +582,17 @@ test('on WebGPU the report lists every feature and limit of the adapter', async 
   assert.deepEqual(supported.features, ['nobody-asks', 'texture-compression-bc']);
   assert.deepEqual(features, ['texture-compression-bc']);
   assert.equal(supported.limits.maxBindingsPerBindGroup, 4321);
+});
+
+// What a readback of a half float target gets from GL is each stored half as a float, and it has to give the same half back.
+test('every half float there is comes back from a read as itself', () => {
+  const wrong = [];
+  for (let h = 0; h < 0x10000; h++) {
+    const sign = h & 0x8000 ? -1 : 1, exponent = (h >> 10) & 31, rest = h & 1023;
+    const value = sign * (exponent === 31 ? (rest ? NaN : Infinity) : exponent ? (1024 + rest) * 2 ** (exponent - 25) : rest * 2 ** -24);
+    const got = half(value);
+    // A NaN stays a NaN, whichever.
+    if (Number.isNaN(value) ? !((got & 0x7c00) === 0x7c00 && got & 1023) : got !== h) wrong.push([h, got]);
+  }
+  assert.deepEqual(wrong.slice(0, 8), [], `${wrong.length} wrong`);
 });

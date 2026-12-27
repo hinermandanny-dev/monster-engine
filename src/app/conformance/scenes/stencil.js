@@ -31,8 +31,9 @@ const CASES = [
   // Nothing drawn here: what the clear left.
   { name: 'cleared', from: null, to: 33 },
 ];
-// The cell after the last is asked for a value it does not hold, and must show nothing.
-const ACROSS = 5, CELL = 4, ROWS = Math.ceil((CASES.length + 1) / ACROSS);
+// The cell after the last is asked for a value it does not hold, and must show nothing. The one after that holds 0 and is
+// asked first of all in the second pass, before any reference is set there: every pass starts with a reference of 0.
+const ACROSS = 5, CELL = 4, ROWS = Math.ceil((CASES.length + 2) / ACROSS);
 const cell = (i, f) => [(i % ACROSS) * CELL, (f * ROWS + Math.floor(i / ACROSS)) * CELL];
 const GREEN = [0, 255, 0, 255], BLACK = [0, 0, 0, 255];
 
@@ -41,6 +42,7 @@ export default {
   probes: FORMATS.flatMap((_, f) => [
     ...CASES.map((c, i) => ['out', cell(i, f)[0] + 1, cell(i, f)[1] + 2, GREEN, 0]),
     ['out', cell(CASES.length, f)[0] + 1, cell(CASES.length, f)[1] + 2, BLACK, 0],
+    ['out', cell(CASES.length + 1, f)[0] + 1, cell(CASES.length + 1, f)[1] + 2, GREEN, 0],
   ]),
   build(kit) {
     const out = kit.target('stencil out', ACROSS * CELL, FORMATS.length * ROWS * CELL, 'rgba8unorm', { usage: 1 | 2 });
@@ -72,6 +74,10 @@ export default {
           const test = encoder.beginRenderPass({ label: 'stencil test', colorAttachments: [{ view: f.view.view, loadOp: 'clear', storeOp: 'store', clearValue: [0, 0, 0, 1] }],
             depthStencilAttachment: depthAttachment(f.buffer.view, 'clear') });
           test.setVertexBuffer(0, vertices);
+          test.setViewport(...cell(CASES.length + 1, 0), CELL, CELL);
+          test.setPipeline(f.set);
+          test.setStencilReference(0);
+          test.draw(6);
           CASES.forEach((c, i) => {
             if (c.from === null) return;
             test.setViewport(...cell(i, 0), CELL, CELL);
@@ -86,6 +92,9 @@ export default {
           const show = encoder.beginRenderPass({ ...loadPass('stencil show', f.view.view), depthStencilAttachment: depthAttachment(f.buffer.view, 'load') });
           show.setVertexBuffer(0, vertices);
           show.setPipeline(f.show);
+          // The first pass ended with a reference that is not 0.
+          show.setViewport(...cell(CASES.length + 1, 0), CELL, CELL);
+          show.draw(6);
           [...CASES, { to: 34 }].forEach((c, i) => {
             show.setViewport(...cell(i, 0), CELL, CELL);
             show.setStencilReference(c.to);

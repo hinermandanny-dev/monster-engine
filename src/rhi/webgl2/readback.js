@@ -14,13 +14,14 @@ out vec4 o;
 void main() { o = vec4(texelFetch(s, ivec2(gl_FragCoord.xy), 0).r); }`;
 
 const scratch = new Float32Array(1), bits = new Uint32Array(scratch.buffer);
-// A float as a half, exactly where it came from one.
-function half(value) {
+// A float that was read from a half, as that half again. Every value that comes is one: what GL reads out of a half target is
+// exact, so there is nothing to round.
+export function half(value) {
   scratch[0] = value;
   const u = bits[0], sign = (u >>> 16) & 0x8000, exponent = ((u >>> 23) & 255) - 112, mantissa = u & 0x7fffff;
   if (exponent >= 31) return sign | 0x7c00 | (((u >>> 23) & 255) === 255 && mantissa ? 0x200 : 0);
-  if (exponent <= 0) return exponent < -10 ? sign : sign | (((mantissa | 0x800000) >> (14 - exponent)) + (((mantissa | 0x800000) >> (13 - exponent)) & 1));
-  return (sign | (exponent << 10) | (mantissa >> 13)) + ((mantissa >> 12) & 1);
+  if (exponent <= 0) return exponent < -10 ? sign : sign | ((mantissa | 0x800000) >> (14 - exponent));
+  return sign | (exponent << 10) | (mantissa >> 13);
 }
 // The unsigned floats of rg11b10: a half without its sign, with a shorter mantissa. What came from one fits exactly.
 const small = (value, drop) => (Number.isNaN(value) ? 0x7c00 >> drop | 1 : half(Math.max(0, value)) >> drop);
