@@ -45,6 +45,9 @@ He wants to see new ideas. Write stories 2 to 5 fresh, to the direction below. D
 - **The player's place.** He prefers the player climbing inside an organization. An independent standing between
   organizations is also good. Neither may be done in a trite way. A mole or informer: very sparingly, if ever.
 - **Variety** across stories in the organizations, the struggles and the player's role.
+- **No cartoon villains (owner, 26 Dec).**
+- **Do not force the Pokémon-with-a-story thread (owner, 26 Dec).** No story needs one of the player's Pokémon carrying an
+  arc through it. Critics: do not demand one.
 - **The legendary conflict he likes is an operation, not the end of the world.** His example, remembered from TNO:
   the government is transporting Cobalion, and a team plans to intercept and kidnap it. A legendary as something
   organizations move, guard, seize and answer for. Take the kind of thing, not that scene. Legendaries stay scarce.
