@@ -114,5 +114,6 @@ what the owner asked for.
 
 ## Names and pseudo-legendaries (owner, 27 Dec)
 - **New names.** Names of people, teams and places must not repeat from earlier stories or drafts, or between the five.
-- **Pseudo-legendaries, by stage.** Early stages are uncommon or rare, but present and used by people and in the wild.
-  Only the late stages are truly rare and coveted.
+- **Pseudo-legendaries, by stage.** His example: any youngster can catch a Dratini, most competent trainers can evolve
+  it once, and only the best of the best get it to Dragonite. So first stages are uncommon or rare but findable and used,
+  middle stages are normal among strong trainers, and final stages belong to the very few and are coveted.
