@@ -65,6 +65,9 @@ Why are towns taken over at all if the Champion decides the Line? Anyone with ei
 Team Hearth needs no town to end the Line. Weigh this hole. A suggestion, not a rule: the Champion can move the Line only
 with the backing of most town holders, so every seat is a vote worth fighting, bribing, blackmailing or rigging for.
 
+He also says Team Hearth reads less like a team and more like a bunch of people with shared interests: it lacks a
+hierarchy (ranks, who gives orders to whom, what each level wants).
+
 ## His fangame: the forest, not the trees (using its ideas is optional)
 The owner's own plot, the clearest sign of what he is looking for. Take its **feel**, not its scenes, names or choices.
 **It is not a formula the five must follow; he was only thinking aloud. The point is that each of the five is different.** The player's place
