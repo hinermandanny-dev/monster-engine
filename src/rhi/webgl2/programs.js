@@ -16,14 +16,16 @@ export function bindingPoints(groups) {
 }
 
 // -> what finishProgram takes. Compiles and links are asked for and nothing is read back, so nothing waits.
-export function startProgram(gl, module, clipControl) {
+// fragment: whether the pipeline has a fragment stage. Without one WebGPU runs none, and what the module's would discard or
+// write as depth is not to happen here either.
+export function startProgram(gl, module, clipControl, fragment) {
   const compile = (type, source) => {
     const shader = gl.createShader(type);
     gl.shaderSource(shader, source);
     gl.compileShader(shader);
     return shader;
   };
-  const shaders = [compile(gl.VERTEX_SHADER, withEpilogue(module.glsl.vertex, clipControl)), compile(gl.FRAGMENT_SHADER, module.glsl.fragment ?? NO_FRAGMENT)];
+  const shaders = [compile(gl.VERTEX_SHADER, withEpilogue(module.glsl.vertex, clipControl)), compile(gl.FRAGMENT_SHADER, fragment ? module.glsl.fragment : NO_FRAGMENT)];
   const program = gl.createProgram();
   for (const s of shaders) gl.attachShader(program, s);
   gl.linkProgram(program);

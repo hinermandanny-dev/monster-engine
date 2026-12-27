@@ -427,7 +427,7 @@ export function createValidator({ backend, caps, support, isLive, surfaceFormat 
     if (desc.fragment) {
       fields(desc.fragment, label, 'fragment', ['module', 'targets']);
       if (desc.fragment.module !== module) fail('one-module', label, 'vertex and fragment come from one module (WebGL2 links them as one program)');
-      if (module.record.desc.glsl && !module.record.desc.glsl.fragment && desc.fragment.targets?.length) fail('shader', label, `${module.label} has no fragment GLSL`);
+      if (module.record.desc.glsl && !module.record.desc.glsl.fragment) fail('shader', label, `${module.label} has no fragment GLSL`);
       out.fragment = { module, targets: colorTargets(desc.fragment.targets ?? [], label) };
     }
     const p = desc.primitive ?? {};

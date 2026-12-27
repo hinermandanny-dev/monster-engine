@@ -173,6 +173,11 @@ for (const kind of KINDS) {
       ['texture-pairs', () => rhi.createShaderModule(shader({ gl: { textures: Object.fromEntries(Array.from({ length: 32 }, (_, i) => [`t${i}`, { texture: [0, i] }])) } }))],
       ['destroyed', at({ layout: 'auto' })],
       ['one-module', at({ fragment: { module: other, targets: [] } })],
+      // WebGPU would run its fragment stage, without a target too, and WebGL2 would have none to run.
+      ['shader', () => {
+        const bare = rhi.createShaderModule(shader({ label: 'bare', glsl: { vertex: 'void main() {}', fragment: null } }));
+        rhi.createRenderPipeline({ ...base, ...depth(), vertex: { module: bare }, fragment: { module: bare, targets: [] } });
+      }],
       ['stride', at(buffers({ arrayStride: 6, attributes: [] }))],
       ['vertex-format', at(buffers({ arrayStride: 8, attributes: [attribute('float8', 0, 0)] }))],
       ['attribute-range', at(buffers({ arrayStride: 8, attributes: [attribute('float32x3', 0, 0)] }))],
