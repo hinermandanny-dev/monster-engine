@@ -35,6 +35,18 @@ Added later (26 Dec): gyms and the other usual Pokemon story inclusions are opti
 five includes them the vanilla way (the traditional gyms and the rest), at least one does without them, and the other three choose.
 Where a story has them, they still obey everything else here. This applies to drafts, reviews and finals, and the index says which is which.
 
+## Models, and what the region is (owner, 27 Dec)
+- **Lean much harder on his examples.** The main models are colonelsalt's *FireRed: Rocket Edition* and *The New Order*, as
+  studied in sections 1 and 2 of story/PITFALLS.md, and the general sentiment and themes of his own story below, not its specifics:
+  do not lean on its government, contracted companies, drafting, syndicates or other particulars. For each plot, start from how those
+  work: a low rank inside an organization, jobs that lead into each other, rivalries inside and between organizations,
+  promotion you can feel. Copy no plot.
+- **No ongoing war** (too hard to implement as a game): none being fought, frozen or looming during the plot. Wars that happened in the
+  past are fine as history.
+- **Not a realm.** The region is an ordinary modern Pokémon region that keeps working as usual. Stories keep drifting into
+  kingdom-like contests over who rules or owns the land, with thrones, houses and conquered territory. The plot is what
+  organizations and people do inside the region, not who gets to reign over it.
+
 ## Earlier drafts were thrown out (owner, 26 and 27 Dec)
 He wants to see new ideas. Write all five stories fresh, to the direction below. Do not bring back or rework the old ones.
 
@@ -80,7 +92,7 @@ premise, cast, places, teams or plot.
 The owner's own plot, the clearest sign of what he is looking for. Take its **feel**, not its scenes, names or choices.
 **It is not a formula the five must follow; he was only thinking aloud. The point is that each of the five is different.** The player's place
 changes from plot to plot: for example a member of a criminal team, like the real Team Rocket; part of the government; an outsider. The
-balance of power changes too: who rules, who is stronger, who is right. Those are examples, not assignments.
+balance of power changes too: which organization is stronger and which is right. Those are examples, not assignments.
 What his own plot does:
 - The government and a few contracted companies are one establishment, and the player is drafted into one of them, at the very bottom.
 - The player is the establishment. Its escalations each seem justified: not "am I the villain" but "this works, and I can see what it costs".
@@ -118,12 +130,12 @@ what the owner asked for.
   it once, and only the best of the best get it to Dragonite. So first stages are uncommon or rare but findable and used,
   middle stages are normal among strong trainers, and final stages belong to the very few and are coveted.
 
-## All five are being replaced (owner, 27 Dec)
+## All five are being replaced again (owner, 27 Dec)
 The first five finished stories were cleared. Write totally new ones into these blank slots. Do not read the old ones back
-from history. A new story 1 already begun stays.
+from history.
 
 Names already used. No new story may reuse any of these, or a first name or surname from them:
-Aldmere, Aldous Kell, Almond Cross, Amadeo Sant, Anvil Lake, Aurelio Bastian, Baltasar Roa, Bea, Bleachfield, Blind Cove, Boone Harrigan, Brannock, Brassford, Brightwater, Brisal, Cairnhead, Calder, Canebrake, Captain Bram Oduya, Captain Dagan, Captain Dray, Captain Orlo, Captain Rusk, Carrick, Carrick Landing, Cassia, Castellane, Ceiba, Celia Ocampo, Champion Hester Vane, Champion Oriol, Chief Marshal Ibarra, Colonel Brandt, Commander Tallis, Crown Mesa, Dane Ilves, Dee Marsh, Deepwell, Delphine, Dov, Dry Fork, Dunya Orr, Elin, Emberdeep, Farlight, Fenwick, Fort Cask, Glass Lake, Gullhaven, Halvard, Hamm, Harrow, Highwind, Hollin, Jess Amory, Joss Reyne, Julian Marlow, Juno, Kaja, Kettle Yard, Lieutenant Reyl, Livia Bastian, Lucan Sarto, Mama Luz, Meren, Midmark, Milo, Mireille Sato, Mournfield, Nadia Sarto, Nell Harrigan, Nico Sable, Odile Marrec, Ostry Bridge, Perrin, Pilar Moya, Port Amaro, Port Brisa, Port Sollen, Posy, Pío, Redgate, Rennick, Ria, Rose Lake, Rune Haskell, Ruth, Sea Lane, Sefa, Selvara, Sergeant Ferran, Sergeant Osk, Silas Locke, Silvano, Skerra, Sten Haskell, Sunder, Tamar Ode, Tamsin, Team Cairn, Team Lantern, Teodora Quist, The Holm, The Sunder, The Veil, Tomas, Vantage, Vic Kerr, Victini, Voss, Wendle, Wren Haskell, Wyatt Harrigan.
+First Snow, The House, Team Headwater, The League and the Wardens, Gaspar's crew, Remy Karsten, Konrad Karsten, Marek, Magda Oyelaran, Ines Quade, Florian Aubel, Gaspar Lusk, Teague, Gideon Ashlar, Anselm Reeve, Captain Yara Stroud, Leopold Aubel, Lanmouth, Reedham, Kilnsby, Tarside pits, Saltpan, Stillwater, Scarfell, Tarside, Pinewatch, Greystone, Teravel, Wardens, The Third Lake, the Falconers, Team Toll, The Tessel Watch, Chief Vesna Koury, General Severin Dace, Anouk Daler, Imke, Yusuf Adeyemi, Zofia Baran, Pim Szabo, Brigid Fahey, Champion Emeric Haas, Champion Tavian Roux, Master Clemence Ardry, Wicken, Gantry, Dunmore, Pennock, Lysvik, Korva, Roquevire, Amsel, Viaduct Line, Underline, Tessel, Valcourt, Fort Anstey, Velmar, Hold the Floor, Quillon Gym, The Belvarre Compact, Team Magpie, Oona Brask, Otto Grall, Rhys Adair, Bix, Evander Strand, Ivo Lanner, Silke Orban, Dell, Sabine, Rafferty, Jada Bellamy, Isaura Montrose, Quillon, Pomfret, Lisk, Cindermoor, Morrow, Yewcrag, Ledge Road, Belvarre, Ondara, Magpie, Time Served, Team Ace, Team Argent, Ambrose Tull, Maud Ellery, Sid Calloway, Birdie Gallo, Lio, Ferris Dole, Winnie Tull, Commissioner Abara, Duncan Hale, Governor Merritt, Longmire, Stacks, Hotwells, Sootwick, Thistlecombe, Gilt Row, Larkspur, Rail Yards, Mount Scoria, Long Bridge, Parade road, The vacant lot, Pellam, Grandholt, Governor, Dreepy, Argent, Dario Maas, Noor Haddad, Emil, Petra, Hedda Brune, Lenz Vell, Cosima Vell, Stahl, Orsa Benedek, Mungo Reit, Roz Tennant, Jory Penhale, Aino Laakso, Salma Reis, Gus Ferreday, Champion Ysolde Arne, Kestra, Tollen, Marram, Corsel, Thornhold, Obrin, Rustwater, Varley, Nivara, Ice Sound, Nightjar, Anchor, The Haulers, The Raft, Aldmere, Aldous Kell, Almond Cross, Amadeo Sant, Anvil Lake, Aurelio Bastian, Baltasar Roa, Bea, Bleachfield, Blind Cove, Boone Harrigan, Brannock, Brassford, Brightwater, Brisal, Cairnhead, Calder, Canebrake, Captain Bram Oduya, Captain Dagan, Captain Dray, Captain Orlo, Captain Rusk, Carrick, Carrick Landing, Cassia, Castellane, Ceiba, Celia Ocampo, Champion Hester Vane, Champion Oriol, Chief Marshal Ibarra, Colonel Brandt, Commander Tallis, Crown Mesa, Dane Ilves, Dee Marsh, Deepwell, Delphine, Dov, Dry Fork, Dunya Orr, Elin, Emberdeep, Farlight, Fenwick, Fort Cask, Glass Lake, Gullhaven, Halvard, Hamm, Harrow, Highwind, Hollin, Jess Amory, Joss Reyne, Julian Marlow, Juno, Kaja, Kettle Yard, Lieutenant Reyl, Livia Bastian, Lucan Sarto, Mama Luz, Meren, Midmark, Milo, Mireille Sato, Mournfield, Nadia Sarto, Nell Harrigan, Nico Sable, Odile Marrec, Ostry Bridge, Perrin, Pilar Moya, Port Amaro, Port Brisa, Port Sollen, Posy, Pío, Redgate, Rennick, Ria, Rose Lake, Rune Haskell, Ruth, Sea Lane, Sefa, Selvara, Sergeant Ferran, Sergeant Osk, Silas Locke, Silvano, Skerra, Sten Haskell, Sunder, Tamar Ode, Tamsin, Team Cairn, Team Lantern, Teodora Quist, The Holm, The Sunder, The Veil, Tomas, Vantage, Vic Kerr, Victini, Voss, Wendle, Wren Haskell, Wyatt Harrigan.
 
 ## No default three organizations; no cheap hooks (owner, 27 Dec)
 - **The number of organizations follows the story.** The old stories kept to three, even shoehorning them in where they
