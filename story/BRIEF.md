@@ -45,6 +45,9 @@ He wants to see new ideas. Write stories 2 to 5 fresh, to the direction below. D
 - **The player's place.** He prefers the player climbing inside an organization. An independent standing between
   organizations is also good. Neither may be done in a trite way. A mole or informer: very sparingly, if ever.
 - **Variety** across stories in the organizations, the struggles and the player's role.
+- **The legendary conflict he likes is an operation, not the end of the world.** His example, remembered from TNO:
+  the government is transporting Cobalion, and a team plans to intercept and kidnap it. A legendary as something
+  organizations move, guard, seize and answer for. Take the kind of thing, not that scene. Legendaries stay scarce.
 
 ## His fangame: the forest, not the trees (using its ideas is optional)
 The owner's own plot, the clearest sign of what he is looking for. Take its **feel**, not its scenes, names or choices.
