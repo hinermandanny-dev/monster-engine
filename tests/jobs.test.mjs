@@ -229,6 +229,16 @@ test('the ready wait is many short timers in a row, so that a stall costs one of
   assert.equal(jobs.status().mode, 'workers');
 });
 
+// The order of "the overdue timer fired" and "the ready arrived" is the browser's to choose after a stall, so it is chosen
+// here. The page test of a busy main thread is only the smoke test of this.
+test('a ready heard just after the timer that a stall held back is still taken', () => {
+  const { jobs, net } = scheduler();
+  net.expire();
+  net.made[0].ready();
+  assert.equal(jobs.status().mode, 'workers', jobs.status().reason);
+  assert.ok(!net.made[0].dead);
+});
+
 test('a job that is over no longer listens to its abort signal', () => {
   const { jobs, net } = scheduler();
   net.made[0].ready();
