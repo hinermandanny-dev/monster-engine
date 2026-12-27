@@ -58,24 +58,21 @@ He wants to see new ideas. Write stories 2 to 5 fresh, to the direction below. D
 ## Not a business simulator (26 Dec)
 Draft 2 was coherent but turned into a business simulator. Money, contracts and fees should not drive a plot; conflict
 between organizations and their operations should.
-The rewrite of draft 2 starts from nothing. Do not copy the discarded draft or read it back from the history, and do not
-reuse its premise (a house that leases out working creatures and collects on them), cast, places, teams or plot. Do not
-copy the other drafts either.
+
+## Drafts 1 and 2 are to be totally rewritten (27 Dec)
+On the last draft 2, which he found better than the ones before it:
+- Too scattered: it tries to combine several ideas and reads as scatterbrained. Give each story one clear spine.
+- The start is unrealistic. A powerful boss would not just sit there and take being arrested, and above all his Pokémon
+  would not be handed out at random.
+- It overdoes the pseudo-legendaries and uses them somewhat unrealistically.
+
+Both rewrites start from nothing. Do not copy any discarded draft or read one back from the history, and do not reuse its
+premise, cast, places, teams or plot.
 
 ## Ideas from him, not rules (26 Dec)
 - At least one story with the **lake trio**: perhaps an arms race, or a race to capture them, with a lot of chicanery and
   illicit activity, and big plans to use them to support an organization, the way Lance caught the Johto beasts to win the
   war against Kanto.
-
-## For the critics of story 1 (owner's question, 26 Dec)
-Why are towns taken over at all if the Champion decides the Line? Anyone with eight badges can challenge for the title, so
-Team Hearth needs no town to end the Line. Weigh this hole. A suggestion, not a rule: the Champion can move the Line only
-with the backing of most town holders, so every seat is a vote worth fighting, bribing, blackmailing or rigging for.
-
-He also says Team Hearth reads less like a team and more like a bunch of people with shared interests: it lacks a
-hierarchy (ranks, who gives orders to whom, what each level wants).
-It does not have to have one (an observation, not a requirement), but without it the story fits the genre of
-organizational beefs and drama less.
 
 ## His fangame: the forest, not the trees (using its ideas is optional)
 The owner's own plot, the clearest sign of what he is looking for. Take its **feel**, not its scenes, names or choices.
