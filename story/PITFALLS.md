@@ -275,7 +275,7 @@ No separate story pitfall; see P01. [src: script almost the same as FireRed]
 - **F3. Grey through people.** Each side has someone to like and something it did that cannot be excused.
 - **F4. Retellable.** One spine, few factions, few names. A character absent for more than a third of the story is reintroduced or cut.
 - **F5. No exposition dumps.** A fact arrives because it changes what the player does next.
-- **F6. Pokémon are the matter.** Each chapter's conflict is over, with, or about particular Pokémon. If the Pokémon could be swapped for money or weapons, rewrite it.
+- **F6. It is still Pokémon.** The player keeps catching, training and battling all through. A conflict may be over anything people and organizations fight about; it need not be about particular Pokémon.
 - **F7. Mature is consequence.** Loss, debt, a broken trust. Not shock, not a body count, not cruelty as a joke.
 - **F8. Finished.** Five complete plots with no "later" and no sequel hook standing in for an ending.
 
@@ -304,7 +304,7 @@ A "no" on any line needs a fix or a stated reason.
 | 15 | Levels rise in order, with no walkovers? | P22 |
 | 16 | Peak in the last quarter, ending stronger than the postgame? | P04, P24 |
 | 17 | Next destination always clear? | The New Order |
-| 18 | Retellable from memory, with Pokémon at the centre? | F4, F6 |
+| 18 | Retellable from memory? | F4 |
 
 ---
 
