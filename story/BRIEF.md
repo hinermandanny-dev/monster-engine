@@ -55,6 +55,10 @@ He wants to see new ideas. Write stories 2 to 5 fresh, to the direction below. D
   the like. Much of Lance's prowess is his Dragonites, so these should also be scarce: full forms reserved for higher
   levels, and, when it fits, fought over or the subject of chicanery and illicit dealing.
 
+## Not a business simulator (26 Dec)
+Draft 2 was coherent but turned into a business simulator. Money, contracts and fees should not drive a plot; conflict
+between organizations and their operations should.
+
 ## Ideas from him, not rules (26 Dec)
 - At least one story with the **lake trio**: perhaps an arms race, or a race to capture them, with a lot of chicanery and
   illicit activity, and big plans to use them to support an organization, the way Lance caught the Johto beasts to win the
