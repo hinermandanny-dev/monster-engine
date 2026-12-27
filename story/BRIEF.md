@@ -35,9 +35,8 @@ Added later (26 Dec): gyms and the other usual Pokemon story inclusions are opti
 five includes them the vanilla way (the traditional gyms and the rest), at least one does without them, and the other three choose.
 Where a story has them, they still obey everything else here. This applies to drafts, reviews and finals, and the index says which is which.
 
-## Draft 4 is discarded (owner, 26 Dec)
-Do not review, defend, rework or replace story 4. A critic, defense or final step for story 4 writes only the line
-"Discarded by the owner." and then the done line, in its output file, and stops. The index leaves story 4 out.
+## Drafts 2 to 5 were thrown out (owner, 26 Dec)
+He wants to see new ideas. Write stories 2 to 5 fresh, to the direction below. Do not bring back or rework the old ones.
 
 ## What he is hoping for: a gritty power struggle between organizations (owner, 26 Dec)
 - **Organizations against each other,** each with ranks, territory, money, operations and beefs, both between them and
