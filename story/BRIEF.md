@@ -69,4 +69,3 @@ what the owner asked for.
 
 ## Note from Team Rocket Edition by DragonsDen
 - The player's low rank is felt, and then visibly outgrown.
-- A later act is as strong as the first.
