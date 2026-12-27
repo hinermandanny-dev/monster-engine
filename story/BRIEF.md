@@ -30,14 +30,20 @@ Added later (26 Dec): gyms and the other usual Pokemon story inclusions are opti
 five includes them the vanilla way (the traditional gyms and the rest), at least one does without them, and the other three choose.
 Where a story has them, they still obey everything else here. This applies to drafts, reviews and finals, and the index says which is which.
 
-## His fangame, for the format (using its ideas is optional)
-This is the owner's own plot: still an outline, not fleshed out, but **the clearest hint of what he is looking for**. Read it before writing and
-match its shape and flavour: a concrete setup, a few strong people, teams with a purpose. Its hidden boss is Marcus Steele, head of the company
-the player is drafted into; the rival is a girl of the same rank; names are all still open.
-The government runs the region (the President is the Champion, town mayors are the elite four). The player is drafted into a company,
-Steelion Co., whose hidden head is the final boss. Two competent syndicates. A rival of the same rank. It opens on a small errand to a
-store, where the rival confronts grunts and the player picks a first creature from an uncommon three-stage trio. He likes completed
-stories driven by human conflict. He dislikes games that are punishingly hard or feel corporate, and writing that preaches.
+## His fangame: the forest, not the trees (using its ideas is optional)
+The owner's own plot, the clearest sign of what he is looking for. Take its **shape and feel**, not its particular scenes, names or choices.
+- The government and a few contracted companies are one establishment, and the player is drafted into one of them, at the very bottom.
+- The player is the establishment. Its escalations each seem justified: not "am I the villain" but "this works, and I can see what it costs".
+- Two criminal syndicates that are truly competent, with a real case, especially at the top. Never costumed fools.
+- The spine: the leaders and high-ups on each side coming face to face with Pokémon the player can only dream of. The player mostly
+  witnesses or holds the door, until the climax. There is someone to like on both sides.
+- The company has a side it does not admit to. The boss at the top is felt through what he does long before he is seen.
+- A rival of the same rank; a ladder where how rarely you see someone tells you how high they are.
+- It starts small and ordinary (an errand) and grows. The champion acts late. Gym leaders have a public office, so beating one matters.
+- Also his taste: completed stories driven by human conflict; nothing punishingly hard, corporate-feeling or preachy.
+
+The repository's content rule about creatures from other games is about game art and models. In this written plan, official Pokémon are
+what the owner asked for.
 
 ## What every story holds
 - A title and a one-paragraph pitch; the region, its map (towns, routes, landmarks, what lives where) and how it is governed, briefly; the stakes, personal and public, from the first hour.
