@@ -65,4 +65,6 @@ what the owner asked for.
   plots or official text. This is a written plan only: no official art or models.
 - Mature, not edgy: consequences are real; no shock for its own sake. Creative, not crazy or goofy. No preaching.
 - The five differ in premise, structure, tone, antagonists and ending, not only in setting.
+- **Keep legendaries scarce.** A lean for critics to weigh, not a hard rule: a few appearances that carry weight beat many. The plot
+  built on a fight over legendaries still has one. The owner finds draft 3 a bit excessive on this.
 - This repository is public: nothing private about the owner goes in.
