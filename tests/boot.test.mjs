@@ -124,7 +124,9 @@ async function resized(t, { kind, query }) {
       height.set.call(this, v);
       sizes.changes++;
       drawn = false;
-      setTimeout(() => { if (!drawn) sizes.blank++; }, 0);
+      // A microtask runs when the callback that resized returns: a timer may be overtaken by the next animation frame, which
+      // on a busy machine then draws over the emptied canvas before anybody has asked.
+      queueMicrotask(() => { if (!drawn) sizes.blank++; });
     } });
     canvas.style.width = '50%';
     canvas.style.height = '75%';
