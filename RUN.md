@@ -9,7 +9,7 @@ refusals go to the commander, who changes the approach.
 **Who does what.** One commander, and one worker at a time, all on Sonnet.
 | Role | Job |
 |---|---|
-| commander | reads mail, agrees the usage split with the sister project's commander, unblocks passes, pages the owner |
+| commander | reads mail, shares the plan with the sister project's commander, unblocks passes, pages the owner |
 | architect (study) | designs the pass and how it will be proven |
 | builder (build) | builds it, a finished part per session |
 | critic (critique) | tries to refuse it |
@@ -18,8 +18,8 @@ refusals go to the commander, who changes the approach.
 | fixer | sent by the commander for one fault |
 
 **Usage.** One plan is shared with a sister project. The caps in `tools/brain/config.json` are the owner's and bind both. Under them the
-two commanders bargain: at each new 5-hour window, each new week, when one is blocked or idle, and when either writes. A split counts
-when both have agreed to it. With none in force, a default half share applies. Usage, mail and the ledger stay in a private place.
+two commanders talk: at each new 5-hour window, each new week, when one is blocked or idle, and when either writes. No session
+counts are set: only the caps stop a start. Usage, mail and the ledger stay in a private place.
 
 **Gates.** A pass with a `Gate:` line holds everything after it until the owner adds `passes/approved/<GATE>`. Meanwhile testers attack
 what is built. The next pass does not start.

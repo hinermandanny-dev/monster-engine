@@ -19,28 +19,12 @@ export function sessionCost(ledger, cfg) {
   return d.length >= 3 ? d[d.length >> 1] : cfg.sessionGuessPct;
 }
 
-/** The split the two managers signed: so many sessions until it ends, at most so many in one 5-hour window.
- *  Anything unsigned, malformed or out of date falls back to the default half share of the current usage week. */
-export function activeAgreement(a, usage, now, cfg) {
-  const m = a?.monster, whole = (n, max) => Number.isInteger(n) && n >= 0 && n <= max;
-  if (a && Array.isArray(a.signed) && a.signed.includes('monster') && a.signed.includes('sister') && whole(m?.sessions, 200) && whole(m?.perWindow, 12) && a.at <= now && Date.parse(a.until) > now) {
-    return { sessions: m.sessions, perWindow: m.perWindow, from: a.at, until: Date.parse(a.until), agreed: true, note: a.note || '' };
-  }
-  const until = usage ? usage.week.resetsAt : now;
-  return { sessions: cfg.defaultSessionsPerWeek, perWindow: cfg.defaultSessionsPerWindow, from: until - 7 * 24 * 60 * MIN, until, agreed: false, note: 'default half share' };
-}
-
 /** May a session start now? The caps come first and nothing overrides them. */
-export function mayStart({ usage, ledger, agreement, now, cfg }) {
+export function mayStart({ usage, ledger, now, cfg }) {
   if (!usage) return { ok: false, why: 'usage-unknown', until: now + cfg.tickMin * MIN };
   if (usage.week.pct >= cfg.maxWeekPct) return { ok: false, why: 'week-cap', until: usage.week.resetsAt };
   if (usage.window.pct + sessionCost(ledger, cfg) > cfg.maxWindowPct) return { ok: false, why: 'window-cap', until: usage.window.resetsAt };
-  const ours = ledger.filter((x) => x.stage !== 'commander' && !x.stage?.startsWith('story-'));
-  const used = ours.filter((x) => x.at >= agreement.from).length;
-  if (used >= agreement.sessions) return { ok: false, why: 'share-used', until: agreement.until };
-  const windowStart = usage.window.resetsAt > now ? usage.window.resetsAt - 300 * MIN : now;
-  if (ours.filter((x) => x.at >= windowStart).length >= agreement.perWindow) return { ok: false, why: 'window-share-used', until: usage.window.resetsAt };
-  return { ok: true, used, of: agreement.sessions };
+  return { ok: true };
 }
 
 /** Points ahead (+) or behind (-) a straight line from 0 to the weekly cap. */
@@ -50,17 +34,16 @@ export function pace(usage, now, cfg) {
   return usage.week.pct - gone * cfg.maxWeekPct;
 }
 
-/** Does our commander need to wake? Real changes only: mail, a new week, a new 5-hour window, an ended deal, trouble, or drift. */
-export function managerDue({ mail, usage, state, agreement, now, cfg }) {
+/** Does our commander need to wake? Real changes only: mail, a new week, a new 5-hour window, trouble, or drift. */
+export function managerDue({ mail, usage, state, now, cfg }) {
   const runs = (state.managerRuns || []).filter((t) => now - t < 24 * 60 * MIN);
   if (!usage || usage.week.pct >= cfg.maxWeekPct || usage.window.pct >= cfg.maxWindowPct) return null;
   if (runs.length >= cfg.managerMaxPerDay) return null;
   if (mail.length) return `mail: ${mail.length} message(s) waiting`;
   if (state.trouble && state.troubleTold !== state.trouble) return `trouble: ${state.trouble}`;
-  if (state.managerWeek !== usage.week.resetsAt) return 'a new usage week: agree the split with the commander';
-  if (usage.window.resetsAt > now && state.managerWindow !== usage.window.resetsAt) return 'a new 5-hour window: check in with the commander and agree who uses it';
+  if (state.managerWeek !== usage.week.resetsAt) return 'a new usage week: check in with the commander';
+  if (usage.window.resetsAt > now && state.managerWindow !== usage.window.resetsAt) return 'a new 5-hour window: check in with the commander';
   if (runs.length && now - Math.max(...runs) < cfg.managerGapMin * MIN) return null;
-  if (state.hadAgreement && !agreement.agreed) return 'the agreement ended: agree a new one';
   const p = pace(usage, now, cfg);
   const off = Math.abs(p) >= cfg.offPacePct ? Math.sign(p) : 0;
   if (off && state.offPaceTold !== off) return `usage is ${Math.abs(Math.round(p))} points ${off > 0 ? 'ahead of' : 'behind'} an even week`;

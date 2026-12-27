@@ -1,5 +1,5 @@
 // One shift of the brain. It reads the shared usage, wakes the commander when something real changed, runs work sessions
-// one after another while the caps and the agreed share allow it, and leaves. State lives on the brain-state branch.
+// one after another while the caps allow it, and leaves. State lives on the brain-state branch.
 //   node tools/brain/run.mjs          (inside .github/workflows/brain.yml)
 // The log of this program is public: it prints stage names and exit codes only.
 import { spawnSync } from 'node:child_process';
@@ -8,7 +8,7 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { open, discover } from './private.mjs';
 import { nextStory, finished } from './story.mjs';
-import { readUsage, activeAgreement, mayStart, managerDue, advance, nextPass, leaks, forbidden, field } from './core.mjs';
+import { readUsage, mayStart, managerDue, advance, nextPass, leaks, forbidden, field } from './core.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const read = (f) => (existsSync(f) ? readFileSync(f, 'utf8') : '');
@@ -108,7 +108,6 @@ export async function shift({ root, stateDir, env = process.env, priv, now = () 
     if (!r.failed) {
       state.mailCursor = Math.max(state.mailCursor || 0, ...(state.mail || []).map((m) => m.id)); state.mail = [];
       state.managerWeek = usage.week.resetsAt; state.managerWindow = usage.window.resetsAt; if (state.trouble) state.troubleTold = state.trouble;
-      state.hadAgreement = activeAgreement(await priv.agreement(), usage, now(), cfg).agreed;
       const p = usage.week.pct - (1 - (usage.week.resetsAt - now()) / (7 * 86400e3)) * cfg.maxWeekPct;
       state.offPaceTold = Math.abs(p) >= cfg.offPacePct ? Math.sign(p) : 0;
     }
@@ -201,7 +200,7 @@ export async function shift({ root, stateDir, env = process.env, priv, now = () 
       const t = now();
       if (t - started >= cfg.shiftMin * 60e3) return 'again';
       const usage = await usageNow();
-      const may = mayStart({ usage, ledger: await priv.ledger(), agreement: { sessions: Infinity, perWindow: Infinity, from: 0 }, now: t, cfg });
+      const may = mayStart({ usage, ledger: await priv.ledger(), now: t, cfg });
       if (!may.ok) { log(`[brain] story waiting: ${may.why}`); await sleep(cfg.tickMin * 60e3); continue; }
       const base = git(root, 'rev-parse', 'HEAD');
       log(`[brain] ${step.stage} ${step.n || ''} starts`);
@@ -232,15 +231,15 @@ export async function shift({ root, stateDir, env = process.env, priv, now = () 
     const t = now(), limit = (worked ? cfg.shiftMin : cfg.idleShiftMin) * 60e3;
     if (t - started >= limit) return 'again';
     ledger ??= await priv.ledger();
-    const usage = await usageNow(), agreement = activeAgreement(await priv.agreement(), usage, t, cfg);
+    const usage = await usageNow();
     try { state.mail = await priv.mail(state.mailCursor, t); } catch { state.mail ||= []; }
     if (!state.mailCursor && !state.mail.length) state.mailCursor = 1;
     // With no usage reading nothing may run, not even the commander, so the owner's mail would sit unanswered. Say so without a session, once per message.
     const asked = !usage && state.mail.filter((m) => field(m.body, 'from').toLowerCase() === 'dan' && m.id > (state.pausedTold || 0)).pop();
     if (asked) { await priv.say('dan', 'Monster game is paused: the shared usage reading is unavailable (usually an expired Claude login), so no session can start. Your message is kept and will be answered when the reading is back.', asked.id); state.pausedTold = asked.id; await save(); }
-    const why = managerDue({ mail: state.mail, usage, state, agreement, now: t, cfg });
+    const why = managerDue({ mail: state.mail, usage, state, now: t, cfg });
     if (why) { await commander(why, usage); worked = true; continue; }
-    const may = mayStart({ usage, ledger, agreement, now: t, cfg });
+    const may = mayStart({ usage, ledger, now: t, cfg });
     const stuck = state.trouble && state.troubleTold === state.trouble && !existsSync(join(stateDir, 'manager-note.md')) && !existsSync(join(stateDir, 'order.json'));
     if (may.ok && !stuck) { if (state.trouble && !stuck && state.troubleTold === state.trouble) { state.trouble = null; state.troubleTold = null; } if (await work(usage)) { worked = true; continue; } worked = true; }
     else log(`[brain] waiting: ${stuck ? 'needs a decision' : may.why}`);

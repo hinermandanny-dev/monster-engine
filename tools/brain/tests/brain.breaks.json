@@ -8,27 +8,6 @@
  },
  {
   "file": "tools/brain/core.mjs",
-  "find": "if (used >= agreement.sessions)",
-  "replace": "if (false)",
-  "why": "a share never runs out",
-  "test": "a share is spent per deal and per window"
- },
- {
-  "file": "tools/brain/core.mjs",
-  "find": ">= agreement.perWindow)",
-  "replace": "> 999)",
-  "why": "the per-window share is ignored",
-  "test": "a share is spent per deal and per window"
- },
- {
-  "file": "tools/brain/core.mjs",
-  "find": " && a.signed.includes('sister')",
-  "replace": "",
-  "why": "one manager can sign alone",
-  "test": "a split needs both signatures and an end that has not passed"
- },
- {
-  "file": "tools/brain/core.mjs",
   "find": "d.length >= 3 ?",
   "replace": "d.length >= 1 ?",
   "why": "one noisy sample sets the cost",
@@ -153,31 +132,17 @@
   "why": "the page hides a waiting gate",
   "test": "the owner has a plain status page without usage figures"
  },
- {
-  "file": "tools/brain/core.mjs",
-  "find": "at >= windowStart).length >= agreement.perWindow",
-  "replace": "at >= windowStart).length >= 12",
-  "why": "the default share is quietly larger",
-  "test": "the default share stops after eight sessions in one window"
- },
  {"file": "tools/brain/run.mjs", "find": "if (asked) { await priv.say", "replace": "if (false) { await priv.say", "why": "the owner hears nothing while usage is unreadable", "test": "with no usage reading nothing runs and the owner is told once per message"},
  {"file": "tools/brain/run.mjs", "find": "state.pausedTold = asked.id; await save();", "replace": "await save();", "why": "the pause notice repeats every tick", "test": "with no usage reading nothing runs and the owner is told once per message"},
  {"file": "tools/brain/private.mjs", "find": "of (await buses()).reverse())", "replace": "of (await buses()).filter((i) => i.state !== 'closed'))", "why": "mail on a rotated bus is lost", "test": "mail left on a rotated bus is still read"},
  {"file": "tools/brain/run.mjs", "find": ".catch(() => priv.usage()).catch(", "replace": ".catch(", "why": "a dropped request loses the session cost", "test": "one dropped usage request does not lose a session cost"},
  {"file": "tools/brain/run.mjs", "find": "'--strict-mcp-config', '--disable-slash-commands', '--disallowedTools', 'Agent,Task'];", "replace": "'--disallowedTools', 'Agent,Task'];", "why": "every work turn re-reads tools it cannot use", "test": "work sessions load only the tools work uses"},
  {
-  "file": "tools/brain/core.mjs",
-  "find": " && !x.stage?.startsWith('story-')",
-  "replace": "",
-  "why": "story sessions eat the pass line's share",
-  "test": "the story lane writes all its steps, can only change story/, and leaves the pass share alone"
- },
- {
   "file": "tools/brain/run.mjs",
   "find": "git(root, 'reset', '-q', '--', 'story/BRIEF.md');",
   "replace": "",
   "why": "a story session rewrites the owner's brief",
-  "test": "the story lane writes all its steps, can only change story/, and leaves the pass share alone"
+  "test": "the story lane writes all its steps, can only change story/, and nothing else"
  },
  {
   "file": "tools/brain/run.mjs",
@@ -199,5 +164,7 @@
   "replace": "git(root, 'checkout', '-q', 'story', '--', 'story');",
   "why": "a stale brief from the story branch overwrites the owner's",
   "test": "a brief changed after the story track began still counts, and is not undone at the end"
- }
+ },
+ {"file": "tools/brain/core.mjs", "find": "return { ok: true };", "replace": "if (ledger.length > 7) return { ok: false }; return { ok: true };", "why": "a count of sessions stops a start again", "test": "no count of sessions ever stops a start"},
+ {"file": "tools/brain/core.mjs", "find": "return { ok: true };", "replace": "if (ledger.filter((x) => x.stage !== 'commander').length > 7) return { ok: false }; return { ok: true };", "why": "a shift stops at eight sessions again", "test": "more than eight sessions run in one window when usage allows"}
 ]

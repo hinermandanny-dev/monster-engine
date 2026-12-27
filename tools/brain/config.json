@@ -9,8 +9,6 @@
   "maxWeekPct": 90,
   "maxWindowPct": 88,
   "sessionGuessPct": 8,
-  "defaultSessionsPerWeek": 120,
-  "defaultSessionsPerWindow": 8,
   "staleUsageMin": 30,
   "sessionLimitMin": 100,
   "shiftMin": 220,
