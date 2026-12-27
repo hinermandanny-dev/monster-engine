@@ -31,7 +31,11 @@ five includes them the vanilla way (the traditional gyms and the rest), at least
 Where a story has them, they still obey everything else here. This applies to drafts, reviews and finals, and the index says which is which.
 
 ## His fangame: the forest, not the trees (using its ideas is optional)
-The owner's own plot, the clearest sign of what he is looking for. Take its **shape and feel**, not its particular scenes, names or choices.
+The owner's own plot, the clearest sign of what he is looking for. Take its **feel**, not its scenes, names or choices.
+**It is not a formula the five must follow; he was only thinking aloud. The point is that each of the five is different.** The player's place
+changes from plot to plot: for example a member of a criminal team, like the real Team Rocket; part of the government; an outsider. The
+balance of power changes too: who rules, who is stronger, who is right. Those are examples, not assignments.
+What his own plot does:
 - The government and a few contracted companies are one establishment, and the player is drafted into one of them, at the very bottom.
 - The player is the establishment. Its escalations each seem justified: not "am I the villain" but "this works, and I can see what it costs".
 - Two criminal syndicates that are truly competent, with a real case, especially at the top. Never costumed fools.
