@@ -45,6 +45,8 @@ He wants to see new ideas. Write stories 2 to 5 fresh, to the direction below. D
 - **The player's place.** He prefers the player climbing inside an organization. An independent standing between
   organizations is also good. Neither may be done in a trite way. A mole or informer: very sparingly, if ever.
 - **Variety** across stories in the organizations, the struggles and the player's role.
+- **Story 1 (owner, 26 Dec):** coherent to him with the critic's fixes, but **too licit**. Its struggle needs real crime
+  and underhanded operations. Apply the critic's fixes too. This lean toward the illicit holds for the other stories.
 - **No cartoon villains (owner, 26 Dec).**
 - **Do not force the Pokémon-with-a-story thread (owner, 26 Dec).** No story needs one of the player's Pokémon carrying an
   arc through it. Critics: do not demand one.
