@@ -30,6 +30,7 @@ export function lostDevice({ name, info, features, limits, supported, caps, scre
 }
 
 // host: { timers, now, diag, limit, restoreWait, disposed(), current() -> device, open(onLost) -> Promise<device>,
+// lacks(device) -> what the first device had and this one has not,
 // dropped(standIn): everything made on the device is gone and the stand-in is in place, adopt(device): the new backend is in place,
 // remake() -> Promise: every resource made again and its pipelines built, refill() -> Promise: its contents written again,
 // replaceCanvas() -> boolean, ready(), lost(info), dead(reason) }.
@@ -103,8 +104,16 @@ export function createRecovery(host) {
       // Restoring from here: a loss of the device being opened starts again.
       to('restoring');
       let device;
-      try { device = await host.open(listener()); }
-      catch (e) {
+      try {
+        device = await host.open(listener());
+        const missing = host.lacks(device);
+        if (missing.length) {
+          ticket++;   // its own loss, at dispose, is nobody's
+          device.detach();
+          device.dispose();
+          throw new Error(`the new device lacks ${missing.join(', ')}`);
+        }
+      } catch (e) {
         if (stale(mine)) return;
         why = e.message;
         diag.warn('lost', `no device yet: ${why}`);

@@ -116,7 +116,7 @@ export async function createRhi({ canvas, gpu, backend = 'auto', validate = fals
     current: () => device,
     open: async (listener) => (await openBackend({ backend: rhi.backend, gpu, canvas, diag, validate, force, readableSurface, timers, now,
       stats, timings, listener: () => listener })).device,
-    dropped, adopt, remake, refill,
+    dropped, adopt, remake, refill, lacks,
     replaceCanvas() {
       const next = replaceCanvas(canvas);
       if (next) canvas = next;
@@ -232,6 +232,15 @@ export async function createRhi({ canvas, gpu, backend = 'auto', validate = fals
   const report = (record) => (e) => diag.error(codeOf(e, 'restore'), `not restored: ${e?.message ?? e}`, record.label);
   function views(record) {
     for (const view of record.wrapper.views.values()) view.native = device.createView(record, view);
+  }
+
+  // What rhi.caps and rhi.formats said at the start is what callers built on, and they are not asked again: a device that
+  // offers less, as another adapter may after a loss, is no recovery. -> the names of what it lacks.
+  function lacks(next) {
+    const missing = Object.keys(rhi.caps).filter((flag) => rhi.caps[flag] && !next.caps[flag]).map((flag) => `caps.${flag}`);
+    const now = formatSupport(next.name, next.features);
+    for (const [name, can] of support) if (Object.keys(can).some((use) => can[use] && !now.get(name)?.[use])) missing.push(name);
+    return missing;
   }
 
   // The device is gone, and with it everything made on it (plan.md section 12).

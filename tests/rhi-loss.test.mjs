@@ -458,3 +458,29 @@ test('timed passes go on being timed after a loss, with none of the old queries'
     assert.equal(s.rhi.diag.errors, 0);
   }
 });
+
+// Another adapter after a loss may offer less than what rhi.caps and rhi.formats have told everyone.
+const OFFERS = {
+  webgpu: () => { const features = ['texture-compression-bc', 'float32-filterable', 'timestamp-query']; return { features, options: { gpu: { features } } }; },
+  webgl2: () => {
+    const features = ['EXT_color_buffer_float', 'OES_texture_float_linear', 'EXT_disjoint_timer_query_webgl2', 'WEBGL_compressed_texture_s3tc'];
+    return { features, options: { gl: { extensions: features } } };
+  },
+};
+for (const kind of KINDS) {
+  test(`a new device that offers less than the first is not taken, and the graphics are given up saying why, in ${kind}`, async () => {
+    for (const [at, lost] of [[2, /caps\.timestamps/], [kind === 'webgpu' ? 0 : 3, /bc1-rgba-unorm/]]) {
+      const { features, options } = OFFERS[kind]();
+      // The waits are cut short, but not to nothing: a WebGL2 context takes a moment to come back.
+      const { rhi } = await fakeRhi(kind, { ...options, timers: { setTimeout: (fn, ms) => setTimeout(fn, Math.min(ms, 20)), clearTimeout } });
+      const why = new Promise((done) => rhi.onDead(done));
+      features.splice(at, 1);
+      rhi.debug.lose();
+      assert.match(await why, lost);
+      assert.match(await why, /the new device lacks/);
+      assert.equal(rhi.state, 'dead');
+      assert.equal(rhi.describe().losses.length, 1, 'giving a device back counted as a loss');
+      rhi.dispose();
+    }
+  });
+}
