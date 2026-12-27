@@ -300,6 +300,10 @@ alive, double destroy, use after destroy) when `validate` is on: development bui
 Errors are `RhiError { code, label, message }`, thrown where the mistake is.
 - Alternative: rely on WebGPU's validation and run everything there first. Lost: WebGL2 errors are silent, and the 2200G has no WebGPU.
 
+**Driver errors on WebGL2.** (Changed after the critique: nothing read them without `validate`.) One drain of GL's error
+queue, run every 60 frames without `validate`, before every report, before a warm-up draw, and by the self-check as its last
+step. The report lists what the driver has (`supported`), beside what is used.
+
 **Diagnosis from one report.** `diag.js` keeps the first and last 100 errors and warnings with counts. `rhi.describe()` returns:
 backend and why it was chosen, adapter or renderer strings, software renderer or not, all features or extensions, all limits,
 canvas format and size, pixel ratio, each boot probe step with expected and got, errors, losses with reasons and times,

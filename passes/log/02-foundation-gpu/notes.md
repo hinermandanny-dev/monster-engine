@@ -340,3 +340,33 @@ changed code was proven again on its own (`rhi-frame`, `rhi-webgl2`, `conformanc
 - Some page tests still wait a fixed time (part 1); use `until` in new ones.
 
 NEXT: nothing of the plan is left. The critic.
+
+## Rework after the critique (done)
+Every finding is settled. Each has a check, and breaks for it.
+
+1. **Assets across a loss.** The design was wrong, not a line of it: `registry.rebuild()` made new objects. The loaders now
+   give each buffer and texture a `restore` that asks for the bytes again; `rebuild()` and its two tests are gone, having no
+   other user. Held by `loss.test` (a group made once over assets, three configurations, `validate` on and off, and a loss
+   while loading) and `gpu-assets.test`.
+2. **Depth-only on WebGL2.** No `fragment`, no fragment shader, with its own program key; scene `depth-only`. The same class
+   the other way (a fragment stage without GLSL under `targets: []`) is now refused.
+3, 4. **Driver errors.** See plan section 10. `boot.test` has a real driver that draws rightly and raises.
+5. **The load-dependent proof.** The order of "timer fired" and "ready heard" is chosen by a Node test; the page test is a
+   smoke test whose break does not turn on that order (a deadline by the clock). Proven idle and beside six busy loops.
+6, 9. Odd uint16 index lists are padded to 4; mipmaps need no usage said; a recovery onto a device that offers less than
+   `rhi.caps` or `rhi.formats` said is refused and ends on the reload screen.
+7. **Unheld refusals.** `refusals.test` runs the layer's Node tests under block coverage and names any refusal never reached.
+   Coverage cannot see a refusal shadowed by a second one, so each of the 270 sites was also disabled alone once (scratch
+   script, not kept): one was unheld (`beginFrame` after dispose), and has its row. `msaa-write` and `msaa-read` could never
+   fire (such a texture has neither copy usage, `msaa-usage`) and are removed.
+8. **Stencil reference** is held by the `stencil` scene. **`half()`**: the finding's "readbacks of half floats truncate" does
+   not hold on a driver: GL reads a half target out as exactly the stored half, so the rounding term could not change a byte.
+   It is removed, and every one of the 65536 halves is held to come back as itself (`rhi-webgl2.test`).
+
+**Also.** The leak run warms the uniform ring before it counts, as the soak did: the new scene changed the shuffle, and a
+page more in one of the three sets read as a leak.
+
+**Times:** `npm test` 604 tests, 7 min 30 s (limit 8: little room left for new browser tests).
+
+**For pass 4** (from the critic): one `stream.alloc` is at most 256 KiB, so 100,000 instances go in several draws or in
+buffers of the renderer's own. An asset's value keeps its identity, so materials may make their bind groups once.
