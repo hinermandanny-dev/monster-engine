@@ -60,6 +60,11 @@ He wants to see new ideas. Write stories 2 to 5 fresh, to the direction below. D
   illicit activity, and big plans to use them to support an organization, the way Lance caught the Johto beasts to win the
   war against Kanto.
 
+## For the critics of story 1 (owner's question, 26 Dec)
+Why are towns taken over at all if the Champion decides the Line? Anyone with eight badges can challenge for the title, so
+Team Hearth needs no town to end the Line. Weigh this hole. A suggestion, not a rule: the Champion can move the Line only
+with the backing of most town holders, so every seat is a vote worth fighting, bribing, blackmailing or rigging for.
+
 ## His fangame: the forest, not the trees (using its ideas is optional)
 The owner's own plot, the clearest sign of what he is looking for. Take its **feel**, not its scenes, names or choices.
 **It is not a formula the five must follow; he was only thinking aloud. The point is that each of the five is different.** The player's place
