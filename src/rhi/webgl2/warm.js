@@ -10,7 +10,7 @@ const SIZE = 4, VERTICES = 3;
 // What each kind of texture binding is given.
 const FORMAT = { float: 'rgba8unorm', 'unfilterable-float': 'rgba8unorm', uint: 'rgba8uint', depth: 'depth16unorm' };
 
-export function createWarmup(gl, glc, state, textures, diag) {
+export function createWarmup(gl, glc, state, textures, drain) {
   let uniforms = null, vertices = null;
   const dummies = new Map(), samplers = new Map();
 
@@ -79,13 +79,6 @@ export function createWarmup(gl, glc, state, textures, diag) {
     return vao;
   }
 
-  // What GL holds from before is not this draw's. It is kept for the report, not thrown away.
-  function earlier() {
-    for (let e = gl.getError(); e !== gl.NO_ERROR && e !== gl.CONTEXT_LOST_WEBGL; e = gl.getError()) {
-      diag.warn('driver', `GL error 0x${e.toString(16)} was waiting before a warm-up draw`);
-    }
-  }
-
   return {
     // pipeline: as glPipeline made it. desc: the pipeline's descriptor. Throws where the driver will not draw with it.
     draw(pipeline, desc) {
@@ -111,7 +104,8 @@ export function createWarmup(gl, glc, state, textures, diag) {
         state.stencilMask(0, 0xff);
         state.stencilMask(1, 0xff);
         applyPipeline(gl, state, pipeline, 0);
-        earlier();
+        // What GL holds from before is not this draw's.
+        drain('before a warm-up draw');
         gl.drawArraysInstanced(pipeline.mode, 0, VERTICES, 1);
         const error = gl.getError();
         if (error !== gl.NO_ERROR && error !== gl.CONTEXT_LOST_WEBGL) throw new RhiError('draw', `the first draw with it raised GL error 0x${error.toString(16)}`);

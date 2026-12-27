@@ -18,7 +18,7 @@ const LIMIT_NAMES = {
   storageBindingSize: 'maxStorageBufferBindingSize', dispatchSize: 'maxComputeWorkgroupsPerDimension',
 };
 
-export async function openWebGPU({ gpu, diag, validate, timings, onLost }) {
+export async function openWebGPU({ gpu, diag, validate, timings, timers, onLost }) {
   if (!gpu) throw new RhiError('no-webgpu', 'this browser has no WebGPU');
   const adapter = await gpu.requestAdapter({ powerPreference: 'high-performance' });
   if (!adapter) throw new RhiError('no-webgpu', 'WebGPU offers no adapter');
@@ -81,9 +81,22 @@ export async function openWebGPU({ gpu, diag, validate, timings, onLost }) {
   const checkedWriteBuffer = (record, offset, bytes, from, length) => scoped(record.label, () => device.queue.writeBuffer(record.native, offset, bytes, from, length));
   const checkedWriteTexture = (label, bytes) => scoped(label, () => device.queue.writeTexture(to, bytes, layout, size));
 
+  const supported = { features: [...adapter.features].sort(), limits: {} };
+  // Its limits are properties of the prototype: for..in finds them, Object.keys does not.
+  for (const name in adapter.limits) supported.limits[name] = adapter.limits[name];
+
   return {
     ...encoding,
     name: 'webgpu',
+    supported,
+    // Errors come here by themselves, as events: there is nothing to ask for.
+    drain() {},
+    // Once what was submitted has run, and a task later, the events of it have been delivered.
+    async drainErrors() {
+      await device.queue.onSubmittedWorkDone();
+      await this.checked();
+      await new Promise((done) => timers.setTimeout(done, 0));
+    },
     // Separate from opening: a canvas that has given a WebGPU context never gives another kind, so it is asked only once this
     // backend is the one. `readable` is for the tests' and the boot probe's canvases.
     configure(canvas, readable) {

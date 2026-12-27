@@ -20,6 +20,18 @@ export const CONTEXT_ATTRIBUTES = { alpha: false, antialias: false, depth: false
 export const EXTENSIONS = ['EXT_color_buffer_float', 'OES_texture_float_linear', 'EXT_float_blend', 'OES_draw_buffers_indexed',
   'EXT_clip_control', 'KHR_parallel_shader_compile', 'EXT_texture_filter_anisotropic', 'EXT_disjoint_timer_query_webgl2',
   ...new Set(Object.values(FAMILIES).flatMap(([, linear, srgb]) => (srgb ? [linear, srgb] : [linear])))];
+// Without `validate` the driver is asked for its errors every so many frames: a round trip each, so not at every call.
+export const DRAIN_FRAMES = 60;
+// The limits a saved report lists, all that WebGL2 has a name for.
+const DRIVER_LIMITS = ['MAX_3D_TEXTURE_SIZE', 'MAX_ARRAY_TEXTURE_LAYERS', 'MAX_COLOR_ATTACHMENTS', 'MAX_COMBINED_FRAGMENT_UNIFORM_COMPONENTS',
+  'MAX_COMBINED_TEXTURE_IMAGE_UNITS', 'MAX_COMBINED_UNIFORM_BLOCKS', 'MAX_COMBINED_VERTEX_UNIFORM_COMPONENTS', 'MAX_CUBE_MAP_TEXTURE_SIZE',
+  'MAX_DRAW_BUFFERS', 'MAX_ELEMENT_INDEX', 'MAX_ELEMENTS_INDICES', 'MAX_ELEMENTS_VERTICES', 'MAX_FRAGMENT_INPUT_COMPONENTS',
+  'MAX_FRAGMENT_UNIFORM_BLOCKS', 'MAX_FRAGMENT_UNIFORM_COMPONENTS', 'MAX_FRAGMENT_UNIFORM_VECTORS', 'MAX_PROGRAM_TEXEL_OFFSET',
+  'MAX_RENDERBUFFER_SIZE', 'MAX_SAMPLES', 'MAX_SERVER_WAIT_TIMEOUT', 'MAX_TEXTURE_IMAGE_UNITS', 'MAX_TEXTURE_LOD_BIAS', 'MAX_TEXTURE_SIZE',
+  'MAX_TRANSFORM_FEEDBACK_INTERLEAVED_COMPONENTS', 'MAX_TRANSFORM_FEEDBACK_SEPARATE_ATTRIBS', 'MAX_TRANSFORM_FEEDBACK_SEPARATE_COMPONENTS',
+  'MAX_UNIFORM_BLOCK_SIZE', 'MAX_UNIFORM_BUFFER_BINDINGS', 'MAX_VARYING_COMPONENTS', 'MAX_VARYING_VECTORS', 'MAX_VERTEX_ATTRIBS',
+  'MAX_VERTEX_OUTPUT_COMPONENTS', 'MAX_VERTEX_TEXTURE_IMAGE_UNITS', 'MAX_VERTEX_UNIFORM_BLOCKS', 'MAX_VERTEX_UNIFORM_COMPONENTS',
+  'MAX_VERTEX_UNIFORM_VECTORS', 'MAX_VIEWPORT_DIMS', 'MIN_PROGRAM_TEXEL_OFFSET', 'UNIFORM_BUFFER_OFFSET_ALIGNMENT'];
 // For tests and diagnosis: behave as a driver without the extension.
 const FORCED = { noClipControl: 'EXT_clip_control', noParallelCompile: 'KHR_parallel_shader_compile', noDrawBuffersIndexed: 'OES_draw_buffers_indexed' };
 
@@ -100,14 +112,18 @@ function openContext(gl, { diag, validate, force, timers, now, stats, timings })
   const targets = createTargets(gl, state, () => present.surface());
   const vertex = createVertexArrays(gl, state);
   const readback = createReadback(gl, glc, state, targets, fallback, timers);
-  const warm = createWarmup(gl, glc, state, textures, diag);
+  // Every error GL holds, into the log under `label`.
+  function drain(label) {
+    for (let i = 0, error = gl.getError(); i < 64 && error && error !== gl.CONTEXT_LOST_WEBGL; i++, error = gl.getError()) {
+      diag.error('driver', `GL error 0x${error.toString(16)}`, label);
+    }
+  }
+  const warm = createWarmup(gl, glc, state, textures, drain);
   const compiler = createCompiler({ gl, state, parallel: ext.get('KHR_parallel_shader_compile') ?? null, clipControl: !!clip, vertex, warm, timers, now });
 
   // The driver's own check of what was just asked, so that an error names the object.
   function check(label) {
-    if (!validate) return;
-    const error = gl.getError();
-    if (error !== gl.NO_ERROR && error !== gl.CONTEXT_LOST_WEBGL) diag.error('driver', `GL error 0x${error.toString(16)}`, label);
+    if (validate) drain(label);
   }
 
   const copies = createCopies(gl, glc, state, targets, textures);
@@ -160,8 +176,18 @@ function openContext(gl, { diag, validate, force, timers, now, stats, timings })
   const renderer = String(gl.getParameter(debug ? debug.UNMASKED_RENDERER_WEBGL : gl.RENDERER));
   const vendor = String(gl.getParameter(debug ? debug.UNMASKED_VENDOR_WEBGL : gl.VENDOR));
 
+  const supported = { features: [...(gl.getSupportedExtensions() ?? [])].sort(), limits: {} };
+  for (const name of DRIVER_LIMITS) {
+    const value = gl[name] === undefined ? undefined : gl.getParameter(gl[name]);
+    if (value !== undefined && value !== null) supported.limits[name] = ArrayBuffer.isView(value) ? [...value] : value;
+  }
+  let frames = 0;
+
   return {
     name: 'webgl2',
+    supported,
+    drain,
+    async drainErrors() { drain('asked for'); },
     gl,
     info: { vendor, renderer, version: String(gl.getParameter(gl.VERSION)), software: /swiftshader|llvmpipe|software/i.test(renderer) },
     features: new Set(ext.keys()), limits,
@@ -199,7 +225,13 @@ function openContext(gl, { diag, validate, force, timers, now, stats, timings })
     surfaceTexture: () => present.surface(),
     readCanvas: readback.readCanvas,
     // The surface keeps its picture here; WebGPU's starts each frame empty, so the first pass to load it finds it so.
-    beginFrame() { frame.fresh = true; },
+    beginFrame() {
+      frame.fresh = true;
+      if (!validate && ++frames >= DRAIN_FRAMES) {
+        frames = 0;
+        drain('within the last frames');
+      }
+    },
     createEncoder: () => createRecorder(stats),
     submit(encoders, count) {
       let shown = false;

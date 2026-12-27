@@ -185,7 +185,8 @@ test('an error left from before a warm-up is kept, and not blamed on the pipelin
   const good = s.pipeline('good', s.module('m'));
   await s.finish();
   assert.equal(good.state, 'ready');
-  assert.match(s.rhi.diag.entries().find((e) => e.code === 'driver').message, /0x501 was waiting before a warm-up draw/);
+  const { level, label, message } = s.rhi.diag.entries().find((e) => e.code === 'driver');
+  assert.deepEqual([level, label, message], ['error', 'before a warm-up draw', 'GL error 0x501']);
 });
 
 test('a program that holds or reads what nothing would give is refused by name', async () => {

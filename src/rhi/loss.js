@@ -19,8 +19,8 @@ const RECORDS = ['begin', 'beginPass', 'beginComputePass', 'setPipeline', 'setBi
 export const NO_ENCODER = Object.freeze(Object.fromEntries(RECORDS.map((name) => [name, nothing])));
 
 // The backend while there is none. What describes the lost one stays, for the report and for what is created meanwhile.
-export function lostDevice({ name, info, features, limits, caps, screen }) {
-  return { name, info, features, limits, caps, screen,
+export function lostDevice({ name, info, features, limits, supported, caps, screen }) {
+  return { name, info, features, limits, supported, caps, screen, drain: nothing, drainErrors: async () => {},
     create: () => null, destroy: nothing, createView: () => null, writeBuffer: nothing, writeTexture: nothing, beginFrame: nothing,
     createEncoder: () => NO_ENCODER, submit: nothing, surfaceTexture: () => null,
     readTexture: gone, readBuffer: (label) => gone(label), readCanvas: (label) => gone(label),

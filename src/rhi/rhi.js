@@ -65,7 +65,7 @@ function checkLimits(limits) {
 
 async function openBackend({ backend, gpu, canvas, diag, validate, force, readableSurface, timers, now, stats, timings, listener }) {
   const backends = {
-    webgpu: () => openWebGPU({ gpu, diag, validate, timings, onLost: listener() }),
+    webgpu: () => openWebGPU({ gpu, diag, validate, timings, timers, onLost: listener() }),
     webgl2: () => openWebGL2({ canvas, diag, validate, force, timers, now, stats, timings, onLost: listener() }),
   };
   // A backend whose driver offers too little is one that could not be opened.
@@ -548,15 +548,19 @@ export async function createRhi({ canvas, gpu, backend = 'auto', validate = fals
     },
 
     report: () => records.report(),
+    // Waits until the driver has said what it has to say of the work submitted so far; it is in diag then.
+    drainErrors: () => device.drainErrors(),
+
     // Everything a saved report needs to explain a picture that is wrong or missing.
     describe() {
+      device.drain('before the report');
       const totals = records.report();
       const pipelines = { pending: 0, ready: 0, failed: [] };
       for (const r of records.values()) {
         if (r.wrapper.state === 'failed') pipelines.failed.push({ label: r.label, error: r.wrapper.error.message });
         else if (r.wrapper.state) pipelines[r.wrapper.state]++;
       }
-      return { backend: device.name, state: recovery.state, losses: recovery.losses, reason: rhi.reason, boot, validating: validate, internalResources: totals.internal, info: { ...device.info }, features: [...device.features].sort(), limits: { ...device.limits },
+      return { backend: device.name, state: recovery.state, losses: recovery.losses, reason: rhi.reason, boot, validating: validate, internalResources: totals.internal, info: { ...device.info }, features: [...device.features].sort(), limits: { ...device.limits }, supported: device.supported,
         caps: { ...device.caps }, formats: [...support.keys()], errorCount: diag.errors, log: diag.entries(), timings: { ...timings.values },
         resources: { count: totals.count, bytes: totals.bytes, byKind: totals.byKind }, pipelines, stats: { ...stats },
         surface: surface && { format: surface.format, width: canvas.width, height: canvas.height } };

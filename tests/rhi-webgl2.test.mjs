@@ -530,3 +530,55 @@ test('dispose leaves no GL object behind', async () => {
   s.rhi.dispose();
   assert.deepEqual([...s.fake.objects].map((o) => o.kind), []);
 });
+
+// The shipped page validates nothing, and a black screen there has to show in the one report that is saved.
+const driver = (rhi) => rhi.diag.entries().filter((e) => e.code === 'driver').map((e) => [e.level, e.label, e.message, e.count]);
+async function shipped() {
+  const { rhi, fake } = await fakeRhi('webgl2', { validate: false });
+  const buffer = rhi.createBuffer({ label: 'b', size: 16, usage: B.VERTEX | B.COPY_DST });
+  const frames = (n) => { for (let i = 0; i < n; i++) { assert.ok(rhi.beginFrame()); rhi.endFrame(); } };
+  const raise = () => { fake.fail('bufferSubData', fake.gl.INVALID_ENUM); rhi.queue.writeBuffer(buffer, 0, new Uint8Array(16)); };
+  return { rhi, fake, frames, raise };
+}
+
+test('without validate an error of the driver is in the log within a second of frames, and is not asked for every frame', async () => {
+  const s = await shipped();
+  let asked = 0;
+  const real = s.fake.gl.getError;
+  s.fake.gl.getError = () => { asked++; return real(); };
+  s.raise();
+  s.frames(59);
+  assert.equal(asked, 0);
+  s.frames(1);
+  assert.deepEqual(driver(s.rhi), [['error', 'within the last frames', 'GL error 0x500', 1]]);
+  s.raise();
+  s.frames(60);
+  assert.equal(s.rhi.diag.errors, 2);
+});
+
+test('without validate the report holds the errors the driver has not been asked for yet', async () => {
+  const s = await shipped();
+  s.raise();
+  const said = s.rhi.describe();
+  assert.equal(said.errorCount, 1);
+  assert.ok(said.log.some((e) => e.label === 'before the report' && /0x500/.test(e.message)), JSON.stringify(said.log));
+  s.raise();
+  await s.rhi.drainErrors();
+  assert.equal(s.rhi.diag.errors, 2);
+});
+
+test('the report lists every extension and every limit the driver has, not only what is used', async () => {
+  const { rhi } = await fakeRhi('webgl2', { gl: { extensions: ['EXT_color_buffer_float', 'WEBGL_nobody_asks'], parameters: { MAX_RENDERBUFFER_SIZE: 4321 } } });
+  const { supported, features } = rhi.describe();
+  assert.deepEqual(supported.features, ['EXT_color_buffer_float', 'WEBGL_nobody_asks']);
+  assert.deepEqual(features, ['EXT_color_buffer_float']);
+  assert.equal(supported.limits.MAX_RENDERBUFFER_SIZE, 4321);
+});
+
+test('on WebGPU the report lists every feature and limit of the adapter', async () => {
+  const { rhi } = await fakeRhi('webgpu', { gpu: { features: ['texture-compression-bc', 'nobody-asks'], limits: { maxBindingsPerBindGroup: 4321 } } });
+  const { supported, features } = rhi.describe();
+  assert.deepEqual(supported.features, ['nobody-asks', 'texture-compression-bc']);
+  assert.deepEqual(features, ['texture-compression-bc']);
+  assert.equal(supported.limits.maxBindingsPerBindGroup, 4321);
+});

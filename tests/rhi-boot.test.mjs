@@ -59,6 +59,17 @@ test('a browser without WebGPU is noted quietly, a backend that fails its check 
   assert.deepEqual(m.written.filter((w) => w.code === 'backend-refused').map((w) => [w.level, w.message.split(':')[0]]), [['info', 'webgpu'], ['warn', 'webgl2']]);
 });
 
+test('an error the driver raises fails its step, also when nothing else asks for it', async () => {
+  const m = machine({ webgpu: false });
+  m.b.fail('drawElementsInstanced', m.b.gl.INVALID_ENUM);
+  m.b.fail('drawElements', m.b.gl.INVALID_ENUM);
+  const error = await refused(bootRhi(m.options));
+  const tried = error.boot.tried[1], step = tried.steps.at(-1);
+  assert.equal(step.name, 'no error from the driver');
+  assert.ok(step.got[0] > 0 && !step.ok, JSON.stringify(step));
+  assert.ok(tried.log.some((e) => e.code === 'driver' && /0x500/.test(e.message)), JSON.stringify(tried.log));
+});
+
 test('a driver that never answers is given up', async () => {
   const m = machine({ webgpu: false });
   // The rhi's own timers run; only the check's long one comes at once.

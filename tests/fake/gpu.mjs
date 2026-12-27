@@ -172,6 +172,7 @@ export function fakeGpu({ features = ALL_FEATURES, limits = {}, adapter = true, 
     createRenderPipelineAsync(desc) { return compile('createRenderPipelineAsync', desc); },
     createComputePipelineAsync(desc) { return compile('createComputePipelineAsync', desc); },
     queue: {
+      async onSubmittedWorkDone() { calls.push(['onSubmittedWorkDone']); },
       writeBuffer(buffer, offset, data, from = 0, length = data.length - from) { call('writeBuffer', buffer, offset, data.slice(from, from + length)); alive(buffer, own); },
       // The descriptors are the caller's to refill, so copies of what they said are kept.
       writeTexture(dst, data, layout, size) { call('writeTexture', { ...dst, origin: [...dst.origin] }, data, { ...layout }, [...size]); alive(dst.texture, own); },
@@ -216,7 +217,7 @@ export function fakeGpu({ features = ALL_FEATURES, limits = {}, adapter = true, 
       if (!adapter) return null;
       let spent = false;
       return {
-        features: new Set(features), info: { vendor: 'fake', architecture: 'none', device: '', description: 'a fake adapter' },
+        features: new Set(features), limits: { ...DEFAULT_LIMITS, ...limits }, info: { vendor: 'fake', architecture: 'none', device: '', description: 'a fake adapter' },
         requestDevice: async (desc) => {
           if (spent) throw new Error('the adapter has given its device');
           spent = true;

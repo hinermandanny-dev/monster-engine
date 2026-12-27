@@ -145,6 +145,16 @@ async function round(n, turns) {
   return { made, cancelled: [...cancelled] };
 }
 
+// The ring keeps the most pages a frame ever took, in the set of that frame: given more than any scene takes, in all three
+// sets, its number is settled before anything is measured, whatever order the scenes come in.
+function warmRing() {
+  for (let n = 0; n < 3; n++) {
+    rhi.beginFrame();
+    for (let i = 0; i < 8; i++) rhi.uniforms.alloc(256 * 1024);
+    rhi.endFrame();
+  }
+}
+
 export async function start(backend) {
   // No number of forced losses is to end in dead.
   await open(backend, {}, { lossLimit: { count: 1e9, window: 1 } });
@@ -153,6 +163,7 @@ export async function start(backend) {
   rng = new Rng('leak', 1);
   lasting = rhi.createShaderModule({ label: 'lasting', wgsl: WGSL, glsl: { vertex: `#version 300 es\n${GLSL.vertex}`,
     fragment: `#version 300 es\nprecision highp float;\n${GLSL.fragment}` }, gl: { blocks: { Tint: [0, 0] }, textures: {}, firstInstance: null } });
+  warmRing();
 }
 
 // -> what there is after a round: the natives not given back, and what the rhi counts.
@@ -167,13 +178,7 @@ export async function churn(n, turns) {
 // A long run of drawing with the device taken away, at a random operation of a build or a draw and now and then again while
 // it comes back. A few scenes stay built across the losses and are drawn again. -> { drawn, lost, wrong, count, errors }
 export async function soak(turns) {
-  // The ring keeps the most pages a frame ever took: given more than any scene takes, its number is settled before anything
-  // is measured.
-  for (let n = 0; n < 3; n++) {
-    rhi.beginFrame();
-    for (let i = 0; i < 8; i++) rhi.uniforms.alloc(256 * 1024);
-    rhi.endFrame();
-  }
+  warmRing();
   const scenes = SCENES.filter((s) => !lacks(rhi, s).length), alive = [], wrong = [], before = rhi.describe().losses.length;
   let drawn = 0, left = 0;
   // Once armed it fires once: a scene of thousands of operations would never end if it were lost every few hundred.

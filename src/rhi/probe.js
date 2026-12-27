@@ -120,7 +120,12 @@ export async function runProbe(rhi, { timers = globalThis, timeout = PROBE_TIMEO
   const drawn = async () => {
     for (;;) {
       await rhi.whenReady();
-      try { return await draw(rhi); }
+      try {
+        const steps = await draw(rhi);
+        // The check asks: without `validate` nothing else may have looked yet.
+        await rhi.drainErrors();
+        return steps;
+      }
       catch (e) { if (e.code !== 'lost') throw e; }
     }
   };

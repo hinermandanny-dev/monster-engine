@@ -190,6 +190,21 @@ test('graphics that keep being lost end on the fault screen with a way to reload
 test('graphics that keep being lost end on the fault screen with a way to reload on webgl2 in chrome', (t) => dead(t, CONFIGURATIONS[1]));
 test('graphics that keep being lost end on the fault screen with a way to reload on webgl2 in firefox', (t) => dead(t, CONFIGURATIONS[2]));
 
+// A driver that draws rightly and raises all the same. Without `validate`, as shipped, only the self-check's own question
+// finds it.
+test('a driver that raises errors while drawing rightly is refused by the self-check in chrome', async (t) => {
+  const built = await builtPage(t), page = await browser('chrome');
+  const raising = before(built.html, `const real = WebGL2RenderingContext.prototype.drawElementsInstanced, plain = WebGL2RenderingContext.prototype.drawElements;
+    for (const [name, draw] of [['drawElementsInstanced', real], ['drawElements', plain]]) {
+      WebGL2RenderingContext.prototype[name] = function (...a) { draw.apply(this, a); this.enable(0); };
+    }`);
+  await page.goto(`${variant(t, raising)}?backend=webgl2`);
+  await until(page, 'ME.fault() !== null', 'the raising driver was taken', 30_000);
+  const said = await page.eval('ME.report()');
+  assert.match(said, /failed at \\?"no error from the driver\\?"/);
+  assert.match(said, /GL error 0x500/);
+});
+
 async function reported(t, { kind, query, backend }) {
   const page = await running(t, kind, query);
   await page.eval(`(() => { try { ME.graphics.graphics.rhi.createBuffer({ label: 'a buffer of no size', size: -1, usage: 8 }); } catch {} })()`);
@@ -200,6 +215,9 @@ async function reported(t, { kind, query, backend }) {
   assert.ok(said.reason && said.info.vendor !== undefined && said.pixelRatio > 0 && said.surface.width > 1 && said.surface.format);
   assert.ok(said.limits.textureSize2d >= 4096 && said.features.length > 0 && said.validating === false);
   assert.equal(said.boot.steps.length, 7);
+  // All the driver has, not only what was asked for; every limit WebGL2 names.
+  assert.ok(said.features.every((f) => said.supported.features.includes(f)) && said.supported.features.length >= said.features.length);
+  assert.ok(Object.keys(said.supported.limits).length >= (backend === 'webgl2' ? 39 : 25), Object.keys(said.supported.limits).join());
   assert.equal(said.errorCount, 1);
   assert.ok(said.log.some((entry) => entry.message.includes('a buffer of no size')), JSON.stringify(said.log));
   assert.deepEqual([said.resources.count, said.pipelines.failed, said.stats.skippedDraws], [0, [], 0]);
@@ -212,7 +230,7 @@ async function suite(t, { kind, query, backend }) {
   const page = await running(t, kind, `${query}${query ? '&' : '?'}conformance&validate`);
   await until(page, "/right/.test(document.querySelector('#conformance h2')?.textContent)", 'the suite never ended', 120_000);
   const skipped = backend === 'webgpu' ? 0 : 1;
-  assert.equal(await page.eval("document.querySelector('#conformance h2').textContent"), `Conformance: ${27 - skipped} right, 0 wrong, ${skipped} not run here`);
+  assert.equal(await page.eval("document.querySelector('#conformance h2').textContent"), `Conformance: ${28 - skipped} right, 0 wrong, ${skipped} not run here`);
   assert.equal(await page.eval('ME.graphics.graphics.describe().validating'), true);
   // Every picture is one the browser could read, and the orientation scene's is the right way up.
   await until(page, "[...document.images].every((i) => i.complete)", 'pictures never loaded');

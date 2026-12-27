@@ -25,5 +25,5 @@
   {"file": "src/rhi/rhi.js", "find": "catch (e) { diag.error(codeOf(e, 'threw'), e.message, ''); throw e; }", "replace": "catch (e) { throw e; }", "why": "a refusal is not kept for the report"},
   {"file": "src/rhi/rhi.js", "find": "} catch (e) { device.detach(); device.dispose(); throw e; }", "replace": "} catch (e) { throw e; }", "why": "a refused device is not given back"},
   {"file": "src/rhi/types.js", "find": "(typeof error.code === 'string' ? error.code : fallback)", "replace": "(error.code ?? fallback)", "why": "a browser refusal is kept under a number"},
-  {"file": "src/rhi/validate.js", "find": "!module.record.desc.glsl.fragment) fail", "replace": "!module.record.desc.glsl.fragment && desc.fragment.targets?.length) fail", "why": "a fragment stage without GLSL is taken when it has no target", "test": "every shader and pipeline rule is refused by its name in webgl2"}
+  {"file": "src/rhi/validate.js", "find": "!module.record.desc.glsl.fragment) fail", "replace": "!module.record.desc.glsl.fragment && desc.fragment.targets?.length) fail", "why": "a fragment stage without GLSL is taken when it has no target"}
 ]
