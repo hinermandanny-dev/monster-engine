@@ -1,123 +1,137 @@
-# Pass 02, foundation-gpu: critique (second)
+# Pass 02, foundation-gpu: critique (third)
 
-**Verdict: FAIL.** A browser that never answers leaves the page "starting" or "restoring" for good (1). A destroyed sampler
-draws wrongly on WebGL2 and turns a material black on WebGPU after a loss (2). The two backends do not refuse the same
-things (3). A multisampled picture cannot reach a BGRA screen on WebGPU (4). Seven deliberate breaks pass the suite (5).
+**Verdict: FAIL.** `npm run prove` came out red (1). A wrong binding works on WebGL2 and fails on WebGPU, or draws black on
+WebGL2 with nothing said (2). The shipped WebGL2 page drops draws without a word (3). The queue, copy and view calls
+allocate on every call (4). Encoders that are not submitted are kept for good (5).
 
 ## What was run
-- `npm test`: 604 of 604 green, 5 min 30 s. `npm run prove`: 786 breaks in 56 files, all caught.
+- `npm test`: 641 of 641 green. `npm run prove`: **exit 1**, `tests/fault.test.mjs: not green to begin with`, so its breaks
+  were skipped in that run; `npm run prove -- fault` afterwards caught all 21. The full run took 38 min 44 s.
+- Sixteen deliberate breaks in a scratch copy (replay, ring, uploads, copies, textures, deadline, boot, probe, asset
+  loader, surface). Fifteen turn Node tests of the hardware layer red, the sixteenth (a resolve into the screen that is
+  never presented) turns the browser conformance tests red. None got through.
 - Probes in Chrome WebGPU, Chrome WebGL2 and Firefox WebGL2 through the repository's harness, and on its fakes.
-- Twenty deliberate breaks in a scratch copy (finding 5).
-- Pictures: every conformance picture of Chrome WebGPU on contact sheets, the other three configurations compared with it
-  by number (none differs by more than 2), and screen shots. The compute scene's two pictures exist on WebGPU only, as
-  they should. They are test patterns; ART-BAR's look has nothing to judge yet.
-- The first critique's findings have tests that pass and are proven. I did not probe each one again.
+- Every conformance picture of Chrome WebGPU on contact sheets, the other three configurations compared with it by number
+  (none differs by more than 2; the compute pictures are WebGPU's alone), and screen shots. They are test patterns: ART-BAR
+  has nothing to judge yet.
+- The second critique's findings have tests and breaks. I did not probe each one again.
 
 ## Findings, worst first
 
-### 1. A graphics request that never answers hangs the game, at boot and after a loss
-`openWebGPU` awaits `requestAdapter` and `requestDevice` with no deadline (`rhi/webgpu/backend.js:23, 26`). The 30 s limit
-in `probe.js` starts only once a device exists, and `loss.js` waits on `host.open` with none.
+### 1. The proof is not green: a page test fails about one run in three
+`the report can be saved and copied in chrome` (`tests/fault.test.mjs:75`).
 
-Probe, built page in Chrome, one of the two calls replaced by a promise that never settles:
-
-| | after 45 s |
+| Tree, whole file run 24 times | failed |
 |---|---|
-| boot, `requestAdapter` hangs | panel "starting", no fault screen, no console line, report `"not up yet"` |
-| boot, `requestDevice` hangs | the same |
-| game running, device lost, `requestAdapter` hangs | "lost (destroyed), bringing it back", state `restoring`, simulation paused, no fault screen |
+| this branch | 8 |
+| `origin/main` | 1 |
 
-WebGL2 is never tried. This is the black screen the pass calls hard, and the one saved report says nothing: not which call,
-not which adapter. The code's own rule, "a driver that never answers is one that does not work", stops short of the calls
-most likely to be left unanswered.
+The difference, printed from a failing run: `determinism: checking` in the saved report, `determinism: match` in the one it
+is compared with. In the page script (line 83) `saved: await blob.text()` comes before `whole: ME_FAULT.report()`, so the
+second report is made a turn later than the first, and the determinism job can answer in between. The race came from pass 1;
+with this pass's graphics starting beside it, it is hit far more often. A pass merges only with green tests and proven
+checks, and `npm test` here was green by luck.
 
-**Fixed looks like:** a deadline on opening a backend, on the injected timers. At boot it falls back to WebGL2 and names the
-call that did not answer; in recovery it counts as a failed try and ends in `dead`. The report says which step is under way
-while boot is not done. Tests for all three rows of the table.
+**Fixed looks like:** `whole` taken before the first `await` (both reports in one task). Then the file run some tens of
+times, and `npm run prove` green as a whole.
 
-### 2. A sampler can be destroyed under a bind group
-`createBindGroup` holds only the layout (`rhi/rhi.js:422`). Buffers and textures are checked at draw
-(`passcheck.js`, `sampled`), samplers are neither held nor checked. In WebGPU a group keeps its sampler alive.
-
-Probe: texels red and green, a nearest clamping sampler, sampled at u = 0; then `sampler.destroy()` with the group kept.
+### 2. The two backends do not agree on what a bind group layout means
+The plan's own rule (section 2) is that a mistake made on one machine does not first appear on another. Probed with
 `validate` on:
 
-| | before | after |
+| Mistake | WebGL2, Chrome and Firefox | Chrome WebGPU |
 |---|---|---|
-| Chrome WebGPU | 255,0,0 | 255,0,0 |
-| Chrome WebGL2 | 255,0,0 | **128,128,0**, no error |
-| Firefox WebGL2 | 255,0,0 | **128,127,0**, no error |
+| uniform block read by the fragment shader, layout says `visibility: VERTEX` | pipeline `ready`, draws right, no error | pipeline `failed` |
+| the same for a texture and its sampler | `ready`, draws right, no error | `failed` |
+| layout says `viewDimension: '2d'`, shader declares `sampler2DArray` | `ready`, **draws black, no error, nothing in the log** | `failed` |
+| a group set at an index the pipeline does not use, holding the pass's own attachment | draws right | command buffer refused, the pass is lost |
 
-WebGL2 deletes the GL sampler and draws with the texture's default one. Then a device loss: on WebGPU the group cannot be
-made again ("Failed to read the 'resource' property"), every draw with it fails from then on, and the picture stays black
-("No bind group set at group index 0"). A material system that releases a shared sampler, or a pass that destroys its
-sampler before its group, meets this. "Losing the device ... recovered in full" does not hold for it.
+The first is the commonest binding slip there is: written on the 2200G it looks finished, and the material is missing on the
+RX 6800 and the RTX 3060. The third is a black surface on the 2200G that one saved report cannot explain. Pass 3 and every
+material after it build on these layouts.
 
-**Fixed looks like:** the group holds its samplers (their records among its `deps`), so that the native object lives as long
-as the group does and is made again before it. A scene or test on both backends: destroy the sampler, draw, lose, draw.
+**Fixed looks like:** refused at link time on WebGL2 (`UNIFORM_BLOCK_REFERENCED_BY_VERTEX_SHADER` / `_FRAGMENT_SHADER` for
+blocks, the stage's source for textures, the type from `getActiveUniform` against `viewDimension` and `sampleType`, in
+`programs.js`); the validator looks at every group that is set, not only those of the pipeline's layout (`passcheck.js:236`).
+For the class: a real-driver test that takes wrong layouts to all three drivers and requires the same answer from each.
 
-### 3. The portable rules are not the same on both backends
-Plan section 2: "what WebGL2 cannot do is refused on WebGPU too, so a mistake made on the RX 6800 does not first appear on
-the 2200G". The other direction is open: each of these is accepted by the validator, works on WebGL2 (the 2200G's path, and
-so where it would be written) and fails on WebGPU.
+### 3. The shipped WebGL2 page drops draws and says nothing
+`validate` is off on the shipped page (`app/graphics.js:20`). Three frames of each, then `drainErrors()` and `describe()`:
 
-| Accepted with `validate` on | WebGL2, both browsers | Chrome WebGPU |
+| Draw | WebGL2, both browsers | Chrome WebGPU |
 |---|---|---|
-| resolve of a multisampled `r32float` | the value, 7 | 0; "does not support being used as resolve target" |
-| `alphaToCoverageEnabled` with target 0 `rg11b10ufloat` or `r8unorm` | pipeline `ready` | pipeline `failed`: "has no alpha channel" |
-| `depthBias` on a `line-list` | pipeline `ready` | pipeline `failed` |
+| no bind group set | not made; 0 log entries, `skippedDraws` 0 | error in the log |
+| no vertex buffer set | the same | error in the log |
+| a texture of the group destroyed | made with nothing bound, black; 0 log entries | error in the log |
 
-The second is a likely one: Core is to use alpha to coverage for foliage (pass 9), and `rg11b10ufloat` is an ordinary HDR
-target. There, grass draws on the 2200G and is missing on the RX 6800.
+`webgl2/replay.js` returns from `prepare` (lines 219, 222, 223), skips an indexed draw (line 260) or skips a texture
+(`if (!native) continue`) without counting or logging anything. That is a black screen on the low target with an empty
+report: the case the pass names as hard ("design to be diagnosable from one saved report"), against plan section 17 ("counted,
+in the report; never silent").
 
-**Fixed looks like:** the three rules in `validate.js` / `passcheck.js`, refused by name on both, with rows in the refusal
-tables. For the class: a real-driver test that takes every format with every use the rhi says it allows (target, blend,
-multisample, resolve, alpha to coverage) and requires both drivers to accept it.
+**Fixed looks like:** each such draw is counted (`stats.droppedDraws`) and logged once by the pipeline's label and what was
+missing; a destroyed texture or buffer in a group drops the draw and says so. Tests with `validate: false`, and breaks.
 
-### 4. Multisampling cannot be resolved to a BGRA screen
-`bgra8unorm` "is no format a caller can create" (`validate.js`). A resolve needs a multisampled texture of the target's own
-format. So where the canvas is `bgra8unorm` there is no way to resolve into the surface, although `passcheck.js:112`
-accepts the surface as a resolve target and a pipeline may name the format.
+### 4. The layer's ordinary per-frame calls allocate
+Bytes of heap per call, `validate` off, over the repository's fakes made inert as `frame-probe.js` does (an empty encoder
+and submit measures 0); the same on both backends:
 
-Probe on the repository's fakes (their WebGPU canvas is `bgra8unorm` by default), a 4-sample texture of
-`rhi.surface.format` resolved into the surface: WebGPU `there is no format "bgra8unorm"`, WebGL2 accepted. On the real
-Chrome here the preferred format is `rgba8unorm`, so it works, and no real-driver test can see it. As far as I know (not
-measured here) desktop Chrome, on Windows in particular, commonly answers `bgra8unorm`. A multisampled pipeline and pass
-that draw straight to the screen then work on the 2200G and are refused on the other two machines.
-
-**Fixed looks like:** a texture may be made in `rhi.surface.format` for attachment use (or the surface has one format on
-both). A test with a `bgra8unorm` canvas resolves into it. No scene resolves into the surface today; one should.
-
-### 5. Seven deliberate breaks pass the whole suite
-Twenty single breaks were run against the Node tests of the hardware layer and the asset loaders; thirteen were caught. The
-other seven were then applied together and the whole of `npm test` run: 603 of 604, the one red being `proof.test` saying a
-break's `find` text no longer matches.
-
-| Break | What it would do |
+| Call | bytes |
 |---|---|
-| `app/graphics.js:31` `paused ??= clock.paused` to `=` | a second loss during recovery leaves the game paused for good |
-| `app/graphics.js:58` `size.watch(rhi.canvas)` removed | after a canvas is replaced the window's size is never followed again |
-| `rhi/timing.js:40` epoch test of `give` removed | a batch from before a loss, with dead queries, goes back into use |
-| `rhi/uploads.js:34` `raise(queue)` not called after a removal | a target keeps an urgent priority after the urgent write is done |
-| `assets/gpu.js:78` the buffer's `priority` dropped | asset priorities do nothing |
-| `rhi/webgl2/replay.js:119` `index = null` at pass start removed | without `validate`, a pass draws with the last pass's indices |
-| `rhi/webgl2/replay.js:121` `groups.fill(null)` removed | the same for bind groups |
+| `queue.writeBuffer` with a `Uint8Array` / a `Float32Array` | 128 / 224 |
+| `queue.writeTexture` | 384 |
+| `encoder.copyBufferToBuffer` / `copyTextureToTexture` | 184 / 360 |
+| `texture.createView()` (a view that is already cached) | 584 |
 
-The first has a comment in the code saying why it is there, and no test.
+Plan sections 6 and 18 promise none ("zero in our layer, measured"). The proof's frame draws through rings and streams only
+and calls none of these (`tests/golden/frame-probe.js`). Pass 4's "zero allocation per frame" meets them at once: camera and
+light blocks, a bone texture each frame, a copy of the scene for water. The causes are in this layer: a closure and a new
+byte view in `queue.writeBuffer` (`rhi.js:530`), a new region object from `validate.writeTexture`, arrays built in
+`copycheck.js` for every copy, a new key string and view description in `rhi.view` for every `createView`.
+(`setBlendConstant` and a changing depth range also cost 16 bytes a number on WebGL2, as the probe's comment admits.)
 
-**Fixed looks like:** a test and a break for each.
+**Fixed looks like:** the pattern `uploads.js` already uses (kept objects, no closure on the path), and these calls added to
+the frame of the allocation proof.
 
-### 6. Smaller, from reading, not probed
-- An asset whose `restore` fails (its `data` function throws or rejects after a loss) is logged and stays `ready` and empty
-  (`rhi.js`, `refill`). Nothing retries it and the registry cannot tell. It should become `failed`, so `retry` works.
-- A texture asset with `mipmaps` waits on `rhi.pipelinesReady()`, which is every pipeline there is (`assets/gpu.js`,
-  `finish`). Where pipelines keep being asked for, such textures wait with them. It needs only its own pipeline.
+### 5. An encoder that is not submitted is kept until a device loss
+`encoder.js:360` puts every encoder ever made into `all`, which only `reset()` (a loss) empties. Measured: 10,000 encoders
+created and never submitted keep **9,048 bytes each on WebGL2**, 856 on WebGPU. A validation error thrown while recording
+strands one too (9.8 KB a frame on WebGL2 where a frame throws). WebGPU lets a caller drop an encoder, for instance when
+there turns out to be nothing to copy; here that is a leak that `report()` and `describe()` do not show, in the pass that owns
+the leak report.
 
-## For the next passes (additive, no rewrite)
-- A multisampled depth buffer can be neither resolved nor read, and there is no read-only depth attachment. Core with MSAA
-  has no scene depth for water, contact shadows or pass 4's view of "every picture in the graph" without a second,
-  single-sample depth prepass. Pass 4 should decide that knowingly.
+**Fixed looks like:** nothing of an abandoned encoder is retained (check the generation in the encoder's own calls, or hold
+them weakly), or it is counted in the report. A test that drops encoders and measures.
 
-No finding needs the design redone; 1 to 4 are contained fixes. The verdict is FAIL because the pass's own promises (one
-contract on both, recovery in full, diagnosable from one report, resolve) do not hold in the cases above, and each gets
-dearer once renderer code relies on what WebGL2 happens to accept.
+### 6. A `restore` that never settles leaves "restoring" for good, and the report does not say so
+A buffer with `restore: () => new Promise(() => {})`, the device lost, 40 s later on both backends: `state` `restoring`,
+`doing` **null**, the only log entry is the loss. The game stays paused behind "lost, bringing it back". The notes admit the
+hang; they do not say that the report names nothing. An asset's `data` waiting on a job that never answers does this.
+
+**Fixed looks like:** `describe().doing` names the records whose `restore` is still awaited, and after a while a warning does.
+
+### 7. One break does not parse, so it proves nothing
+`tests/rhi-encode.breaks.json`, "one texture is seen through two ranges", removes `oneRange(state.groups, i, group);` and
+leaves `if (oneView)` with no statement: a `SyntaxError`. Every test of the file goes red because the module does not load,
+and `prove` counts it as caught. With `if (oneView) ;` the right test does fail, so only the break is wrong. (Of 833 breaks
+on JavaScript files it is the only one that does not parse.)
+
+**Fixed looks like:** the replacement parses.
+
+### 8. Small
+`docs/ARCHITECTURE.md` still says "Nothing is drawn yet" with sections 1, 2 and 2b built, and lists `rhi/ webgpu.js |
+webgl2.js`.
+
+## For the next passes
+- **Proof time.** `prove` takes 39 of the 60 minutes after which the brain stops it, after two passes of 35. Pass 3 or 4
+  will cross it unless breaks on browser tests are thinned or the proof is split. This pass is the largest share.
+- `uniforms.alloc` and streams give at most one 256 KiB page a call: pass 4's instance batches must be cut at pages.
+- `rhi.timings` holds only the latest value by name and there are no draw, triangle or upload-byte counters: pass 5 needs
+  both (additive).
+- While contents are restored `beginFrame` is false, so no progress picture can be drawn; all `restore` callbacks start at
+  once.
+- No scene draws depth into an array layer or a cube face and compares against it, which pass 7 will rest on.
+- Multisampled depth can be neither resolved nor read (as the second critique said): pass 4 should decide knowingly.
+
+None of this needs the design redone. 1 blocks the merge; 2 to 5 are contained fixes that get dearer once shaders, materials
+and a frame graph rest on the layer.
