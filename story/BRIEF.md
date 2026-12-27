@@ -59,14 +59,15 @@ He wants to see new ideas. Write all five stories fresh, to the direction below.
 Draft 2 was coherent but turned into a business simulator. Money, contracts and fees should not drive a plot; conflict
 between organizations and their operations should.
 
-## Drafts 1 and 2 are to be totally rewritten (27 Dec)
-On the last draft 2, which he found better than the ones before it:
+## Drafts 1 and 2 are replaced with totally new ideas (27 Dec)
+The old stories are not to be fixed or reworked. Invent new ones. The points below are lessons for any new story, from
+the last draft 2, which he found better than the ones before it:
 - Too scattered: it tries to combine several ideas and reads as scatterbrained. Give each story one clear spine.
 - The start is unrealistic. A powerful boss would not just sit there and take being arrested, and above all his Pokémon
   would not be handed out at random.
 - It overdoes the pseudo-legendaries and uses them somewhat unrealistically.
 
-Both rewrites start from nothing. Do not copy any discarded draft or read one back from the history, and do not reuse its
+Both new stories start from nothing. Do not copy any discarded draft or read one back from the history, and do not reuse its
 premise, cast, places, teams or plot.
 
 ## Ideas from him, not rules (26 Dec)
