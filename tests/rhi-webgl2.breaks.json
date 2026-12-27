@@ -51,5 +51,8 @@
   {"file": "src/rhi/webgl2/backend.js", "find": "features: [...(gl.getSupportedExtensions() ?? [])].sort()", "replace": "features: [...ext.keys()].sort()", "why": "only the extensions asked for are listed", "test": "the report lists every extension and every limit the driver has, not only what is used"},
   {"file": "src/rhi/webgpu/backend.js", "find": "features: [...adapter.features].sort()", "replace": "features: [...features].sort()", "why": "only the features asked for are listed", "test": "on WebGPU the report lists every feature and limit of the adapter"},
   {"file": "src/rhi/webgl2/readback.js", "find": ">> (14 - exponent));", "replace": ">> (13 - exponent));", "why": "the smallest halves are read back doubled", "test": "every half float there is comes back from a read as itself"},
-  {"file": "src/rhi/webgl2/readback.js", "find": "exponent = ((u >>> 23) & 255) - 112", "replace": "exponent = ((u >>> 23) & 255) - 111", "why": "halves are read back doubled", "test": "every half float there is comes back from a read as itself"}
+  {"file": "src/rhi/webgl2/readback.js", "find": "exponent = ((u >>> 23) & 255) - 112", "replace": "exponent = ((u >>> 23) & 255) - 111", "why": "halves are read back doubled", "test": "every half float there is comes back from a read as itself"},
+  {"file": "src/rhi/webgl2/replay.js", "find": "    index = null;\n    reference = 0;", "replace": "    reference = 0;", "why": "a pass draws with the indices of the pass before"},
+  {"file": "src/rhi/webgl2/replay.js", "find": "    groups.fill(null);\n    buffers.fill(null);", "replace": "    buffers.fill(null);", "why": "a pass draws with the groups of the pass before"},
+  {"file": "src/rhi/webgl2/replay.js", "find": "    groups.fill(null);\n    buffers.fill(null);", "replace": "    groups.fill(null);", "why": "a pass draws with the vertices of the pass before"}
 ]

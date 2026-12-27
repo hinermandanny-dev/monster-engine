@@ -596,3 +596,33 @@ test('every half float there is comes back from a read as itself', () => {
   }
   assert.deepEqual(wrong.slice(0, 8), [], `${wrong.length} wrong`);
 });
+
+// Without `validate`, as shipped, a draw that lacks something is not refused: it must then draw nothing, as on WebGPU, and not
+// with what the pass before had set.
+test('a pass starts with nothing set: no indices, groups or vertices of the pass before it', async () => {
+  const s = await setup({ validate: false });
+  const layout = s.kit.layout('one', [{ binding: 0, visibility: S.VERTEX, buffer: { minBindingSize: 16, hasDynamicOffset: true } }]);
+  const module = s.kit.shader('u', { ...BODY, blocks: { A: [0, 0] } });
+  const pipeline = s.kit.pipeline('with a group', module, { groups: [layout], buffers: floats(2) });
+  const group = s.kit.group('g', layout, [{ buffer: s.kit.buffer('tint', B.UNIFORM, new Float32Array(4)) }]);
+  const indices = s.kit.buffer('i', B.INDEX, new Uint16Array([0, 1, 2, 0]), { indexFormat: 'uint16' });
+  await s.built();
+  const set = (pass, without) => {
+    pass.setPipeline(pipeline);
+    if (without !== 'vertices') pass.setVertexBuffer(0, s.vertices);
+    if (without !== 'group') pass.setBindGroup(0, group, new Uint32Array([0]));
+    if (without !== 'indices') pass.setIndexBuffer(indices, 'uint16');
+    pass.drawIndexed(3);
+  };
+  for (const without of ['indices', 'group', 'vertices']) {
+    s.draws.length = 0;
+    const encoder = s.rhi.createCommandEncoder('frame');
+    for (const lacking of [null, without]) {
+      const pass = encoder.beginRenderPass(clearPass('pass', s.out.view));
+      set(pass, lacking);
+      pass.end();
+    }
+    s.rhi.queue.submit([encoder.finish()]);
+    assert.equal(s.draws.length, 1, `the second pass drew without its ${without}`);
+  }
+});

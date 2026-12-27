@@ -365,3 +365,25 @@ test('the first pass of a frame to load the surface finds it empty on webgl2', a
   assert.deepEqual(clears(), [[0, 0, 0, 0]]);
   rhi.dispose();
 });
+
+for (const kind of KINDS) {
+  test(`a target is urgent only as long as something urgent waits on it (${kind})`, async () => {
+    const { rhi, fake } = await fakeRhi(kind);
+    const buffer = (label) => rhi.createBuffer({ label, size: 16, usage: B.VERTEX | B.COPY_DST });
+    const first = buffer('first'), second = buffer('second');
+    rhi.uploads.budget = 16;
+    const tagged = (n) => new Uint8Array(16).fill(n);
+    rhi.uploads.buffer(first, 0, tagged(1), { priority: 9 });
+    rhi.uploads.buffer(first, 0, tagged(2), { priority: 0 });
+    rhi.uploads.buffer(second, 0, tagged(3), { priority: 5 });
+    const order = [];
+    for (let i = 0; i < 3; i++) {
+      fake.calls.length = 0;
+      rhi.beginFrame();
+      rhi.endFrame();
+      order.push(...writes(kind, fake, rhi).map((w) => w[2][0]));
+    }
+    assert.deepEqual(order, [1, 3, 2]);
+    rhi.dispose();
+  });
+}

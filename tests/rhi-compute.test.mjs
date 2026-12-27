@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { BufferUsage as B, TextureUsage as T, ShaderStage as S } from '../src/rhi/types.js';
-import { TIMED_BATCHES, TIMED_PASSES } from '../src/rhi/timing.js';
+import { createTimings, TIMED_BATCHES, TIMED_PASSES } from '../src/rhi/timing.js';
 import { fakeRhi, shader } from './fake/rhi.mjs';
 
 const tick = () => new Promise((done) => setImmediate(done));
@@ -350,4 +350,13 @@ test('a storage view of another level is no second level range: the rule is for 
   pass.setBindGroup(1, rhi.createBindGroup({ label: 'level 0 second', layout: read, entries: [{ binding: 0, resource: view(0) }] }));
   pass.draw(3);
   assert.equal(rhi.diag.errors, 0);
+});
+
+// Its queries died with the device it was taken on.
+test('a batch of timed passes from before a loss is not handed out again, though it is given back after', () => {
+  const timings = createTimings({ untimedPasses: 0 });
+  const old = timings.take();
+  timings.reset();
+  timings.give(old);
+  assert.notEqual(timings.take(), old);
 });

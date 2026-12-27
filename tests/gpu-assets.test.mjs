@@ -170,3 +170,16 @@ for (const kind of KINDS) {
     assert.equal(s.registry.state(t), 'ready', s.registry.error(t));
   });
 }
+
+for (const kind of KINDS) {
+  test(`an asset's priority decides what is written first, in ${kind}`, async () => {
+    const s = await setup(kind);
+    s.rhi.uploads.budget = 64;
+    const later = s.buffer('later'), sooner = s.buffer('sooner', { priority: 5 }), late = s.texture('late'), soon = s.texture('soon', { priority: 5 });
+    const ready = () => [later, sooner, late, soon].map((h) => s.registry.state(h) === 'ready');
+    for (let i = 0; i < 3; i++) await s.frame();
+    assert.deepEqual(ready(), [false, true, false, true]);
+    for (let i = 0; i < 4; i++) await s.frame();
+    assert.deepEqual(ready(), [true, true, true, true]);
+  });
+}

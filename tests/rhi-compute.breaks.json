@@ -22,5 +22,6 @@
   {"file": "src/rhi/webgl2/timer.js", "find": "if (gl.getParameter(ext.GPU_DISJOINT_EXT)) return drop();", "replace": "", "why": "a disjoint result is kept", "test": "on webgl2 what a disjoint GPU spoiled is thrown away"},
   {"file": "src/rhi/webgl2/timer.js", "find": "if (gl.isContextLost()) return drop();", "replace": "", "why": "a lost context is asked for ever", "test": "on webgl2 a lost context ends the asking"},
   {"file": "src/rhi/webgl2/timer.js", "find": "if (name === null || !ext) return;", "replace": "if (name === null) return;", "why": "a query is made without the extension", "test": "webgl2 without the timer extension gives no times and makes no query"},
-  {"file": "src/rhi/passcheck.js", "find": "if (!view.texture || layout[i].storageTexture) continue;", "replace": "if (!view.texture) continue;", "why": "a storage binding counts as a level range", "test": "a storage view of another level is no second level range: the rule is for what WebGL2 can bind"}
+  {"file": "src/rhi/passcheck.js", "find": "if (!view.texture || layout[i].storageTexture) continue;", "replace": "if (!view.texture) continue;", "why": "a storage binding counts as a level range", "test": "a storage view of another level is no second level range: the rule is for what WebGL2 can bind"},
+  {"file": "src/rhi/timing.js", "find": "      if (batch.epoch !== epoch) return;\n      batch.count = 0;", "replace": "      batch.count = 0;", "why": "a batch of dead queries goes back into use"}
 ]

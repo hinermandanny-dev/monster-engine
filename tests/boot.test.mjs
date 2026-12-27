@@ -186,6 +186,39 @@ test('a device lost in play stops the simulation until it is back, and assets ar
 test('a device lost in play stops the simulation until it is back, and assets are loaded again on webgl2 in chrome', (t) => lost(t, CONFIGURATIONS[1]));
 test('a device lost in play stops the simulation until it is back, and assets are loaded again on webgl2 in firefox', (t) => lost(t, CONFIGURATIONS[2]));
 
+// The second loss comes while the first is being made good, as an asset is written again: the game was running before the
+// first, and has to be running after the last.
+test('a device lost again while it is brought back leaves a running game running', async (t) => {
+  const page = await running(t, 'chrome', '?backend=webgl2');
+  await page.eval(`(() => {
+    const { rhi, registry } = ME.graphics.graphics;
+    window.loads = 0;
+    const numbers = new Float32Array([1, 2, 3, 4]);
+    window.handle = registry.acquire('gpu-buffer', 'numbers', { label: 'numbers', usage: 32, data: () => {
+      if (++loads !== 2) return numbers;
+      // The restore is held until the loss has been heard of, so that it comes in the middle of this one.
+      const heard = new Promise((done) => { const off = rhi.onLost(() => { off(); done(numbers); }); });
+      rhi.debug.lose();
+      return heard;
+    } });
+  })()`);
+  await until(page, 'ME.graphics.graphics.registry.state(handle) === "ready"', 'the asset never loaded');
+  await page.eval('ME.graphics.graphics.rhi.debug.lose()');
+  await until(page, 'loads === 3 && ME.graphics.graphics.rhi.state === "ready"', 'not brought back', 30_000);
+  assert.deepEqual(await page.eval('ME.graphics.graphics.describe().losses.map((l) => l.during)'), ['ready', 'restoring']);
+  assert.equal(await page.eval('ME.clock.paused'), false);
+});
+
+// A context that does not come back takes its canvas with it: the one in its place is the one whose size is followed.
+test('a canvas that had to be replaced is followed when the window changes', async (t) => {
+  const page = await running(t, 'chrome', '?backend=webgl2');
+  await page.eval('(window.old = ME.graphics.graphics.rhi.canvas, ME.graphics.graphics.rhi.debug.lose({ restore: false }))');
+  await until(page, 'ME.graphics.graphics.rhi.canvas !== old && ME.graphics.graphics.rhi.state === "ready"', 'the canvas was not replaced', 30_000);
+  await page.eval("ME.graphics.graphics.rhi.canvas.style.width = '50%'");
+  const wanted = 'Math.abs(ME.graphics.graphics.rhi.canvas.width - ME.graphics.graphics.rhi.canvas.getBoundingClientRect().width * devicePixelRatio) <= 1';
+  await until(page, wanted, 'the new canvas keeps the size it had', 5000);
+});
+
 async function dead(t, { kind, query, backend }) {
   const page = await running(t, kind, query);
   for (let i = 0; i < 4; i++) {
