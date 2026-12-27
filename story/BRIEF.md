@@ -9,9 +9,14 @@ This is **the plot of a region for a Pokémon game**. It is not a storybook. "Mo
 - **Simple to follow, not childish.** The usual Pokémon story setup, with the depth of the better fan games (Team Rocket Edition,
   The New World Order): real villains, real stakes, grey motives, turns that matter. Far more than the official games offer.
 - **Not overcomplicated.** No web of laws, offices or systems, no special mechanics the player has to remember, no huge cast.
-  The whole plot can be retold from memory. A few thousand words is plenty; "full depth" means complete, not long.
-  "Fully fleshed out" means no gaps, not more pages.
+  The whole plot can be retold from memory. "Fully fleshed out" means no gaps. Length is whatever the story needs.
+- **Think big.** This is a whole game, not one episode. By level 30 the region has visibly changed at least twice, and the player has
+  travelled widely and won or lost something that matters. Do not shy from a longer story that carries the levels higher. No filler
+  and no boondoggling: every added chapter moves the plot. Simple to follow does not mean small.
 - Never a survival dystopia: no death tolls, no deciding which population dies.
+- **Plain words.** Where something already has a familiar name (gym leader, Elite Four, Champion, badge), use it, even if the person also
+  has another job, such as running a town. This is a lean, not a rule: not every role fits grunt or admin, and the point is not to remake
+  the official games. Name new roles freely when they really are new, in words a player gets at once.
 - Never use the word "dike".
 Wherever this file says "story", it means one such region plot.
 
@@ -29,6 +34,47 @@ And: "tell it to take it seriously". This is a major piece of design, not filler
 Added later (26 Dec): gyms and the other usual Pokemon story inclusions are optional, at each story's leisure. At least one of the
 five includes them the vanilla way (the traditional gyms and the rest), at least one does without them, and the other three choose.
 Where a story has them, they still obey everything else here. This applies to drafts, reviews and finals, and the index says which is which.
+
+## Earlier drafts were thrown out (owner, 26 and 27 Dec)
+He wants to see new ideas. Write all five stories fresh, to the direction below. Do not bring back or rework the old ones.
+
+## What he is hoping for: a gritty power struggle between organizations (owner, 26 Dec)
+- **Organizations against each other,** each with ranks, territory, money, operations and beefs, both between them and
+  inside them. This, with drama between people, is what makes Team Rocket good. A lone ruler making moves against a
+  thin resistance is not it. Legendaries are not the engine of it.
+- **The player's place.** He prefers the player climbing inside an organization. An independent standing between
+  organizations is also good. Neither may be done in a trite way. A mole or informer: very sparingly, if ever.
+- **Variety** across stories in the organizations, the struggles and the player's role.
+- **No cartoon villains (owner, 26 Dec).**
+- **Do not force the Pokémon-with-a-story thread (owner, 26 Dec).** No story needs one of the player's Pokémon carrying an
+  arc through it. Critics: do not demand one.
+- **The legendary conflict he likes is an operation, not the end of the world.** His example, remembered from TNO:
+  the government is transporting Cobalion, and a team plans to intercept and kidnap it. A legendary as something
+  organizations move, guard, seize and answer for. Take the kind of thing, not that scene. Legendaries stay scarce.
+- **Other powerful Pokémon matter too (owner, 26 Dec).** Consider struggles over mythicals, pseudo-legendaries and
+  the like. Much of Lance's prowess is his Dragonites, so these should also be scarce: full forms reserved for higher
+  levels, and, when it fits, fought over or the subject of chicanery and illicit dealing.
+
+## Not a business simulator (26 Dec)
+Draft 2 was coherent but turned into a business simulator. Money, contracts and fees should not drive a plot; conflict
+between organizations and their operations should.
+
+## Drafts 1 and 2 are replaced with totally new ideas (27 Dec)
+The old stories are not to be fixed or reworked. Invent new ones. The points below are lessons for any new story, from
+the last draft 2, which he found better than the ones before it:
+- Too scattered and scatterbrained. Combining several ideas is not bad in itself; combining them incoherently is.
+  Whatever a story combines has to hang together.
+- The start is unrealistic. A powerful boss would not just sit there and take being arrested, and above all his Pokémon
+  would not be handed out at random.
+- It overdoes the pseudo-legendaries and uses them somewhat unrealistically.
+
+Both new stories start from nothing. Do not copy any discarded draft or read one back from the history, and do not reuse its
+premise, cast, places, teams or plot.
+
+## Ideas from him, not rules (26 Dec)
+- At least one story with the **lake trio**: perhaps an arms race, or a race to capture them, with a lot of chicanery and
+  illicit activity, and big plans to use them to support an organization, the way Lance caught the Johto beasts to win the
+  war against Kanto.
 
 ## His fangame: the forest, not the trees (using its ideas is optional)
 The owner's own plot, the clearest sign of what he is looking for. Take its **feel**, not its scenes, names or choices.
@@ -62,4 +108,18 @@ what the owner asked for.
   plots or official text. This is a written plan only: no official art or models.
 - Mature, not edgy: consequences are real; no shock for its own sake. Creative, not crazy or goofy. No preaching.
 - The five differ in premise, structure, tone, antagonists and ending, not only in setting.
+- **Keep legendaries scarce.** A lean for critics to weigh, not a hard rule: a few appearances that carry weight beat many. The plot
+  built on a fight over legendaries still has one. The owner finds draft 3 a bit excessive on this.
 - This repository is public: nothing private about the owner goes in.
+
+## Names and pseudo-legendaries (owner, 27 Dec)
+- **New names.** Names of people, teams and places must not repeat from earlier stories or drafts, or between the five.
+- **Pseudo-legendaries, by stage.** His example: any youngster can catch a Dratini, most competent trainers can evolve
+  it once, and only the best of the best get it to Dragonite. So first stages are uncommon or rare but findable and used,
+  middle stages are normal among strong trainers, and final stages belong to the very few and are coveted.
+
+## Story 1 is being replaced (owner, 27 Dec)
+The first story 1 was cleared. Write a totally new one, unlike it and unlike stories 2 to 5. Do not read it back from history.
+
+Names already used. No new story may reuse any of these, or a first name or surname from them:
+Aldmere, Aldous Kell, Almond Cross, Amadeo Sant, Anvil Lake, Aurelio Bastian, Baltasar Roa, Bea, Bleachfield, Blind Cove, Boone Harrigan, Brannock, Brassford, Brightwater, Brisal, Cairnhead, Calder, Canebrake, Captain Bram Oduya, Captain Dagan, Captain Dray, Captain Orlo, Captain Rusk, Carrick, Carrick Landing, Cassia, Castellane, Ceiba, Celia Ocampo, Champion Hester Vane, Champion Oriol, Chief Marshal Ibarra, Colonel Brandt, Commander Tallis, Crown Mesa, Dane Ilves, Dee Marsh, Deepwell, Delphine, Dov, Dry Fork, Dunya Orr, Elin, Emberdeep, Farlight, Fenwick, Fort Cask, Glass Lake, Gullhaven, Halvard, Hamm, Harrow, Highwind, Hollin, Jess Amory, Joss Reyne, Julian Marlow, Juno, Kaja, Kettle Yard, Lieutenant Reyl, Livia Bastian, Lucan Sarto, Mama Luz, Meren, Midmark, Milo, Mireille Sato, Mournfield, Nadia Sarto, Nell Harrigan, Nico Sable, Odile Marrec, Ostry Bridge, Perrin, Pilar Moya, Port Amaro, Port Brisa, Port Sollen, Posy, Pío, Redgate, Rennick, Ria, Rose Lake, Rune Haskell, Ruth, Sea Lane, Sefa, Selvara, Sergeant Ferran, Sergeant Osk, Silas Locke, Silvano, Skerra, Sten Haskell, Sunder, Tamar Ode, Tamsin, Team Cairn, Team Lantern, Teodora Quist, The Holm, The Sunder, The Veil, Tomas, Vantage, Vic Kerr, Victini, Voss, Wendle, Wren Haskell, Wyatt Harrigan.
