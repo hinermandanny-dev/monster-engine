@@ -11,9 +11,9 @@ export const CLEAR = Object.freeze([16 / 255, 20 / 255, 28 / 255, 1]);
 
 // clock: stopped while there is no device, so that the game does not run where nobody sees it.
 // -> { rhi, registry, frame(), describe() }
-export async function startGraphics({ canvas, panel, log, query, fault, clock, dev }) {
+export async function startGraphics({ canvas, panel, log, query, fault, clock, dev, progress }) {
   const rhi = await bootRhi({ backend: query.get('backend') ?? 'auto', canvas, gpu: navigator.gpu, log,
-    validate: dev || query.has('validate') });
+    validate: dev || query.has('validate'), progress });
   const registry = createRegistry({ report: (level, code, message) => log[level]('assets', code, message) });
   registerGpuAssets(registry, rhi);
   const size = createSurfaceSize({ max: LIMITS.textureSize2d });

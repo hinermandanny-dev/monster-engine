@@ -1,6 +1,7 @@
 // WebGPU (plan.md section 6): the descriptors are already WebGPU's, so this forwards them with natives in place of wrappers.
 import { RhiError, TextureUsage } from '../types.js';
 import { createEncoding } from './encode.js';
+import { within, ANSWER_MS } from '../deadline.js';
 
 // Asked for only where the adapter lists them, so a request cannot fail on a strange adapter.
 const WANTED = ['texture-compression-bc', 'texture-compression-etc2', 'texture-compression-astc', 'float32-filterable',
@@ -18,12 +19,18 @@ const LIMIT_NAMES = {
   storageBindingSize: 'maxStorageBufferBindingSize', dispatchSize: 'maxComputeWorkgroupsPerDimension',
 };
 
-export async function openWebGPU({ gpu, diag, validate, timings, timers, onLost }) {
+// step(what): told before each question the browser has to answer, for a report made while the answer is awaited.
+export async function openWebGPU({ gpu, diag, validate, timings, timers, step, onLost }) {
   if (!gpu) throw new RhiError('no-webgpu', 'this browser has no WebGPU');
-  const adapter = await gpu.requestAdapter({ powerPreference: 'high-performance' });
+  const ask = (what, question, late) => {
+    step(what);
+    return within(timers, ANSWER_MS, what, question, late);
+  };
+  const adapter = await ask('requestAdapter', gpu.requestAdapter({ powerPreference: 'high-performance' }));
   if (!adapter) throw new RhiError('no-webgpu', 'WebGPU offers no adapter');
   const features = WANTED.filter((f) => adapter.features.has(f));
-  const device = await adapter.requestDevice({ label: 'monster-engine', requiredFeatures: features });
+  const device = await ask('requestDevice', adapter.requestDevice({ label: 'monster-engine', requiredFeatures: features }),
+    (tooLate) => tooLate.destroy());
   let lost = false;
   device.lost.then((info) => {
     lost = true;

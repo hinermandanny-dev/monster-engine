@@ -23,6 +23,7 @@ import { createUploads } from './uploads.js';
 import { createTimings } from './timing.js';
 import { createRecovery, LOSS_LIMIT, RESTORE_WAIT_MS } from './loss.js';
 import { swapCanvas } from './canvas.js';
+import { within, PATIENCE_MS } from './deadline.js';
 import { openWebGPU } from './webgpu/backend.js';
 import { openWebGL2 } from './webgl2/backend.js';
 
@@ -63,13 +64,14 @@ function checkLimits(limits) {
   }
 }
 
-async function openBackend({ backend, gpu, canvas, diag, validate, force, readableSurface, timers, now, stats, timings, listener }) {
+async function openBackend({ backend, gpu, canvas, diag, validate, force, readableSurface, timers, now, stats, timings, step, listener }) {
   const backends = {
-    webgpu: () => openWebGPU({ gpu, diag, validate, timings, timers, onLost: listener() }),
+    webgpu: () => openWebGPU({ gpu, diag, validate, timings, timers, step: (what) => step(`webgpu: ${what}`), onLost: listener() }),
     webgl2: () => openWebGL2({ canvas, diag, validate, force, timers, now, stats, timings, onLost: listener() }),
   };
   // A backend whose driver offers too little is one that could not be opened.
   const open = async (name) => {
+    step(`${name}: opening`);
     const device = await backends[name]();
     try {
       checkLimits(device.limits);
@@ -94,7 +96,13 @@ async function openBackend({ backend, gpu, canvas, diag, validate, force, readab
 // lossLimit, restoreWait and replaceCanvas(old) -> canvas are loss.js's, given by tests and by whoever owns the canvas.
 export async function createRhi({ canvas, gpu, backend = 'auto', validate = false, log = null, force = {}, readableSurface = false,
   timers = globalThis, now = () => performance.now(), lossLimit = LOSS_LIMIT, restoreWait = RESTORE_WAIT_MS, replaceCanvas = swapCanvas,
-  reason = null, boot = null } = {}) {
+  reason = null, boot = null, onStep = null } = {}) {
+  // What is being waited for from the browser, or null: for a report made while there is no answer.
+  let doing = null;
+  const step = (what) => {
+    doing = what;
+    if (what) onStep?.(what);
+  };
   const diag = createDiag(log);
   const stats = { submits: 0, skippedDraws: 0, skippedDispatches: 0, droppedSubmits: 0, streamGrowths: 0, ringPages: 0, untimedPasses: 0 };
   const timings = createTimings(stats);
@@ -115,8 +123,8 @@ export async function createRhi({ canvas, gpu, backend = 'auto', validate = fals
     disposed: () => disposed || !device,
     current: () => device,
     open: async (listener) => (await openBackend({ backend: rhi.backend, gpu, canvas, diag, validate, force, readableSurface, timers, now,
-      stats, timings, listener: () => listener })).device,
-    dropped, adopt, remake, refill, lacks,
+      stats, timings, step, listener: () => listener })).device,
+    dropped, adopt, remake, refill, lacks, discard,
     replaceCanvas() {
       const next = replaceCanvas(canvas);
       if (next) canvas = next;
@@ -126,7 +134,8 @@ export async function createRhi({ canvas, gpu, backend = 'auto', validate = fals
     lost: (info) => tell('lost', info),
     dead: (why) => tell('dead', why),
   });
-  const opened = await openBackend({ backend, gpu, canvas, diag, validate, force, readableSurface, timers, now, stats, timings, listener: recovery.listener });
+  const opened = await openBackend({ backend, gpu, canvas, diag, validate, force, readableSurface, timers, now, stats, timings, step, listener: recovery.listener });
+  step(null);
   device = opened.device;
   const support = formatSupport(device.name, device.features);
   const cache = new Map(), pending = new Set();
@@ -267,6 +276,11 @@ export async function createRhi({ canvas, gpu, backend = 'auto', validate = fals
     encoding.reset();
   }
 
+  // Gives back what was made on a device that is being given up in the middle of its recovery.
+  function discard() {
+    for (const record of records.values()) if (record.native) device.destroy(record);
+  }
+
   // Every record again, in creation order, which is an order that has what each needs before it. Contents are empty.
   async function remake() {
     for (const record of records.values()) {
@@ -278,8 +292,7 @@ export async function createRhi({ canvas, gpu, backend = 'auto', validate = fals
         }
       } catch (e) { report(record)(e); }
     }
-    await compiled();
-    await device.checked();
+    await answered();
   }
 
   // Then the contents, from whoever has them, in the same order.
@@ -291,14 +304,21 @@ export async function createRhi({ canvas, gpu, backend = 'auto', validate = fals
       catch (e) { report(record)(e); }
     }
     await Promise.all(waits);
-    await compiled();
-    await device.checked();
+    await answered();
   }
 
-  // Until nothing is compiling, or the state changes.
-  async function compiled() {
+  // Until nothing is compiling and the driver's checks have answered, or the state changes. A device that stops answering
+  // is no recovery.
+  async function answered() {
     const mine = recovery.generation;
-    while (pending.size && mine === recovery.generation) await Promise.race(pending);
+    while (pending.size && mine === recovery.generation) {
+      step('a pipeline of the new device');
+      await within(timers, PATIENCE_MS, 'a pipeline of the new device', Promise.race(pending));
+    }
+    if (mine !== recovery.generation) return;
+    step('the checks of the new device');
+    await within(timers, PATIENCE_MS, 'the checks of the new device', device.checked());
+    step(null);
   }
 
   // A typed array, DataView or ArrayBuffer as bytes. As in WebGPU, dataOffset and size count elements of a typed array.
@@ -569,7 +589,7 @@ export async function createRhi({ canvas, gpu, backend = 'auto', validate = fals
         if (r.wrapper.state === 'failed') pipelines.failed.push({ label: r.label, error: r.wrapper.error.message });
         else if (r.wrapper.state) pipelines[r.wrapper.state]++;
       }
-      return { backend: device.name, state: recovery.state, losses: recovery.losses, reason: rhi.reason, boot, validating: validate, internalResources: totals.internal, info: { ...device.info }, features: [...device.features].sort(), limits: { ...device.limits }, supported: device.supported,
+      return { backend: device.name, state: recovery.state, doing, losses: recovery.losses, reason: rhi.reason, boot, validating: validate, internalResources: totals.internal, info: { ...device.info }, features: [...device.features].sort(), limits: { ...device.limits }, supported: device.supported,
         caps: { ...device.caps }, formats: [...support.keys()], errorCount: diag.errors, log: diag.entries(), timings: { ...timings.values },
         resources: { count: totals.count, bytes: totals.bytes, byKind: totals.byKind }, pipelines, stats: { ...stats },
         surface: surface && { format: surface.format, width: canvas.width, height: canvas.height } };

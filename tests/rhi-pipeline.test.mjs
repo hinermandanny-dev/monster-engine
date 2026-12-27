@@ -8,6 +8,7 @@ import { ShaderStage as S } from '../src/rhi/types.js';
 import { STEP_MS } from '../src/rhi/webgl2/compile.js';
 import { fakeRhi } from './fake/rhi.mjs';
 import { ALL_EXTENSIONS } from './fake/gl.mjs';
+import { PATIENCE_MS } from '../src/rhi/deadline.js';
 
 const PARALLEL = 'KHR_parallel_shader_compile';
 const BODY = { wgsl: 'w', vertex: 'void main() {}', fragment: 'void main() {}' };
@@ -18,7 +19,9 @@ async function setup({ parallel = false, gl = {}, cost = STEP_MS, ...options } =
   let time = 0;
   const queue = [];
   const extensions = ALL_EXTENSIONS.filter((e) => parallel || e !== PARALLEL);
-  const got = await fakeRhi('webgl2', { now: () => (time += cost), timers: { setTimeout: (fn) => queue.push(fn) }, gl: { extensions, ...gl }, ...options });
+  // The deadlines of a recovery are long timers: these steps are not time, so they are never due here.
+  const got = await fakeRhi('webgl2', { now: () => (time += cost), gl: { extensions, ...gl }, ...options,
+    timers: { setTimeout: (fn, ms) => { if (!(ms >= PATIENCE_MS)) queue.push(fn); } } });
   const kit = createKit(got.rhi);
   const module = (label, more = {}) => kit.shader(label, { ...BODY, ...more });
   const pipeline = (label, source, more = {}) => kit.pipeline(label, source, { buffers: floats(2), ...more });

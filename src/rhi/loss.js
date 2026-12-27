@@ -32,7 +32,8 @@ export function lostDevice({ name, info, features, limits, supported, caps, scre
 // host: { timers, now, diag, limit, restoreWait, disposed(), current() -> device, open(onLost) -> Promise<device>,
 // lacks(device) -> what the first device had and this one has not,
 // dropped(standIn): everything made on the device is gone and the stand-in is in place, adopt(device): the new backend is in place,
-// remake() -> Promise: every resource made again and its pipelines built, refill() -> Promise: its contents written again,
+// remake() -> Promise: every resource made again and its pipelines built, refill() -> Promise: its contents written again;
+// each fails where the device stops answering, and discard() then gives back what was made on it,
 // replaceCanvas() -> boolean, ready(), lost(info), dead(reason) }.
 export function createRecovery(host) {
   const { timers, now, diag } = host;
@@ -83,6 +84,18 @@ export function createRecovery(host) {
     else recover(mine, old).catch((e) => { if (!stale(mine)) die(`recovery failed: ${e.message}`); });
   }
 
+  // A device that opened and then failed to answer: given up, and the try counted like any other.
+  function giveUp(device, why) {
+    diag.warn('lost', `no device yet: ${why}`);
+    ticket++;
+    host.discard();
+    host.dropped(lostDevice(device));
+    device.abandon();
+    device.detach();
+    device.dispose();
+    to('lost');
+  }
+
   async function recover(mine, old) {
     // WebGL2 gives the same context back, if it gives it back; a new canvas has a new one.
     if (old.restored) {
@@ -125,11 +138,19 @@ export function createRecovery(host) {
       host.adopt(device);
       // Lost again before it was in place, and nobody listened yet.
       if (device.isLost()) return lose({ reason: 'lost again', message: 'the new device was lost at once' });
-      await host.remake();
-      if (stale(mine)) return;
-      refilling = true;
-      to('restoring');
-      await host.refill();
+      try {
+        await host.remake();
+        if (stale(mine)) return;
+        refilling = true;
+        to('restoring');
+        await host.refill();
+      } catch (e) {
+        if (stale(mine)) return;
+        refilling = false;
+        why = e.message;
+        giveUp(device, why);
+        continue;
+      }
       if (stale(mine)) return;
       refilling = false;
       to('ready');

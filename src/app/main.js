@@ -22,10 +22,10 @@ const PUMP_AFTER_FAULT_MS = 16;
 // The graphics come up beside the simulation: nothing of it waits for them. -> what has been made so far: graphics, or why
 // there are none, and the conformance run where one was asked for.
 function graphicsFor(panel, log, query, clock) {
-  const made = { graphics: null, failed: null, conformance: null };
+  const made = { graphics: null, failed: null, conformance: null }, progress = {};
   panel.set('graphics', 'starting');
   // A fault here is one of the program's: it reaches the fault screen as any other does.
-  made.ready = startGraphics({ canvas: document.getElementById('screen'), panel, log, query, fault, clock, dev: __DEV__ }).then((graphics) => {
+  made.ready = startGraphics({ canvas: document.getElementById('screen'), panel, log, query, fault, clock, dev: __DEV__, progress }).then((graphics) => {
     made.graphics = graphics;
     if (!query.has('conformance')) return;
     made.conformance = showConformance(graphics.rhi, document.querySelector('main'));
@@ -36,7 +36,7 @@ function graphicsFor(panel, log, query, clock) {
   });
   // What the report says about the graphics, whole, so that one file explains a black screen.
   made.report = () => {
-    try { return JSON.stringify(made.graphics?.describe() ?? made.failed ?? 'not up yet', null, 1); }
+    try { return JSON.stringify(made.graphics?.describe() ?? made.failed ?? { notUp: progress }, null, 1); }
     catch (e) { return `could not be described: ${e.message}`; }
   };
   return made;

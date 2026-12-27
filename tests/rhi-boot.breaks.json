@@ -5,5 +5,8 @@
   {"file": "src/rhi/boot.js", "find": "log?.write(e.code === 'no-webgpu' ? 'info' : 'warn',", "replace": "log?.write('info',", "why": "a backend that fails its check is passed over in silence", "test": "a browser without WebGPU is noted quietly, a backend that fails its check is warned of"},
   {"file": "src/rhi/probe.js", "find": "const steps = await Promise.race([drawn(), late]);", "replace": "const steps = await drawn();", "why": "a driver that never answers leaves the page waiting for ever", "test": "a driver that never answers is given up"},
   {"file": "src/rhi/probe.js", "find": "got: [raised], ok: raised === 0", "replace": "got: [raised], ok: true", "why": "the driver's errors are counted and ignored", "test": "an error the driver raises fails its step, also when nothing else asks for it"},
-  {"file": "src/rhi/probe.js", "find": "        await rhi.drainErrors();\n", "replace": "", "why": "the self-check never asks the driver for its errors", "test": "an error the driver raises fails its step, also when nothing else asks for it"}
+  {"file": "src/rhi/probe.js", "find": "        await rhi.drainErrors();\n", "replace": "", "why": "the self-check never asks the driver for its errors", "test": "an error the driver raises fails its step, also when nothing else asks for it"},
+  {"file": "src/rhi/webgpu/backend.js", "find": "return within(timers, ANSWER_MS, what, question, late);", "replace": "return question;", "why": "an adapter or a device is waited for for ever"},
+  {"file": "src/rhi/webgpu/backend.js", "find": "(tooLate) => tooLate.destroy());", "replace": "(tooLate) => {});", "why": "a device that comes too late is held"},
+  {"file": "src/rhi/boot.js", "find": "onStep: (what) => { boot.doing = what; } });", "replace": "onStep: () => {} });", "why": "a report during the boot does not say what is waited for"}
 ]

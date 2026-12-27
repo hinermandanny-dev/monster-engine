@@ -78,6 +78,17 @@ test('a WebGPU that draws nothing is given up for WebGL2, and the step that fail
   near(await seen(page), CLEAR);
 });
 
+// The one call of a browser that is left unanswered is the one the report names, while it waits and after.
+test('a requestAdapter that never answers is given up for WebGL2, and the report says what was waited for', async (t) => {
+  const built = await builtPage(t), page = await browser('chrome');
+  await page.goto(variant(t, before(built.html, 'navigator.gpu.requestAdapter = () => new Promise(() => {});')));
+  await until(page, 'ME.graphics && ME.report().includes(\'"doing": "webgpu: requestAdapter"\')', 'the report does not say what is waited for');
+  await until(page, `${SHOWN} || ME.fault() !== null`, 'the graphics never came up', 30_000);
+  assert.equal(await page.eval('ME.fault()'), null);
+  assert.equal(await page.eval('ME.panel.get("graphics")'), 'WebGL2 (WebGPU: requestAdapter gave no answer in 10 s)');
+  assert.ok(page.console.some((m) => m.text.includes('requestAdapter gave no answer')), JSON.stringify(page.console));
+});
+
 async function fatal(t, page, html, query = '') {
   await page.goto(`${variant(t, html)}${query}`);
   // Graphics that come up end the wait too: there will be no fault screen then.

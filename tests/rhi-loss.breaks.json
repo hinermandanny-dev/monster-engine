@@ -23,5 +23,9 @@
   {"file": "src/rhi/webgl2/backend.js", "find": "  function detach() {\n    canvas.removeEventListener('webglcontextlost', lost);", "replace": "  function detach() {", "why": "listeners of old backends pile up"},
   {"file": "src/rhi/loss.js", "find": "if (missing.length) {", "replace": "if (false) {", "why": "a device with less is taken for the old one"},
   {"file": "src/rhi/rhi.js", "find": "const missing = Object.keys(rhi.caps).filter((flag) => rhi.caps[flag] && !next.caps[flag])", "replace": "const missing = [].filter((flag) => rhi.caps[flag] && !next.caps[flag])", "why": "lost flags are not looked at"},
-  {"file": "src/rhi/rhi.js", "find": "can[use] && !now.get(name)?.[use])) missing.push(name);", "replace": "can[use] && !now.get(name)?.[use])) continue;", "why": "lost formats are not looked at"}
+  {"file": "src/rhi/rhi.js", "find": "can[use] && !now.get(name)?.[use])) missing.push(name);", "replace": "can[use] && !now.get(name)?.[use])) continue;", "why": "lost formats are not looked at"},
+  {"file": "src/rhi/rhi.js", "find": "await within(timers, PATIENCE_MS, 'a pipeline of the new device', Promise.race(pending));", "replace": "await Promise.race(pending);", "why": "a recovery waits for a pipeline for ever"},
+  {"file": "src/rhi/rhi.js", "find": "await within(timers, PATIENCE_MS, 'the checks of the new device', device.checked());", "replace": "await device.checked();", "why": "a recovery waits for the driver's checks for ever"},
+  {"file": "src/rhi/loss.js", "find": "    host.discard();\n", "replace": "", "why": "a given up try keeps what it made on the context"},
+  {"file": "src/rhi/rhi.js", "find": "return { backend: device.name, state: recovery.state, doing,", "replace": "return { backend: device.name, state: recovery.state,", "why": "a report during a recovery does not say what is waited for"}
 ]

@@ -4,6 +4,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { bootRhi } from '../src/rhi/boot.js';
+import { ANSWER_MS } from '../src/rhi/deadline.js';
 import { fakeGpu } from './fake/gpu.mjs';
 import { fakeGl } from './fake/gl.mjs';
 
@@ -76,4 +77,40 @@ test('a driver that never answers is given up', async () => {
   const timers = { setTimeout: (fn, ms) => setTimeout(fn, ms === 12_345 ? 0 : ms), clearTimeout };
   const error = await refused(bootRhi({ ...m.options, backend: 'webgl2', timers, probeTimeout: 12_345 }));
   assert.match(error.message, /no answer in 12.345 s/);
+});
+
+// A browser that never answers one of its calls: the deadline is brought forward, everything else runs as it does.
+const never = () => new Promise(() => {});
+const soon = { setTimeout: (fn, ms) => setTimeout(fn, ms === ANSWER_MS ? 5 : ms), clearTimeout };
+const hang = (gpu, call) => {
+  if (call === 'requestAdapter') return { ...gpu, requestAdapter: never };
+  return { ...gpu, requestAdapter: async () => Object.assign(await gpu.requestAdapter(), { requestDevice: never }) };
+};
+
+for (const call of ['requestAdapter', 'requestDevice']) {
+  test(`a ${call} that never answers is given up at boot for WebGL2, and the call is named`, async () => {
+    const m = machine(), progress = {}, seen = [];
+    const timers = { ...soon, setTimeout: (fn, ms) => soon.setTimeout(() => { if (ms === ANSWER_MS) seen.push(progress.doing); fn(); }, ms) };
+    const error = await refused(bootRhi({ ...m.options, gpu: hang(m.a.gpu, call), timers, progress }));
+    // While it waited, a report would have said for what.
+    assert.deepEqual(seen, [`webgpu: ${call}`]);
+    assert.deepEqual(error.boot.tried.map((t) => [t.backend, t.code]), [['webgpu', 'no-answer'], ['webgl2', 'probe']]);
+    assert.equal(error.boot.tried[0].error, `${call} gave no answer in 10 s`);
+    assert.equal(error.boot.doing, null);
+    assert.ok(m.written.some((w) => w.level === 'warn' && w.message.includes(call)), JSON.stringify(m.written));
+  });
+}
+
+test('a device that arrives after its deadline is destroyed', async () => {
+  const m = machine();
+  let arrive;
+  const gpu = { ...m.a.gpu, requestAdapter: async () => {
+    const adapter = await m.a.gpu.requestAdapter();
+    return { ...adapter, requestDevice: (desc) => new Promise((done) => { arrive = () => done(adapter.requestDevice(desc)); }) };
+  } };
+  await refused(bootRhi({ ...m.options, gpu, backend: 'webgpu', timers: soon }));
+  assert.equal(m.a.named('destroyDevice').length, 0);
+  arrive();
+  await new Promise((done) => setTimeout(done, 5));
+  assert.equal(m.a.named('destroyDevice').length, 1);
 });

@@ -7,11 +7,17 @@ import { BufferUsage as B, TextureUsage as T, ShaderStage as S } from '../src/rh
 import { createRhi } from '../src/rhi/rhi.js';
 import { fakeRhi, KINDS } from './fake/rhi.mjs';
 import { fakeGpu } from './fake/gpu.mjs';
+import { ALL_EXTENSIONS } from './fake/gl.mjs';
 
 // Timers in time order, stepped by hand. A lost event of the fakes is delivered by setImmediate, as a task is.
 function manualClock() {
   const clock = { now: 0, timers: [], waited: [] };
-  clock.setTimeout = (fn, ms = 0) => { clock.timers.push({ at: clock.now + ms, ms, fn }); };
+  clock.setTimeout = (fn, ms = 0) => {
+    const timer = { at: clock.now + ms, ms, fn };
+    clock.timers.push(timer);
+    return timer;
+  };
+  clock.clearTimeout = (timer) => { clock.timers = clock.timers.filter((t) => t !== timer); };
   const tasks = async () => { for (let i = 0; i < 4; i++) await new Promise((done) => setImmediate(done)); };
   // Runs everything due within `ms` from now.
   clock.run = async (ms = 100) => {
@@ -484,3 +490,54 @@ for (const kind of KINDS) {
     }
   });
 }
+
+const never = () => new Promise(() => {});
+// The device is lost in play, and from then on the browser leaves one call unanswered.
+for (const call of ['requestAdapter', 'requestDevice', 'createRenderPipelineAsync', 'popErrorScope']) {
+  test(`a ${call} that never answers in a recovery counts as a failed try, and ends dead`, async () => {
+    const s = await setup('webgpu');
+    const world = scene(s);
+    await s.ready();
+    const adapter = s.fake.gpu.requestAdapter;
+    const deaf = (device) => {
+      if (call === 'createRenderPipelineAsync') device.createRenderPipelineAsync = never;
+      if (call === 'popErrorScope') device.popErrorScope = never;
+      return device;
+    };
+    s.fake.gpu.requestAdapter = call === 'requestAdapter' ? never : async () => {
+      const got = await adapter(), request = got.requestDevice;
+      got.requestDevice = call === 'requestDevice' ? never : async (desc) => deaf(await request(desc));
+      return got;
+    };
+    await s.lose();
+    await s.clock.run(1000);
+    assert.equal(s.rhi.state, 'restoring');
+    const waiting = { requestAdapter: 'webgpu: requestAdapter', requestDevice: 'webgpu: requestDevice',
+      createRenderPipelineAsync: 'a pipeline of the new device', popErrorScope: 'the checks of the new device' }[call];
+    assert.equal(s.rhi.describe().doing, waiting);
+    await s.clock.run(200_000);
+    assert.equal(s.rhi.state, 'dead');
+    assert.equal(s.events.length, 2, s.events.join('; '));
+    assert.match(s.events[1], new RegExp(`^dead no device after 4 tries: .*${call.startsWith('request') ? call : waiting} gave no answer`));
+    // Nothing of the devices that were given up is left.
+    assert.equal(s.fake.live(), 0);
+    assert.ok(world.pipeline);
+  });
+}
+
+// A WebGL2 that stops saying its programs are linked: what was made on the context for that try is given back.
+test('a link that never ends in a recovery is given up too, and leaves nothing on the context, in webgl2', async () => {
+  const s = await setup('webgl2', { gl: { extensions: ALL_EXTENSIONS } });
+  scene(s);
+  await s.ready();
+  const real = s.fake.gl.getProgramParameter.bind(s.fake.gl);
+  s.fake.gl.getProgramParameter = (program, name) => (name === 0x91b1 ? false : real(program, name));
+  await s.lose();
+  // The compiler polls at once, for as long as it is deaf: a poll every second is enough here.
+  const soon = s.clock.setTimeout;
+  s.clock.setTimeout = (fn, ms = 0) => soon(fn, Math.max(ms, 1000));
+  for (let i = 0; i < 300 && s.rhi.state !== 'dead'; i++) await s.clock.run(1000);
+  assert.equal(s.rhi.state, 'dead');
+  assert.match(s.events.at(-1), /a pipeline of the new device gave no answer/);
+  assert.equal(s.fake.live(), 0);
+});
