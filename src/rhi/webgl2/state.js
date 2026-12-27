@@ -169,7 +169,11 @@ export function createState(gl, ext) {
       if (drawFramebuffer === object) drawFramebuffer = null;
       if (readFramebuffer === object) readFramebuffer = null;
       for (const [target, b] of buffers) if (b === object) buffers.set(target, null);
-      for (const p of points) if (p.buffer === object) { p.buffer = null; p.offset = 0; p.size = 0; }
+      // A buffer at a numbered point: Firefox empties the general uniform binding with it, whatever that holds, and the
+      // others keep it. Emptied by hand, so that it is one thing everywhere.
+      let pointed = false;
+      for (const p of points) if (p.buffer === object) { p.buffer = null; p.offset = 0; p.size = 0; pointed = true; }
+      if (pointed) { gl.bindBuffer(gl.UNIFORM_BUFFER, null); buffers.set(gl.UNIFORM_BUFFER, null); }
       for (let i = 0; i < textures.length; i++) {
         if (textures[i] !== object) continue;
         activate(Math.floor(i / TARGETS));

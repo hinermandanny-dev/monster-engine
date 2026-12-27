@@ -626,3 +626,17 @@ test('a pass starts with nothing set: no indices, groups or vertices of the pass
     assert.equal(s.draws.length, 1, `the second pass drew without its ${without}`);
   }
 });
+
+// Firefox empties the general uniform binding when a buffer at any numbered point is deleted; the fake does as it does.
+test('a uniform buffer that goes leaves the state cache knowing what is bound', async () => {
+  const s = await setup();
+  const layout = uniformLayout(s.kit), module = s.kit.shader('u', { ...BODY, blocks: { A: [0, 0], B: [0, 1] } });
+  const pipeline = s.kit.pipeline('u', module, { buffers: floats(2), groups: [layout] });
+  const first = s.rhi.createBuffer({ label: 'first', size: 256, usage: B.UNIFORM }), second = s.kit.buffer('second', B.UNIFORM, new Float32Array(64));
+  const group = s.rhi.createBindGroup({ label: 'g', layout, entries: [{ binding: 0, resource: { buffer: first, size: 16 } }, { binding: 1, resource: { buffer: second, size: 16 } }] });
+  await s.built();
+  s.run((pass) => { s.ready(pass, pipeline); pass.setBindGroup(0, group, new Uint32Array([0])); pass.draw(3); });
+  first.destroy();
+  s.run();
+  assert.deepEqual([s.rhi.diag.errors, s.draws.length], [0, 1], JSON.stringify(s.rhi.diag.entries()));
+});

@@ -195,6 +195,8 @@ export function fakeState(gl, { method, extensions, track, untrack, error }) {
       if (s.drawFramebuffer === object) s.drawFramebuffer = null;
       if (s.readFramebuffer === object) s.readFramebuffer = null;
       for (const [k, v] of s.buffers) if (v === object) s.buffers.set(k, null);
+      // As Firefox does: a buffer that was at a numbered point takes the general binding with it, whatever that held.
+      if (s.points.some((p) => p.buffer === object)) s.buffers.set(gl.UNIFORM_BUFFER, null);
       for (const p of s.points) if (p.buffer === object) Object.assign(p, { buffer: null, offset: 0, size: 0 });
       for (const [k, v] of s.textures) if (v === object) s.textures.set(k, null);
       for (const [k, v] of s.samplers) if (v === object) s.samplers.set(k, null);

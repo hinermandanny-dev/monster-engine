@@ -54,5 +54,6 @@
   {"file": "src/rhi/webgl2/readback.js", "find": "exponent = ((u >>> 23) & 255) - 112", "replace": "exponent = ((u >>> 23) & 255) - 111", "why": "halves are read back doubled", "test": "every half float there is comes back from a read as itself"},
   {"file": "src/rhi/webgl2/replay.js", "find": "    index = null;\n    reference = 0;", "replace": "    reference = 0;", "why": "a pass draws with the indices of the pass before"},
   {"file": "src/rhi/webgl2/replay.js", "find": "    groups.fill(null);\n    buffers.fill(null);", "replace": "    buffers.fill(null);", "why": "a pass draws with the groups of the pass before"},
-  {"file": "src/rhi/webgl2/replay.js", "find": "    groups.fill(null);\n    buffers.fill(null);", "replace": "    groups.fill(null);", "why": "a pass draws with the vertices of the pass before"}
+  {"file": "src/rhi/webgl2/replay.js", "find": "    groups.fill(null);\n    buffers.fill(null);", "replace": "    groups.fill(null);", "why": "a pass draws with the vertices of the pass before"},
+  {"file": "src/rhi/webgl2/state.js", "find": "      if (pointed) { gl.bindBuffer(gl.UNIFORM_BUFFER, null); buffers.set(gl.UNIFORM_BUFFER, null); }", "replace": "", "why": "the general uniform binding is emptied by the driver and remembered as held"}
 ]
