@@ -215,13 +215,17 @@ export function createState(gl, ext) {
       is('the front face', gl.getParameter(gl.FRONT_FACE), frontFace);
       is('the offset factor', gl.getParameter(gl.POLYGON_OFFSET_FACTOR), polygonOffset[0]);
       is('the offset units', gl.getParameter(gl.POLYGON_OFFSET_UNITS), polygonOffset[1]);
-      // The plain queries answer for target 0.
-      const b = blends[0], mask = gl.getParameter(gl.COLOR_WRITEMASK);
-      is('blending', gl.isEnabled(gl.BLEND), b.on);
-      is('the colour mask', (mask[0] ? 1 : 0) | (mask[1] ? 2 : 0) | (mask[2] ? 4 : 0) | (mask[3] ? 8 : 0), b.mask);
-      for (const [name, query, want] of [['the colour equation', gl.BLEND_EQUATION_RGB, b.colorOp], ['the alpha equation', gl.BLEND_EQUATION_ALPHA, b.alphaOp],
-        ['the source colour factor', gl.BLEND_SRC_RGB, b.srcColor], ['the destination colour factor', gl.BLEND_DST_RGB, b.dstColor],
-        ['the source alpha factor', gl.BLEND_SRC_ALPHA, b.srcAlpha], ['the destination alpha factor', gl.BLEND_DST_ALPHA, b.dstAlpha]]) is(name, gl.getParameter(query), want);
+      // The plain queries answer for target 0. With indexed blending the others are asked too, for all but whether blending
+      // is on: there is no query for that (both drivers here refuse BLEND as an indexed one).
+      is('blending', gl.isEnabled(gl.BLEND), blends[0].on);
+      for (let t = 0; t < (indexed ? TARGETS : 1); t++) {
+        const b = blends[t], at = t ? ` of target ${t}` : '', ask = (query) => (t ? gl.getIndexedParameter(query, t) : gl.getParameter(query));
+        const mask = ask(gl.COLOR_WRITEMASK);
+        is(`the colour mask${at}`, (mask[0] ? 1 : 0) | (mask[1] ? 2 : 0) | (mask[2] ? 4 : 0) | (mask[3] ? 8 : 0), b.mask);
+        for (const [name, query, want] of [['the colour equation', gl.BLEND_EQUATION_RGB, b.colorOp], ['the alpha equation', gl.BLEND_EQUATION_ALPHA, b.alphaOp],
+          ['the source colour factor', gl.BLEND_SRC_RGB, b.srcColor], ['the destination colour factor', gl.BLEND_DST_RGB, b.dstColor],
+          ['the source alpha factor', gl.BLEND_SRC_ALPHA, b.srcAlpha], ['the destination alpha factor', gl.BLEND_DST_ALPHA, b.dstAlpha]]) is(name + at, ask(query), want);
+      }
       // Masks are compared in the eight bits there are. The reference is answered for the framebuffer bound, clamped to its
       // stencil bits, and Firefox answers an incomplete one with an error: it is asked only where there is a stencil.
       const stencilled = gl.checkFramebufferStatus(gl.DRAW_FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE && gl.getParameter(gl.STENCIL_BITS) > 0;

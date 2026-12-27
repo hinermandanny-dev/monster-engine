@@ -1,18 +1,21 @@
 // The upload queue (plan.md section 8): large writes cut into slices and written a budget of bytes per frame, so that loading a
 // zone is no hitch. Writes to one target keep their order. Between targets the higher priority goes first, and a target's is
 // the highest of what waits on it, so that nothing urgent sits behind a slower write to the same place. Each pump writes at
-// least one slice. A pump allocates nothing until a ticket is done.
+// least one slice, and a target that has had none for PATIENCE pumps gets one first, so that urgent writes that never stop
+// cannot hold the others back for good. A pump allocates nothing until a ticket is done.
 import { formatInfo } from './formats.js';
 import { RhiError } from './types.js';
 
 export const DEFAULT_BUDGET = 4 * 1024 * 1024;
+// About a second of frames.
+export const PATIENCE = 60;
 const nothing = () => {};
 
 // deps: { writeBuffer(record, offset, bytes, from, length), writeTexture(record, region, bytes), failed(error, label) }.
 export function createUploads(deps) {
   // One queue per target that has something waiting, in the order the targets came.
   const queues = [];
-  let budget = DEFAULT_BUDGET, serial = 0, pending = 0;
+  let budget = DEFAULT_BUDGET, serial = 0, pending = 0, pumps = 0;
   // The slice of a texture being written, refilled.
   const region = { mipLevel: 0, x: 0, y: 0, z: 0, width: 0, height: 0, depth: 1, offset: 0, bytesPerRow: 0, rowsPerImage: 0, needed: 0, aspect: 'all' };
 
@@ -41,7 +44,7 @@ export function createUploads(deps) {
     // A caller who cancels need not listen: a refusal nobody awaits is no fault.
     promise.catch(nothing);
     let queue = queueOf(record);
-    if (!queue) queues.push(queue = { record, tickets: [], priority });
+    if (!queue) queues.push(queue = { record, tickets: [], priority, served: pumps });
     queue.tickets.push(ticket);
     pending++;
     raise(queue);
@@ -64,6 +67,16 @@ export function createUploads(deps) {
       if (!best || q.priority > best.priority || (q.priority === best.priority && q.tickets[0].serial < best.tickets[0].serial)) best = q;
     }
     return best;
+  }
+
+  // The target that has waited longest among those out of patience.
+  function starved() {
+    let oldest = null;
+    for (let i = 0; i < queues.length; i++) {
+      const q = queues[i];
+      if (pumps - q.served > PATIENCE && (!oldest || q.served < oldest.served)) oldest = q;
+    }
+    return oldest;
   }
 
   // Writes one slice of a buffer: as much as the budget leaves, in multiples of 4. -> bytes, or 0 if nothing fits.
@@ -107,6 +120,27 @@ export function createUploads(deps) {
     return n * row;
   }
 
+  // One slice of a target's oldest ticket, within left bytes (the first of a pump is written whatever is left). -> bytes,
+  // 0 if nothing fits, or -1 if the write failed and the ticket was refused.
+  function step(queue, left, first) {
+    const t = queue.tickets[0];
+    let wrote;
+    try { wrote = t.buffer ? sliceBuffer(t, left, first) : sliceTexture(t, left, first); }
+    catch (error) {
+      remove(queue, 0);
+      deps.failed(error, t.record.label);
+      t.reject(error);
+      return -1;
+    }
+    if (!wrote) return 0;
+    queue.served = pumps;
+    if (t.cursor === (t.buffer ? t.length : t.rows * t.region.depth)) {
+      remove(queue, 0);
+      t.resolve();
+    }
+    return wrote;
+  }
+
   return {
     // Bytes a pump may write.
     get budget() { return budget; },
@@ -127,24 +161,15 @@ export function createUploads(deps) {
     },
 
     pump() {
-      let spent = 0;
-      while (queues.length) {
-        const queue = next(), t = queue.tickets[0];
-        let wrote;
-        try { wrote = t.buffer ? sliceBuffer(t, budget - spent, !spent) : sliceTexture(t, budget - spent, !spent); }
-        catch (error) {
-          remove(queue, 0);
-          deps.failed(error, t.record.label);
-          t.reject(error);
-          continue;
-        }
+      pumps++;
+      let spent = 0, queue = starved();
+      // The starved one gets one slice; what is left of the budget goes by urgency.
+      if (queue) spent = Math.max(0, step(queue, budget, true));
+      while (queues.length && spent < budget) {
+        queue = next();
+        const wrote = step(queue, budget - spent, !spent);
         if (!wrote) break;
-        spent += wrote;
-        if (t.cursor === (t.buffer ? t.length : t.rows * t.region.depth)) {
-          remove(queue, 0);
-          t.resolve();
-        }
-        if (spent >= budget) break;
+        if (wrote > 0) spent += wrote;
       }
     },
 

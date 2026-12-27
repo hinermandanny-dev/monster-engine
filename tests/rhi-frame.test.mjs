@@ -4,7 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { BufferUsage as B, TextureUsage as T, ShaderStage as S } from '../src/rhi/types.js';
 import { PAGE_BYTES } from '../src/rhi/ring.js';
-import { DEFAULT_BUDGET } from '../src/rhi/uploads.js';
+import { DEFAULT_BUDGET, PATIENCE } from '../src/rhi/uploads.js';
 import { createKit, loadPass } from '../src/app/conformance/kit.js';
 import { fakeRhi, KINDS } from './fake/rhi.mjs';
 
@@ -280,6 +280,27 @@ for (const kind of KINDS) {
     assert.deepEqual(sent, [1, 4, 2, 3]);
     assert.deepEqual(order, [1, 4, 2, 3]);
     assert.throws(() => rhi.uploads.buffer(a, 0, new Uint8Array(4), { priority: NaN }), { code: 'priority' });
+    rhi.dispose();
+  });
+
+  test(`urgent writes that never stop do not hold a slower one back for good (${kind})`, async () => {
+    const { rhi, fake } = await fakeRhi(kind);
+    rhi.uploads.budget = 8;
+    const make = (label) => rhi.createBuffer({ label, size: 32, usage: B.VERTEX | B.COPY_DST });
+    const urgent = make('urgent'), slow = make('slow');
+    rhi.uploads.buffer(slow, 0, new Uint8Array(32).fill(2), { priority: 0 });
+    const sent = [];
+    for (let frame = 0; frame < 3 * (PATIENCE + 1); frame++) {
+      rhi.uploads.buffer(urgent, 0, new Uint8Array(8).fill(1), { priority: 9 });
+      fake.calls.length = 0;
+      rhi.beginFrame();
+      rhi.endFrame();
+      sent.push(writes(kind, fake, rhi).map((w) => w[2][0]));
+    }
+    const served = sent.flatMap((marks, frame) => (marks.includes(2) ? [frame] : []));
+    assert.deepEqual(served, [PATIENCE, 2 * PATIENCE + 1, 3 * PATIENCE + 2]);
+    // The starved one's slice is out of the same budget: eight bytes of it, and nothing more that pump.
+    assert.deepEqual(sent[PATIENCE], [2]);
     rhi.dispose();
   });
 

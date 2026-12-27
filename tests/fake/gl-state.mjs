@@ -177,7 +177,18 @@ export function fakeState(gl, { method, extensions, track, untrack, error }) {
     state: s, draws, clears, waits, source,
     answer: (value) => answers.get(value),
     isEnabled: (cap) => (cap === gl.BLEND ? s.targets[0].on : s.caps.has(cap)),
-    indexed: (name, i) => (s.points[i] ?? { buffer: null, offset: 0, size: 0 })[name === gl.UNIFORM_BUFFER_BINDING ? 'buffer' : name === gl.UNIFORM_BUFFER_START ? 'offset' : 'size'],
+    // Of a uniform binding point, or of a target's blending: whether it is on has no such query, as on the real drivers.
+    indexed(name, i) {
+      const point = { [gl.UNIFORM_BUFFER_BINDING]: 'buffer', [gl.UNIFORM_BUFFER_START]: 'offset', [gl.UNIFORM_BUFFER_SIZE]: 'size' }[name];
+      if (point) return (s.points[i] ?? { buffer: null, offset: 0, size: 0 })[point];
+      const target = s.targets[i];
+      if (name === gl.COLOR_WRITEMASK) return [1, 2, 4, 8].map((bit) => !!(target.mask & bit));
+      const field = { [gl.BLEND_EQUATION_RGB]: 'colorOp', [gl.BLEND_EQUATION_ALPHA]: 'alphaOp', [gl.BLEND_SRC_RGB]: 'srcColor',
+        [gl.BLEND_DST_RGB]: 'dstColor', [gl.BLEND_SRC_ALPHA]: 'srcAlpha', [gl.BLEND_DST_ALPHA]: 'dstAlpha' }[name];
+      if (field) return target[field];
+      error(gl.INVALID_ENUM);
+      return null;
+    },
     // A deleted object is unbound, except a program, which stays in use.
     forget(object) {
       if (s.vaoObject === object) { s.vaoObject = null; s.vao = null; }

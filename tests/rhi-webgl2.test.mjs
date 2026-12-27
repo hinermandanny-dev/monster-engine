@@ -362,6 +362,8 @@ test('the state cache is compared with the driver after every submit, and a diff
   for (const [what, spoil] of [['the depth mask', (gl) => gl.depthMask(false)], ['the front face', (gl) => gl.frontFace(gl.CCW)],
     ['the program', (gl) => gl.useProgram(gl.createProgram())], ['the viewport', (gl) => gl.viewport(1, 1, 1, 1)],
     ['the colour mask', (gl) => gl.colorMask(false, false, false, false)], ['stencil of face 1', (gl) => gl.stencilMaskSeparate(gl.BACK, 3)],
+    ['the colour mask of target 2', (gl) => gl.getExtension('OES_draw_buffers_indexed').colorMaskiOES(2, false, true, true, true)],
+    ['the destination colour factor of target 1', (gl) => gl.getExtension('OES_draw_buffers_indexed').blendFuncSeparateiOES(1, gl.ONE, gl.ONE, gl.ONE, gl.ZERO)],
     ['texture 0 of unit 5', (gl) => { gl.activeTexture(gl.TEXTURE0 + 5); gl.bindTexture(gl.TEXTURE_2D, gl.createTexture()); gl.activeTexture(gl.TEXTURE0); }]]) {
     const s = await setup();
     s.run((pass) => { s.ready(pass); pass.draw(3); });

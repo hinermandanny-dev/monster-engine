@@ -255,7 +255,8 @@ An ASTC level is never cut into block rows (section 5): one layer of one level i
 **Upload queue** (`uploads.js`): `uploads.buffer(target, offset, bytes, {priority})` and `uploads.texture(dst, bytes, layout,
 size, {priority})` return `{ promise, cancel() }`. `beginFrame` pumps a byte budget (default 4 MiB). Large writes are cut into
 4-byte-aligned ranges or block rows per layer; each pump does at least one slice, so nothing starves. Writes to one target keep
-their order whatever their priority. The bytes must not change until resolved. Destroying the target cancels. After a loss every
+their order whatever their priority. (Changed in part 12: a slice a pump did not keep a stream of urgent writes from holding a
+slower target back for good, so a target with none for 60 pumps gets one first.) The bytes must not change until resolved. Destroying the target cancels. After a loss every
 unfinished ticket starts again from its first slice.
 - Alternative: write when asked (a zone's textures in one frame: a hitch). Alternative: budget in milliseconds (not testable,
   and the cost lands later in the driver); pass 5 measures what a megabyte costs and tunes the default.
