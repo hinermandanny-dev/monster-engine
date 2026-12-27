@@ -1,6 +1,6 @@
 // Asset handles (plan.md section 11): states, dependencies, reference counts and clean release. Pure: the loaders do the work.
 //   loader(type, { deps(desc) -> [{type, key, desc}], load(desc, {deps, signal}) -> value | promise, dispose(value) })
-//   queued -> loading -> ready | failed, then released     (rebuild() takes ready and loading back to queued)
+//   queued -> loading -> ready | failed, then released  
 // Loads start, finish and are disposed only inside update(), never from a stray microtask. An entry lives while somebody holds
 // it (acquire, release) or depends on it. A dependency is let go only after its parent is gone: parents are disposed first,
 // and an aborted load keeps its dependencies until it has settled, because it may still be reading them.
@@ -35,7 +35,7 @@ export function createRegistry({ report: tell = () => {} } = {}) {
     }
     const e = {
       type, key, desc, loader, slot, handle: generations[slot] * MAX_SLOTS + slot, order: requests++,
-      state: 'queued', held: 0, used: 0, deps: [], value: undefined, error: '', abort: null, waiters: [], gone: false, loads: 0,
+      state: 'queued', held: 0, used: 0, deps: [], value: undefined, error: '', abort: null, waiters: [], gone: false,
     };
     slots[slot] = e;
     byName.get(type).set(key, e);
@@ -128,8 +128,7 @@ export function createRegistry({ report: tell = () => {} } = {}) {
     waiting.delete(e);
     e.state = 'loading';
     e.abort = new AbortController();
-    const turn = ++e.loads;
-    const done = (ok, value) => arrived.push({ e, ok, value, turn });
+    const done = (ok, value) => arrived.push({ e, ok, value });
     let result;
     try { result = e.loader.load(e.desc, { deps: e.deps.map((d) => d.value), signal: e.abort.signal }); }
     catch (x) { done(false, x); return; }
@@ -149,19 +148,6 @@ export function createRegistry({ report: tell = () => {} } = {}) {
     }
   }
 
-  // Every asset here, each one before what it depends on.
-  function parentsFirst() {
-    const order = [], seen = new Set();
-    const visit = (e) => {
-      if (seen.has(e)) return;
-      seen.add(e);
-      e.deps.forEach(visit);
-      order.push(e);
-    };
-    for (const e of slots) if (e) visit(e);
-    return order.reverse();
-  }
-
   function startWaiting() {
     for (const e of waiting) {
       const broken = e.deps.find((d) => d.state === 'failed');
@@ -170,11 +156,8 @@ export function createRegistry({ report: tell = () => {} } = {}) {
     }
   }
 
-  function apply({ e, ok, value, turn }) {
-    if (turn !== e.loads) {
-      // From a load that rebuild() gave up.
-      if (ok) disposeValue(e, value);
-    } else if (e.gone) {
+  function apply({ e, ok, value }) {
+    if (e.gone) {
       // Nobody wants it: a value that still came is disposed, and only now may the dependencies go.
       abandoned.delete(e);
       if (ok) disposeValue(e, value);
@@ -262,22 +245,6 @@ export function createRegistry({ report: tell = () => {} } = {}) {
       // Guarded: going over an empty set makes an iterator where V8 does not see that it may leave it out.
       if (waiting.size) startWaiting();
       if (unused.size) sweep();
-    },
-    // Every value is worthless, as after a lost GPU device: dispose them, parents first, and load them all again. Handles,
-    // holders and whoever waits stay. Loads under way are aborted and their results disposed. Failed assets stay failed.
-    rebuild() {
-      sweep();
-      for (const e of parentsFirst()) {
-        if (e.gone || (e.state !== 'ready' && e.state !== 'loading')) continue;
-        if (e.state === 'ready') disposeValue(e, e.value);
-        else {
-          e.abort.abort();
-          e.loads += 1;          // whatever it still brings is out of date
-        }
-        e.value = undefined;
-        e.state = 'queued';
-        waiting.add(e);
-      }
     },
     // The leak report: whatever is still here, and why.
     report: () => ({

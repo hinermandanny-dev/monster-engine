@@ -69,8 +69,8 @@ compute, indirect draws, timestamp queries, texture arrays, mip chains, MSAA, co
 - Capabilities reported as flags (`rhi.caps`: `compute`, `storageBuffers`, `storageTextures`, `indirect`, `timestamps`,
   `float32Filter` and their like); which formats there are, compressed ones too, in `rhi.formats`.
 - Device and context loss is recovered inside the RHI: every object is a record made again on the new device, and whoever
-  holds data writes it again, by a `restore` callback or by being an asset (`assets/registry.js` `rebuild()`). What only
-  holds views, groups, targets and pipelines carries no loss code.
+  holds data writes it again by a `restore` callback, which the asset loaders (`assets/gpu.js`) give their buffers and
+  textures: an asset's value stays the same object. What only holds views, groups, targets and pipelines carries no loss code.
 
 ## 4. Render graph
 Modelled on Frostbite's FrameGraph: setup (passes declare reads and writes), compile (order, cull unused passes,

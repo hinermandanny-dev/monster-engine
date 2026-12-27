@@ -315,56 +315,6 @@ test('a loader that throws fails or reports its own asset and the others go on',
   assert.deepEqual(registry.report().assets, []);
 });
 
-test('rebuild disposes parents first and loads everything again under the same handles', async () => {
-  const r = rig();
-  r.graph.model = ['skin'];
-  r.graph.broken = ['bad'];
-  const model = r.acquire('model'), slow = r.acquire('slow'), broken = r.acquire('broken');
-  let waited = null;
-  r.registry.whenReady(slow).then((v) => { waited = v; });
-  r.registry.update();
-  r.pending.get('bad').no(new Error('no'));
-  await r.finish('skin');
-  await r.finish('model');
-  const old = r.pending.get('slow'), signal = r.signals.get('slow');
-  r.registry.rebuild();
-  assert.deepEqual(r.took('dispose'), ['model!', 'skin!']);
-  assert.equal(signal.aborted, true);
-  assert.deepEqual([model, slow, broken].map((h) => r.registry.state(h)), ['queued', 'queued', 'failed']);
-  assert.equal(r.registry.get(model), undefined);
-  r.registry.update();
-  old.yes('old');
-  await tick();
-  r.registry.update();
-  assert.deepEqual(r.took('dispose'), ['model!', 'skin!', 'old']);
-  assert.equal(r.registry.state(slow), 'loading');
-  await r.finish('skin', 'slow');
-  await r.finish('model');
-  assert.equal(r.registry.get(model), 'model!');
-  assert.equal(waited, 'slow!');
-  for (const h of [model, slow, broken]) r.registry.release(h);
-  r.registry.update();
-  r.empty();
-});
-
-test('a load from before a rebuild that lands before the next update is not handed out', async () => {
-  const r = rig(), heard = [];
-  const h = r.acquire('x');
-  r.registry.whenReady(h).then((v) => heard.push(v));
-  r.registry.update();
-  r.pending.get('x').yes('old device');
-  await tick();
-  r.registry.rebuild();
-  r.registry.update();
-  await tick();
-  assert.equal(r.registry.get(h), undefined);
-  assert.deepEqual(heard, []);
-  assert.deepEqual(r.took('dispose'), ['old device']);
-  await r.finish('x');
-  assert.equal(r.registry.get(h), 'x!');
-  assert.deepEqual(heard, ['x!']);
-});
-
 test('the report names what is held, by whom and why it failed', async () => {
   const r = rig();
   r.graph.model = ['skin'];

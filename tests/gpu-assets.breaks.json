@@ -1,8 +1,12 @@
 [
-  {"file": "src/assets/gpu.js", "find": "      await Promise.all(tickets.map((ticket) => ticket.promise));\n", "replace": "", "why": "an asset is ready before its bytes are written"},
-  {"file": "src/assets/gpu.js", "find": "    signal.addEventListener('abort', cancel);\n", "replace": "", "why": "an abort leaves the upload running"},
-  {"file": "src/assets/gpu.js", "find": "      object.destroy();\n      throw e;\n    } finally", "replace": "      throw e;\n    } finally", "why": "a failed load leaks its object"},
   {"file": "src/assets/gpu.js", "find": "          encoder.generateMipmaps(texture);\n", "replace": "", "why": "mip levels are never made"},
-  {"file": "src/assets/gpu.js", "find": "return rhi.onLost(() => registry.rebuild());", "replace": "return rhi.onLost(() => {});", "why": "assets are not loaded again"},
-  {"file": "src/assets/gpu.js", "find": "return rhi.onLost(() => registry.rebuild());", "replace": "rhi.onLost(() => registry.rebuild());\n  return () => {};", "why": "the listener cannot be taken away"}
+  {"file": "src/assets/gpu.js", "find": "        await Promise.all(tickets.map((ticket) => ticket.promise));\n", "replace": "", "why": "an asset is ready before its bytes are written"},
+  {"file": "src/assets/gpu.js", "find": "      until.addEventListener('abort', cancel);\n", "replace": "", "why": "an abort leaves the upload running"},
+  {"file": "src/assets/gpu.js", "find": "      dispose(object);\n      throw e;", "replace": "      throw e;", "why": "a failed load leaks its object"},
+  {"file": "src/assets/gpu.js", "find": "await fill(object, bytes, life.signal);", "replace": "", "why": "a restore writes nothing"},
+  {"file": "src/assets/gpu.js", "find": "await fill(object, bytes, life.signal);", "replace": "fill(object, bytes, life.signal).catch(() => {});", "why": "the rhi is restored before the assets are written"},
+  {"file": "src/assets/gpu.js", "find": "if (!life.signal.aborted) throw e;", "replace": "throw e;", "why": "a release during a restore is reported as a failure"},
+  {"file": "src/assets/gpu.js", "find": "        life.signal.throwIfAborted();\n", "replace": "", "why": "bytes that come after the release are written into a destroyed object"},
+  {"file": "src/assets/gpu.js", "find": "if (bytes.length % 4 === 0) return bytes;", "replace": "return bytes;", "why": "a buffer of an odd number of uint16 cannot be made"},
+  {"file": "src/assets/gpu.js", "find": "(desc.mipmaps ? TextureUsage.RENDER_ATTACHMENT : 0)", "replace": "0", "why": "a texture with mipmaps must say its usage by hand"}
 ]

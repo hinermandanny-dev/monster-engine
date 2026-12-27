@@ -326,12 +326,13 @@ them, a promise allowed); `load` uploads through the queue and resolves when wri
 ## 12. Loss and restore
 States: `ready -> lost -> restoring -> ready`, or `dead`.
 1. **Lost** (WebGPU `device.lost`, GL `webglcontextlost`): generation + 1, natives set null, frames and submits become no-ops,
-   pending reads reject, upload tickets rewind, `onLost` runs (the app calls `registry.rebuild()`, which disposes asset values;
-   `destroy` on a lost device only removes the record). Creating resources while lost is allowed: a record now, a native later.
+   pending reads reject, upload tickets rewind, `onLost` runs (`destroy` on a lost device only removes the record). Asset
+   values stay: their `restore` callbacks write them again. (Changed after the critique: the registry's `rebuild()` made new
+   objects, and every bind group over an asset was left dead. It is gone.) Creating resources while lost is allowed: a record now, a native later.
 2. **Acquire**: WebGPU asks for a new adapter and device (at once, then after 0.25, 1, 4 s). WebGL2 waits 4 s for `restored`;
    if it does not come, replaces the canvas element and makes a new context.
 3. **Restoring**: every live record is made again in creation order with empty contents; then each `restore(resource, rhi)`
-   callback in the same order (may return a promise); pipelines recompile; `onRestore` runs; asset loads resume on `update`.
+   callback in the same order (may return a promise); pipelines recompile; `onRestore` runs when the callbacks have resolved.
 4. **Ready** when callbacks have resolved and pipelines are built.
 A loss during 2 or 3 starts 1 again. More than 3 losses in 60 s, or no device or context after the retries, is `dead`: fault
 screen, full report, "Reload the page" (with a link to `?backend=webgl2` if WebGPU was running). `dispose()` is not a loss.
@@ -341,7 +342,7 @@ by the same callback. Features that only hold views, groups, targets and pipelin
 are the same JavaScript objects, made again.
 - Alternative: the RHI keeps a copy of all data written. Lost: doubles memory for 150 MB of content and still cannot restore
   what the GPU wrote.
-- Alternative: owners recreate every object (`registry.rebuild` for everything). Lost: each of 30 later passes would carry loss
+- Alternative: owners recreate every object (a registry that loads everything anew). Lost: each of 30 later passes would carry loss
   code, and one stale reference is a black screen found only on the day a driver resets.
 - Alternative: reload the page. Lost: the unsaved game.
 

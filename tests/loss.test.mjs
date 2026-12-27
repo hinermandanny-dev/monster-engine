@@ -93,6 +93,27 @@ test('a loss while pipelines compile, during a read, twice in a row and during a
 test('a loss while pipelines compile, during a read, twice in a row and during a restore ends right in chrome on webgl2', (t) => between(t, CONFIGURATIONS[1]));
 test('a loss while pipelines compile, during a read, twice in a row and during a restore ends right in firefox on webgl2', (t) => between(t, CONFIGURATIONS[2]));
 
+// Bind groups and buffers made once over assets draw the same after a loss, also as the shipped page runs (validate off),
+// and assets caught half loaded come out as they do without a loss.
+async function overAssets(t, { kind, backend, force }) {
+  for (const validate of [true, false]) {
+    const page = await opened(t, await browser(kind), backend, `{ validate: ${validate}, lossLimit: { count: 1e9, window: 1 } }`, force);
+    const kept = await page.eval('CF.assets(false)');
+    assert.deepEqual([kept.wrong, kept.same, kept.errors, kept.lost], [0, true, 0, 1], `validate ${validate}`);
+    // The four texels on the left, the four of level 1 on the right: in any order the target has all four colours twice.
+    const at = (x, y) => kept.picture.slice((y * 16 + x) * 4, (y * 16 + x) * 4 + 3).join();
+    for (const x of [0, 14]) assert.deepEqual([at(x, 0), at(x + 1, 0), at(x, 1), at(x + 1, 1)], ['255,0,0', '0,255,0', '0,0,255', '255,255,255'], `at ${x}`);
+    assert.notEqual(at(8, 9), at(8, 0), 'the indexed triangle was not drawn');
+    const caught = await page.eval('CF.assets(true)');
+    assert.deepEqual([caught.picture, caught.errors, caught.lost], [kept.picture, 0, 1], `loaded across a loss, validate ${validate}`);
+    assert.deepEqual(page.errors, []);
+  }
+}
+
+test('what was made over assets draws the same after a lost device in chrome on webgpu', (t) => overAssets(t, CONFIGURATIONS[0]));
+test('what was made over assets draws the same after a lost device in chrome on webgl2', (t) => overAssets(t, CONFIGURATIONS[1]));
+test('what was made over assets draws the same after a lost device in firefox on webgl2', (t) => overAssets(t, CONFIGURATIONS[2]));
+
 // A real crash of the GPU process, twice, with the loss limit the game has.
 async function crash(t, backend) {
   const page = await launch('chrome', { ...WITH_GPU.chrome, flags: CRASHABLE });
