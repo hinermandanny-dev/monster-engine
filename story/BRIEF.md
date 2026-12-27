@@ -55,6 +55,11 @@ He wants to see new ideas. Write stories 2 to 5 fresh, to the direction below. D
   the like. Much of Lance's prowess is his Dragonites, so these should also be scarce: full forms reserved for higher
   levels, and, when it fits, fought over or the subject of chicanery and illicit dealing.
 
+## Ideas from him, not rules (26 Dec)
+- At least one story with the **lake trio**: perhaps an arms race, or a race to capture them, with a lot of chicanery and
+  illicit activity, and big plans to use them to support an organization, the way Lance caught the Johto beasts to win the
+  war against Kanto.
+
 ## His fangame: the forest, not the trees (using its ideas is optional)
 The owner's own plot, the clearest sign of what he is looking for. Take its **feel**, not its scenes, names or choices.
 **It is not a formula the five must follow; he was only thinking aloud. The point is that each of the five is different.** The player's place
