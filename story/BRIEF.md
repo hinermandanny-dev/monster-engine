@@ -57,6 +57,7 @@ He wants to see new ideas. Write all five stories fresh, to the direction below.
 - **The player's place.** He prefers the player climbing inside an organization. An independent standing between
   organizations is also good. Neither may be done in a trite way. A mole or informer: very sparingly, if ever.
 - **Variety** across stories in the organizations, the struggles and the player's role.
+- **The conflict is not a soap opera (owner, 27 Dec).**
 - **No cartoon villains (owner, 26 Dec).**
 - **Do not force the Pokémon-with-a-story thread (owner, 26 Dec).** No story needs one of the player's Pokémon carrying an
   arc through it. Critics: do not demand one.
