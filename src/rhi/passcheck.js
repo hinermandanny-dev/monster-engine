@@ -158,7 +158,6 @@ export function createPassValidator({ isLive, surface }) {
     if (!whole(index, 0, LIMITS.bindGroups - 1)) fail('bind-groups', label, `there is no bind group ${index}`);
     if (!isLive(group, 'bind-group')) fail('destroyed', label, `bind group ${index} is not a live bind group of this rhi`);
     const d = group.record.desc, entries = d.layout.record.desc.entries;
-    if (count && !(offsets instanceof Uint32Array)) fail('dynamic-offsets', d.label, 'dynamic offsets come in a Uint32Array');
     if (count && !(whole(start) && start + count <= offsets.length)) fail('dynamic-offsets', d.label, `offsets ${start} to ${start + count} leave the array`);
     let n = 0;
     for (let i = 0; i < entries.length; i++) {

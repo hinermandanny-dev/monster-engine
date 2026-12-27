@@ -57,7 +57,7 @@ export async function openWebGL2(options) {
   return Object.assign(device, { restored, lose, detach, isLost: () => gl.isContextLost() });
 }
 
-function openContext(gl, { diag, validate, force, timers, stats, timings }) {
+function openContext(gl, { diag, validate, force, timers, now, stats, timings }) {
   const hidden = new Set(Object.entries(FORCED).filter(([name]) => force[name]).map(([, extension]) => extension));
   const ext = new Map(), constants = new Map();
   for (const name of EXTENSIONS) {
@@ -101,7 +101,7 @@ function openContext(gl, { diag, validate, force, timers, stats, timings }) {
   const vertex = createVertexArrays(gl, state);
   const readback = createReadback(gl, glc, state, targets, fallback, timers);
   const warm = createWarmup(gl, glc, state, textures, diag);
-  const compiler = createCompiler({ gl, state, parallel: ext.get('KHR_parallel_shader_compile') ?? null, clipControl: !!clip, vertex, warm, timers });
+  const compiler = createCompiler({ gl, state, parallel: ext.get('KHR_parallel_shader_compile') ?? null, clipControl: !!clip, vertex, warm, timers, now });
 
   // The driver's own check of what was just asked, so that an error names the object.
   function check(label) {

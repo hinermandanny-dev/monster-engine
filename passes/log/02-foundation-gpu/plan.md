@@ -161,6 +161,8 @@ Portable rules WebGL2 forces (each a named validation error):
 - Depth textures sampled without a comparison sampler use nearest filtering.
 - `baseVertex != 0` is refused for a module with `usesVertexIndex` (GL's vertex id would differ).
 - Buffer writes and copies are multiples of 4 bytes.
+- Dynamic offsets come in a `Uint32Array`, refused otherwise also without `validate`: GL's replay would take a plain array and
+  the WebGPU call would not (part 12).
 - Found in part 4: `baseVertex` is not negative (GL has none: attributes are pointed further on); one texture is not bound
   with two level ranges in one draw (a GL view is the texture's own range); a viewport is whole texels (GL truncates);
   `rgba8snorm` is not read back (GL cannot draw into it, and it has no other way out).
@@ -284,7 +286,9 @@ pipelines, storage buffers and textures, `dispatchWorkgroups(Indirect)`, indirec
 and layout, built once at creation; frame code holds the object. All creation is asynchronous. A draw with a pipeline that is
 not ready is skipped and counted, never waited for; the game loads everything first with `pipelinesReady(progress)`.
 - WebGL2: programs are shared by pipelines. With `KHR_parallel_shader_compile`, poll `COMPLETION_STATUS_KHR`; without it, link
-  one program per poll so the progress bar moves. After linking, **warm up**: one draw with the pipeline's real state into 4x4
+  one after another, a step of the timer finishing pipelines for 8 ms and at least one, so the progress bar moves. (Changed
+  in part 12: one a step made each cost a turn of the timer, about 4 ms and a second in a hidden tab, so that some hundred
+  quick pipelines loaded very slowly.) After linking, **warm up**: one draw with the pipeline's real state into 4x4
   targets of its formats, zero vertex data, dummy textures of each declared kind (also the answer to an unbound slot).
 - A failure names the pipeline, the stage and the driver's log; the pipeline is `failed`, its draws are skipped, the error is kept.
 - Alternative: create at first use (a hitch each time a new material appears).
@@ -488,7 +492,7 @@ end). A command buffer recorded for a lost device is dropped and counted (`stats
 operation" hook is `rhi.debug.onOp`, not in the fakes. The registry wiring is `registerGpuAssets` (`assets/gpu.js`), which
 `app/graphics.js` calls in part 11.)
 
-(as built, part 8: pipelines are built from a timer, one finished a step (`webgl2/compile.js`), with the warm-up draw of section
+(as built, part 8: pipelines are built from a timer, one finished a step (part 12: as many as fit in 8 ms) (`webgl2/compile.js`), with the warm-up draw of section
 10 in `webgl2/warm.js`; `programs.js` asks and looks in two halves so that the parallel path waits on nothing. "Also the answer
 to an unbound slot" is dropped: a draw that lacks a group is not made at all. A warm-up draw that raises a GL error fails the
 pipeline (code `draw`), which refuses on WebGL2 what WebGPU refuses at creation; so does a block, loose uniform or attribute that

@@ -63,10 +63,10 @@ function checkLimits(limits) {
   }
 }
 
-async function openBackend({ backend, gpu, canvas, diag, validate, force, readableSurface, timers, stats, timings, listener }) {
+async function openBackend({ backend, gpu, canvas, diag, validate, force, readableSurface, timers, now, stats, timings, listener }) {
   const backends = {
     webgpu: () => openWebGPU({ gpu, diag, validate, timings, onLost: listener() }),
-    webgl2: () => openWebGL2({ canvas, diag, validate, force, timers, stats, timings, onLost: listener() }),
+    webgl2: () => openWebGL2({ canvas, diag, validate, force, timers, now, stats, timings, onLost: listener() }),
   };
   // A backend whose driver offers too little is one that could not be opened.
   const open = async (name) => {
@@ -114,7 +114,7 @@ export async function createRhi({ canvas, gpu, backend = 'auto', validate = fals
     // Before the first device is in place, what was tried and thrown away has nothing to say.
     disposed: () => disposed || !device,
     current: () => device,
-    open: async (listener) => (await openBackend({ backend: rhi.backend, gpu, canvas, diag, validate, force, readableSurface, timers,
+    open: async (listener) => (await openBackend({ backend: rhi.backend, gpu, canvas, diag, validate, force, readableSurface, timers, now,
       stats, timings, listener: () => listener })).device,
     dropped, adopt, remake, refill,
     replaceCanvas() {
@@ -126,7 +126,7 @@ export async function createRhi({ canvas, gpu, backend = 'auto', validate = fals
     lost: (info) => tell('lost', info),
     dead: (why) => tell('dead', why),
   });
-  const opened = await openBackend({ backend, gpu, canvas, diag, validate, force, readableSurface, timers, stats, timings, listener: recovery.listener });
+  const opened = await openBackend({ backend, gpu, canvas, diag, validate, force, readableSurface, timers, now, stats, timings, listener: recovery.listener });
   device = opened.device;
   const support = formatSupport(device.name, device.features);
   const cache = new Map(), pending = new Set();

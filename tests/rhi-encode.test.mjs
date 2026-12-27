@@ -10,8 +10,8 @@ const passOf = (...views) => ({ label: 'main pass', colorAttachments: views.map(
 const depthOf = (view, more = {}) => ({ view, depthClearValue: 0, depthLoadOp: 'clear', depthStoreOp: 'store', ...more });
 
 // A pipeline with one dynamic uniform block, a texture and sampler, a vertex and an instance buffer.
-async function scene(options) {
-  const { rhi, fake } = await fakeRhi('webgpu', options);
+async function scene(options, backend = 'webgpu') {
+  const { rhi, fake } = await fakeRhi(backend, options);
   const out = target(rhi), view = out.createView();
   const image = rhi.createTexture({ label: 'image', size: [4, 4], format: 'rgba8unorm', usage: T.TEXTURE_BINDING | T.COPY_DST | T.RENDER_ATTACHMENT, mipLevelCount: 3 });
   const uniforms = rhi.createBuffer({ label: 'uniforms', size: 1024, usage: B.UNIFORM | B.COPY_DST });
@@ -324,6 +324,14 @@ test('without validation nothing is checked per draw, and the driver still hears
   run.pass.end();
   s.rhi.queue.submit([run.encoder.finish()]);
   assert.deepEqual([s.rhi.diag.errors, s.fake.named('draw').length, s.fake.named('submit').length], [0, 1, 1]);
+});
+
+test('dynamic offsets in a plain array are refused also without validation, on both backends', async () => {
+  for (const backend of ['webgpu', 'webgl2']) {
+    const s = await scene({ validate: false }, backend);
+    const run = s.begin();
+    refused(s.rhi, 'dynamic-offsets', 'frame group', () => run.pass.setBindGroup(0, s.g0, [256]));
+  }
 });
 
 test('an error the driver raises at the end of a pass or at submit is kept under the encoder', async () => {

@@ -5,17 +5,20 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createKit, clearPass, floats } from '../src/app/conformance/kit.js';
 import { ShaderStage as S } from '../src/rhi/types.js';
+import { STEP_MS } from '../src/rhi/webgl2/compile.js';
 import { fakeRhi } from './fake/rhi.mjs';
 import { ALL_EXTENSIONS } from './fake/gl.mjs';
 
 const PARALLEL = 'KHR_parallel_shader_compile';
 const BODY = { wgsl: 'w', vertex: 'void main() {}', fragment: 'void main() {}' };
 
-// An rhi whose timers wait for step().
-async function setup({ parallel = false, gl = {}, ...options } = {}) {
+// An rhi whose timers wait for step(). cost: what the clock moves on at each look at it, so that by default one pipeline
+// fills a step.
+async function setup({ parallel = false, gl = {}, cost = STEP_MS, ...options } = {}) {
+  let time = 0;
   const queue = [];
   const extensions = ALL_EXTENSIONS.filter((e) => parallel || e !== PARALLEL);
-  const got = await fakeRhi('webgl2', { timers: { setTimeout: (fn) => queue.push(fn) }, gl: { extensions, ...gl }, ...options });
+  const got = await fakeRhi('webgl2', { now: () => (time += cost), timers: { setTimeout: (fn) => queue.push(fn) }, gl: { extensions, ...gl }, ...options });
   const kit = createKit(got.rhi);
   const module = (label, more = {}) => kit.shader(label, { ...BODY, ...more });
   const pipeline = (label, source, more = {}) => kit.pipeline(label, source, { buffers: floats(2), ...more });
@@ -55,6 +58,19 @@ test('without parallel compile, one program is compiled a step, and the progress
   assert.deepEqual(await ready, { ready: 4, failed: 0 });
   assert.deepEqual(progress, [[1, 3], [2, 4], [3, 4], [4, 4]]);
   assert.equal(s.queue.length, 0, 'with nothing left to build no timer runs');
+});
+
+test('quick pipelines are finished several to a step, until its time is used up', async () => {
+  for (const parallel of [false, true]) {
+    // Three looks at the clock are 8 ms and more: the step's beginning and one after each pipeline.
+    const s = await setup({ parallel, cost: STEP_MS / 3, gl: { compileQueries: 0 } });
+    const list = ['a', 'b', 'c', 'd', 'e'].map((n) => s.pipeline(n, s.module(n)));
+    await s.step();
+    assert.equal(list.filter((p) => p.state === 'ready').length, 3);
+    await s.step();
+    assert.equal(list.filter((p) => p.state === 'ready').length, 5);
+    assert.equal(s.queue.length, 0);
+  }
 });
 
 test('with parallel compile every program is asked for at once, and none is looked at before the driver is done with it', async () => {

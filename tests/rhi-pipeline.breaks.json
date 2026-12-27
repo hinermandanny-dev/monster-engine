@@ -17,5 +17,7 @@
   {"file": "src/rhi/webgl2/compile.js", "find": "if (missing) throw", "replace": "if (false) throw", "why": "an attribute without a buffer is taken"},
   {"file": "src/rhi/webgl2/backend.js", "find": "if (record.kind === 'render-pipeline') compiler.cancel(record.id);", "replace": "if (record.kind === 'render-pipeline') {}", "why": "a destroyed pipeline is built all the same"},
   {"file": "src/rhi/webgl2/programs.js", "find": "for (const s of started.shaders) gl.deleteShader(s);\n  started.shaders = [];\n", "replace": "", "why": "the shaders of a program under way stay"},
-  {"file": "src/rhi/rhi.js", "find": "if (!current() || device.isLost()) return;", "replace": "if (!current()) return;", "why": "what a lost context answers fails the pipeline"}
+  {"file": "src/rhi/rhi.js", "find": "if (!current() || device.isLost()) return;", "replace": "if (!current()) return;", "why": "what a lost context answers fails the pipeline"},
+  {"file": "src/rhi/webgl2/compile.js", "find": "while (one() && now() - began < STEP_MS);", "replace": "one();", "why": "each pipeline costs a turn of the timer", "test": "quick pipelines are finished several to a step, until its time is used up"},
+  {"file": "src/rhi/webgl2/compile.js", "find": "while (one() && now() - began < STEP_MS);", "replace": "while (one());", "why": "one step builds everything and the page stands still", "test": "quick pipelines are finished several to a step, until its time is used up"}
 ]

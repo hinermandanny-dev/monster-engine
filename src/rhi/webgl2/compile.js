@@ -1,13 +1,16 @@
 // The pipelines of the WebGL2 twin, built a step at a time from a timer, so that the page stays alive and a progress bar
 // moves (plan.md section 10). With KHR_parallel_shader_compile every program is asked for at once and each pipeline is
-// finished when the driver says its program is done; without it, one program is compiled per step. Either way a step
-// finishes at most one pipeline, its warm-up draw included.
+// finished when the driver says its program is done; without it, programs are compiled one after another. Either way a step
+// finishes pipelines, warm-up draws included, until STEP_MS have passed, and at least one: a slow one has its step to
+// itself, and quick ones do not each cost a turn of the timer (4 ms at the least, a second in a hidden tab).
 import { RhiError } from '../types.js';
 import { startProgram, finishProgram, dropProgram } from './programs.js';
 import { glPipeline } from './pipeline.js';
 
-// parallel: the extension or null. warm: warm.js. timers: { setTimeout }.
-export function createCompiler({ gl, state, parallel, clipControl, vertex, warm, timers }) {
+export const STEP_MS = 8;
+
+// parallel: the extension or null. warm: warm.js. timers: { setTimeout }. now: milliseconds.
+export function createCompiler({ gl, state, parallel, clipControl, vertex, warm, timers, now }) {
   const jobs = [];
   let scheduled = false;
 
@@ -53,21 +56,27 @@ export function createCompiler({ gl, state, parallel, clipControl, vertex, warm,
     return at < 0 ? null : jobs.splice(at, 1)[0];
   }
 
-  function step() {
-    scheduled = false;
+  // Finishes one job, if there is one that can be. -> whether another may be tried
+  function one() {
     // A lost context answers nothing, so nothing here would ever end.
     if (gl.isContextLost()) {
       for (const job of jobs.splice(0)) job.reject(new RhiError('lost', 'the context was lost while it was built'));
-      return;
+      return false;
     }
     let job = null;
     try {
       job = next();
-      if (job) {
-        start(job);
-        job.resolve(finish(job));
-      }
+      if (!job) return false;
+      start(job);
+      job.resolve(finish(job));
     } catch (e) { job?.reject(e); }
+    return jobs.length > 0;
+  }
+
+  function step() {
+    scheduled = false;
+    const began = now();
+    while (one() && now() - began < STEP_MS);
     schedule();
   }
 
