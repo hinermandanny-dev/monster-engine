@@ -188,6 +188,28 @@ for (const { kind, backend, screen } of CONFIGURATIONS.filter((c) => c.screen)) 
   });
 }
 
+// Chrome here prefers rgba8unorm; other desktops' WebGPU prefers bgra8unorm, which this one takes when told to.
+const RESOLVES = [
+  ['chrome', 'webgpu', null, 'rgba8unorm', 'samples are resolved into the screen in chrome on webgpu'],
+  ['chrome', 'webgpu', 'bgra8unorm', 'bgra8unorm', 'samples are resolved into a bgra8unorm screen in chrome on webgpu'],
+  ['chrome', 'webgl2', null, 'rgba8unorm', 'samples are resolved into the screen in chrome on webgl2'],
+  ['firefox', 'webgl2', null, 'rgba8unorm', 'samples are resolved into the screen in firefox on webgl2'],
+];
+for (const [kind, backend, preferred, format, name] of RESOLVES) {
+  test(name, async (t) => {
+    const page = await opened(t, kind, backend);
+    if (preferred) await page.eval(`CF.open('${backend}', {}, {}, '${preferred}')`);
+    // The second canvas lies under the first: only the one drawn into is left to be looked at.
+    await page.eval("document.querySelectorAll('canvas').length > 1 && document.querySelector('canvas').remove()");
+    const got = await page.eval('CF.resolved()');
+    assert.deepEqual([got.format, got.errors, page.errors], [format, [], []]);
+    const probes = [['out', 8, 8, [255, 0, 0, 255]], ['out', 48, 48, [0, 0, 255, 255]]];
+    assert.deepEqual(probe({ out: got.shown }, probes), [], 'read from the surface');
+    const shot = decodePng(await page.screenshot());
+    assert.deepEqual(probe({ out: { width: shot.width, height: shot.height, float: false, values: Array.from(shot.data) } }, probes), [], 'on the screen');
+  });
+}
+
 // Software drivers: the numbers prove the path, not the speed of anything.
 for (const { kind, backend, timestamps, times } of CONFIGURATIONS.filter((c) => c.times)) {
   test(times, async (t) => {

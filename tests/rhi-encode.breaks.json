@@ -29,5 +29,7 @@
   {"file": "src/rhi/rhi.js", "find": "if (!(surfaceView.texture.usage & TextureUsage.COPY_SRC)) throw", "replace": "if (false) throw", "why": "a surface not made to be read is read", "test": "there is no canvas to read where there is none, or where its surface was not made to be read"},
   {"file": "src/rhi/passcheck.js", "find": "if (!resolvable(formatInfo(from.format))) fail", "replace": "if (false) fail", "why": "32 bit floats are resolved where WebGPU cannot"},
   {"file": "src/rhi/passcheck.js", "find": "if (info?.stencil && view.aspect !== 'all') fail", "replace": "if (false) fail", "why": "a depth-only view of a stencil format is drawn into"},
-  {"file": "src/rhi/passcheck.js", "find": "if (bytes > LIMITS.colorBytesPerSample) fail('color-bytes'", "replace": "if (false) fail('color-bytes'", "why": "a pass takes more bytes a pixel than WebGPU holds"}
+  {"file": "src/rhi/passcheck.js", "find": "if (bytes > LIMITS.colorBytesPerSample) fail('color-bytes'", "replace": "if (false) fail('color-bytes'", "why": "a pass takes more bytes a pixel than WebGPU holds"},
+  {"file": "src/rhi/validate.js", "find": "if (name === SURFACE_BGRA.name && surfaceFormat === name) return", "replace": "if (false) return", "why": "a bgra8unorm screen cannot be resolved into"},
+  {"file": "src/rhi/validate.js", "find": "usage !== TextureUsage.RENDER_ATTACHMENT) fail('surface-format'", "replace": "false) fail('surface-format'", "why": "a texture of the screen's format is sampled"}
 ]

@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { BufferUsage as B, TextureUsage as T, ShaderStage as S } from '../src/rhi/types.js';
-import { fakeRhi, shader } from './fake/rhi.mjs';
+import { fakeRhi, shader, KINDS } from './fake/rhi.mjs';
 
 const target = (rhi, label = 'color', more = {}) => rhi.createTexture({ label, size: [16, 16], format: 'rgba8unorm', usage: T.RENDER_ATTACHMENT | T.COPY_SRC, ...more });
 const color = (view, more = {}) => ({ view, loadOp: 'clear', storeOp: 'store', ...more });
@@ -487,3 +487,24 @@ test('the surface is configured in the preferred format, taken anew by each pass
   assert.throws(() => rgba.rhi.createCommandEncoder('late'), (e) => e.code === 'disposed');
   assert.throws(() => rgba.rhi.queue.submit([]), (e) => e.code === 'disposed');
 });
+
+// The screen's format is bgra8unorm on most desktops' WebGPU, as the fake's is, and rgba8unorm on WebGL2.
+for (const kind of KINDS) {
+  test(`samples in the surface's format are drawn and resolved into the surface in ${kind}`, async () => {
+    const { rhi } = await fakeRhi(kind);
+    const { format } = rhi.surface;
+    assert.equal(format, kind === 'webgpu' ? 'bgra8unorm' : 'rgba8unorm');
+    const { width, height } = rhi.surface.getCurrentTexture();
+    const many = rhi.createTexture({ label: 'many', size: [width, height], format, sampleCount: 4, usage: T.RENDER_ATTACHMENT });
+    assert.equal(rhi.report().bytes, width * height * 4 * 4);
+    const encoder = rhi.createCommandEncoder('frame');
+    encoder.beginRenderPass({ label: 'resolve', colorAttachments: [{ view: many.createView(),
+      resolveTarget: rhi.surface.getCurrentTexture().createView(), loadOp: 'clear', storeOp: 'discard' }] }).end();
+    rhi.queue.submit([encoder.finish()]);
+    assert.equal(rhi.diag.errors, 0);
+    // It is the screen's: nothing else is done with it, and no other backend has it.
+    const sampled = () => rhi.createTexture({ label: 't', size: [4, 4], format: 'bgra8unorm', usage: T.TEXTURE_BINDING | T.RENDER_ATTACHMENT });
+    assert.throws(sampled, { code: kind === 'webgpu' ? 'surface-format' : 'format' });
+    assert.equal(rhi.formats.has('bgra8unorm'), false);
+  });
+}

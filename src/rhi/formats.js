@@ -73,7 +73,12 @@ for (const [linear, bytes, format, srgb, family] of BLOCKS) {
   if (srgb) add(`${linear}-srgb`, { ...shared, gl: [srgb], extension: srgbExtension, srgb: true });
 }
 
-export const formatInfo = (name) => table.get(name) ?? null;
+// The one format that is not of the table: a screen's own on most desktops' WebGPU, and nowhere else. It is not asked for by
+// name; a caller makes an attachment of rhi.surface.format, to resolve into the screen.
+export const SURFACE_BGRA = Object.freeze({ ...table.get('rgba8unorm'), name: 'bgra8unorm', gl: [null, 'RGBA', null], storage: false });
+export const SURFACE_BGRA_CAN = Object.freeze({ filterable: true, renderable: true, blendable: true, msaa: true, resolve: true,
+  coverage: true, storage: false });
+export const formatInfo = (name) => table.get(name) ?? (name === SURFACE_BGRA.name ? SURFACE_BGRA : null);
 
 // Which multisampled formats WebGPU resolves: none of 32 bit floats, integers or depth, though WebGL2 resolves some of them.
 export const resolvable = (info) => info.msaa && info.sample === 'float';
@@ -82,7 +87,7 @@ export const coverable = (info) => info.msaa && info.blend && info.gl[1] === 'RG
 export const formatNames = () => [...table.keys()];
 
 // Which formats this device has and what can be done with each. has: the features (WebGPU) or extensions (WebGL2).
-// bgra8unorm is only ever the surface's format on WebGPU and is not a format a caller can create.
+// bgra8unorm is only ever the surface's format on WebGPU, and is not listed (SURFACE_BGRA).
 export function formatSupport(backend, has) {
   const support = new Map(), float32Filter = has.has(backend === 'webgpu' ? 'float32-filterable' : 'OES_texture_float_linear');
   const float32Blend = has.has(backend === 'webgpu' ? 'float32-blendable' : 'EXT_float_blend');

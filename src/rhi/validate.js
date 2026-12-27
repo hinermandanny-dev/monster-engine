@@ -2,7 +2,7 @@
 // Each function takes a caller's descriptor and returns a private copy with every default filled in, or throws an RhiError
 // that says which rule and which object. Nothing of the caller's descriptor is kept by reference except rhi objects and data.
 import { BufferUsage, TextureUsage, ShaderStage, LIMITS, RhiError } from './types.js';
-import { formatInfo, maxMipLevels, mipSize, blocksAcross, coverable, VERTEX_FORMATS } from './formats.js';
+import { formatInfo, maxMipLevels, mipSize, blocksAcross, coverable, SURFACE_BGRA, SURFACE_BGRA_CAN, VERTEX_FORMATS } from './formats.js';
 
 const COMPARE = ['never', 'less', 'equal', 'less-equal', 'greater', 'not-equal', 'greater-equal', 'always'];
 const ADDRESS = ['clamp-to-edge', 'repeat', 'mirror-repeat'];
@@ -20,7 +20,6 @@ const USER_TEXTURE = TextureUsage.COPY_SRC | TextureUsage.COPY_DST | TextureUsag
 const MAX_BUFFER = 256 * 1024 * 1024;
 const MAIN = /\bvoid\s+main\s*\(\s*(?:void\s*)?\)/g;
 
-const SURFACE_BGRA = Object.freeze({ name: 'bgra8unorm', depth: false, cost: 8, renderable: true, blendable: true });
 const fail = (code, label, message) => { throw new RhiError(code, message, label); };
 const whole = (v, min, max = Number.MAX_SAFE_INTEGER) => Number.isInteger(v) && v >= min && v <= max;
 
@@ -52,6 +51,7 @@ export function createValidator({ backend, caps, support, isLive, surfaceFormat 
   };
   const need = (flag, label, what) => { if (!caps[flag]) fail('unsupported', label, `${what} needs caps.${flag}, which ${backend} here does not have`); };
   const format = (name, label) => {
+    if (name === SURFACE_BGRA.name && surfaceFormat === name) return { info: SURFACE_BGRA, can: SURFACE_BGRA_CAN };
     const info = formatInfo(name), can = support.get(name);
     if (!info || !can) fail('format', label, info ? `format ${name} is not supported by this device` : `there is no format "${name}"`);
     return { info, can };
@@ -98,6 +98,7 @@ export function createValidator({ backend, caps, support, isLive, surfaceFormat 
     if (!whole(mipLevelCount, 1, most)) fail('mips', label, `mipLevelCount ${mipLevelCount} is outside 1 to ${most}`);
     const usage = desc.usage;
     if (!whole(usage, 1) || (usage & ~USER_TEXTURE)) fail('usage', label, `usage ${usage} is empty or unknown`);
+    if (info === SURFACE_BGRA && usage !== TextureUsage.RENDER_ATTACHMENT) fail('surface-format', label, `a texture of the screen's ${info.name} is an attachment only`);
     if (info.compressed) {
       if (usage & (TextureUsage.RENDER_ATTACHMENT | TextureUsage.STORAGE_BINDING)) fail('compressed-usage', label, 'a compressed texture is only sampled and copied');
       if (dimension === '3d') fail('compressed-3d', label, 'a compressed texture cannot be 3d');
@@ -362,8 +363,7 @@ export function createValidator({ backend, caps, support, isLive, surfaceFormat 
     const out = list.map((t) => {
       if (!t) fail('color-target', label, 'a color target cannot be empty');
       fields(t, label, 'color target', ['format', 'blend', 'writeMask']);
-      // bgra8unorm is no format a caller can create; a pipeline that draws to the screen still names it.
-      const { info, can } = t.format === surfaceFormat && surfaceFormat === 'bgra8unorm' ? { info: SURFACE_BGRA, can: SURFACE_BGRA } : format(t.format, label);
+      const { info, can } = format(t.format, label);
       if (info.depth || !can.renderable) fail('not-renderable', label, `${info.name} cannot be a color target`);
       bytes += info.cost;
       const target = { format: info.name, writeMask: t.writeMask ?? 15 };
@@ -456,7 +456,7 @@ export function createValidator({ backend, caps, support, isLive, surfaceFormat 
     if (out.multisample.mask !== 0xffffffff) fail('sample-mask', label, 'the sample mask is all ones (WebGL2)');
     if (out.multisample.alphaToCoverageEnabled && (out.multisample.count !== 4 || !out.fragment?.targets.length)) fail('alpha-to-coverage', label, 'alpha to coverage needs 4 samples and a color target');
     const first = out.multisample.alphaToCoverageEnabled && out.fragment.targets[0].format;
-    if (first && first !== 'bgra8unorm' && !coverable(formatInfo(first))) {
+    if (first && !coverable(formatInfo(first))) {
       fail('alpha-to-coverage', label, `alpha to coverage takes the alpha of target 0, which ${first} has none of to give`);
     }
     pairs(module, layout, label);

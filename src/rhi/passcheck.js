@@ -91,9 +91,8 @@ export function createPassValidator({ isLive, surface }) {
       op(a.storeOp, STORE, label, `${what}: storeOp`);
       if (a.clearValue !== undefined) checkColor(a.clearValue, label, `${what}: clearValue`);
     }
-    // The surface, whose format is not in the table, costs what rgba8unorm does.
     let bytes = 0;
-    for (let i = 0; i < target.colors.length; i++) bytes += formatInfo(target.colors[i])?.cost ?? 8;
+    for (let i = 0; i < target.colors.length; i++) bytes += formatInfo(target.colors[i]).cost;
     if (bytes > LIMITS.colorBytesPerSample) fail('color-bytes', label, `${bytes} bytes per sample, at most ${LIMITS.colorBytesPerSample}`);
     const d = desc.depthStencilAttachment;
     if (d) {

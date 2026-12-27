@@ -1,12 +1,15 @@
 // Run inside a browser (bundled by conformance.test.mjs): the suite, and the orientation scene on the canvas.
 import { createRhi } from '../src/rhi/rhi.js';
-import { BufferUsage, ShaderStage } from '../src/rhi/types.js';
+import { BufferUsage, ShaderStage, TextureUsage } from '../src/rhi/types.js';
+import { coloured } from '../src/app/conformance/scenes/common.js';
 import { SCENES, runScene, picture, probe, lacks } from '../src/app/conformance/run.js';
-import { createKit, clearPass } from '../src/app/conformance/kit.js';
+import { createKit, clearPass, floats, quad } from '../src/app/conformance/kit.js';
 
 export let rhi = null;
 
-export async function open(backend, force = {}, options = {}) {
+// preferred: the screen's format as another machine's browser would say it.
+export async function open(backend, force = {}, options = {}, preferred = null) {
+  if (preferred) navigator.gpu.getPreferredCanvasFormat = () => preferred;
   const canvas = document.body.appendChild(document.createElement('canvas'));
   canvas.width = canvas.height = 64;
   rhi = await createRhi({ backend, canvas, gpu: navigator.gpu, validate: true, readableSurface: true, force, ...options });
@@ -38,6 +41,29 @@ export async function screen(frames) {
   const shown = picture(await read);
   // The canvas keeps the last frame; the kit is not freed, so nothing is drawn over it.
   return { wrong: probe({ out: shown }, orientation.probes), errors: rhi.diag.entries(), format: rhi.surface.format };
+}
+
+// Four samples in the screen's own format, resolved straight into the screen: a red square at the top left over blue, whose
+// colours swap if the two orders of the bytes are confused. -> the surface read in the task that drew it.
+export async function resolved() {
+  const kit = createKit(rhi, rhi.surface.format);
+  const many = kit.keep(rhi.createTexture({ label: 'screen samples', size: [64, 64], format: rhi.surface.format, sampleCount: 4, usage: TextureUsage.RENDER_ATTACHMENT }));
+  const pipeline = kit.pipeline('screen samples', coloured(kit).module, { buffers: floats(2, 4), multisample: { count: 4 } });
+  const vertices = kit.vertices('screen square', quad(-1, 0, 0, 1, () => [1, 0, 0, 1]));
+  const view = many.createView();
+  await rhi.pipelinesReady();
+  await new Promise(requestAnimationFrame);
+  const encoder = rhi.createCommandEncoder('screen resolve');
+  const pass = encoder.beginRenderPass({ label: 'screen resolve', colorAttachments: [{ view, resolveTarget: rhi.surface.getCurrentTexture().createView(),
+    loadOp: 'clear', storeOp: 'discard', clearValue: [0, 0, 1, 1] }] });
+  pass.setPipeline(pipeline);
+  pass.setVertexBuffer(0, vertices);
+  pass.draw(6);
+  pass.end();
+  rhi.queue.submit([encoder.finish()]);
+  const shown = picture(await rhi.readTexture(rhi.surface.getCurrentTexture()));
+  // Not freed: nothing draws over the canvas before the screen is looked at.
+  return { shown, errors: rhi.diag.entries(), format: rhi.surface.format };
 }
 
 // A surface starts every frame empty: what one frame drew is not there for the next to load. -> the two frames' pictures.
