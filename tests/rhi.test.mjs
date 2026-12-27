@@ -161,6 +161,7 @@ for (const kind of KINDS) {
     const at = (more) => () => rhi.createRenderPipeline({ ...base, ...more });
     const base = pipelineDesc(rhi), { module } = base.vertex;
     const other = rhi.createShaderModule(shader({ label: 'other' }));
+    const bare = rhi.createShaderModule(shader({ label: 'bare', glsl: { vertex: 'void main() {}', fragment: null } }));
     const buffers = (...list) => ({ vertex: { module, buffers: list } });
     const attribute = (format, offset, shaderLocation) => ({ format, offset, shaderLocation });
     const targets = (...list) => ({ fragment: { module, targets: list } });
@@ -174,10 +175,7 @@ for (const kind of KINDS) {
       ['destroyed', at({ layout: 'auto' })],
       ['one-module', at({ fragment: { module: other, targets: [] } })],
       // WebGPU would run its fragment stage, without a target too, and WebGL2 would have none to run.
-      ['shader', () => {
-        const bare = rhi.createShaderModule(shader({ label: 'bare', glsl: { vertex: 'void main() {}', fragment: null } }));
-        rhi.createRenderPipeline({ ...base, ...depth(), vertex: { module: bare }, fragment: { module: bare, targets: [] } });
-      }],
+      ['shader', at({ ...depth(), vertex: { module: bare }, fragment: { module: bare, targets: [] } })],
       ['stride', at(buffers({ arrayStride: 6, attributes: [] }))],
       ['vertex-format', at(buffers({ arrayStride: 8, attributes: [attribute('float8', 0, 0)] }))],
       ['attribute-range', at(buffers({ arrayStride: 8, attributes: [attribute('float32x3', 0, 0)] }))],
