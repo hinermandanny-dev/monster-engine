@@ -9,8 +9,10 @@ This is **the plot of a region for a Pokémon game**. It is not a storybook. "Mo
 - **Simple to follow, not childish.** The usual Pokémon story setup, with the depth of the better fan games (Team Rocket Edition,
   The New World Order): real villains, real stakes, grey motives, turns that matter. Far more than the official games offer.
 - **Not overcomplicated.** No web of laws, offices or systems, no special mechanics the player has to remember, no huge cast.
-  The whole plot can be retold from memory. A few thousand words is plenty; "full depth" means complete, not long.
-  "Fully fleshed out" means no gaps, not more pages.
+  The whole plot can be retold from memory. "Fully fleshed out" means no gaps. Length is whatever the story needs.
+- **Think big.** This is a whole game, not one episode. By level 30 the region has visibly changed at least twice, and the player has
+  travelled widely and won or lost something that matters. Do not shy from a longer story that carries the levels higher. No filler
+  and no boondoggling: every added chapter moves the plot. Simple to follow does not mean small.
 - Never a survival dystopia: no death tolls, no deciding which population dies.
 - **Plain words.** Where something already has a familiar name (gym leader, Elite Four, Champion, badge), use it, even if the person also
   has another job, such as running a town. This is a lean, not a rule: not every role fits grunt or admin, and the point is not to remake
