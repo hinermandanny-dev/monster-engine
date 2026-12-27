@@ -66,6 +66,3 @@ what the owner asked for.
 - Mature, not edgy: consequences are real; no shock for its own sake. Creative, not crazy or goofy. No preaching.
 - The five differ in premise, structure, tone, antagonists and ending, not only in setting.
 - This repository is public: nothing private about the owner goes in.
-
-## Note from Team Rocket Edition by DragonsDen
-- The player's low rank is felt, and then visibly outgrown.
