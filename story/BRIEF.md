@@ -39,6 +39,14 @@ Where a story has them, they still obey everything else here. This applies to dr
 Do not review, defend, rework or replace story 4. A critic, defense or final step for story 4 writes only the line
 "Discarded by the owner." and then the done line, in its output file, and stops. The index leaves story 4 out.
 
+## What he is hoping for: a gritty power struggle between organizations (owner, 26 Dec)
+- **Organizations against each other,** each with ranks, territory, money, operations and beefs, both between them and
+  inside them. This, with drama between people, is what makes Team Rocket good. A lone ruler making moves against a
+  thin resistance is not it. Legendaries are not the engine of it.
+- **The player's place.** He prefers the player climbing inside an organization. An independent standing between
+  organizations is also good. Neither may be done in a trite way. A mole or informer: very sparingly, if ever.
+- **Variety** across stories in the organizations, the struggles and the player's role.
+
 ## His fangame: the forest, not the trees (using its ideas is optional)
 The owner's own plot, the clearest sign of what he is looking for. Take its **feel**, not its scenes, names or choices.
 **It is not a formula the five must follow; he was only thinking aloud. The point is that each of the five is different.** The player's place
