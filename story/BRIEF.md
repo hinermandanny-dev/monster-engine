@@ -12,6 +12,9 @@ This is **the plot of a region for a Pokémon game**. It is not a storybook. "Mo
   The whole plot can be retold from memory. A few thousand words is plenty; "full depth" means complete, not long.
   "Fully fleshed out" means no gaps, not more pages.
 - Never a survival dystopia: no death tolls, no deciding which population dies.
+- **Plain words.** Where something already has a familiar name (gym leader, Elite Four, Champion, badge), use it, even if the person also
+  has another job, such as running a town. This is a lean, not a rule: not every role fits grunt or admin, and the point is not to remake
+  the official games. Name new roles freely when they really are new, in words a player gets at once.
 - Never use the word "dike".
 Wherever this file says "story", it means one such region plot.
 
