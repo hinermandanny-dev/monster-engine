@@ -21,5 +21,10 @@
   {"file": "src/assets/registry.js", "find": "catch (x) { tell('error', 'asset-dispose', `${label(e)}: ${describe(x)}`); }", "replace": "catch (x) { throw x; }", "why": "one bad dispose stops the update", "test": "a loader that throws fails or reports its own asset and the others go on"},
   {"file": "src/assets/registry.js", "find": "deps: e.deps.map(label), error", "replace": "deps: [], error", "why": "the leak report hides who holds what", "test": "the report names what is held, by whom and why it failed"},
   {"file": "src/assets/registry.js", "find": "    for (const d of deps) {\n      d.used -= 1;", "replace": "    for (const d of deps.slice(1)) {\n      d.used -= 1;", "why": "one dependency in each list leaks", "test": "a thousand random acquires and releases with loads ending in any order leave nothing behind"},
-  {"file": "src/assets/registry.js", "find": "        now.length = 0;\n", "replace": "", "why": "applied completions are applied again", "test": "what has been applied is not applied again when the arrays change back"}
+  {"file": "src/assets/registry.js", "find": "        now.length = 0;\n", "replace": "", "why": "applied completions are applied again", "test": "what has been applied is not applied again when the arrays change back"},
+  {"file": "src/assets/registry.js", "find": "    disposeValue(e, e.value);\n    e.value = undefined;\n    fail(e, message);", "replace": "    fail(e, message);", "why": "what broke is never disposed"},
+  {"file": "src/assets/registry.js", "find": "for (const parent of slots) if (parent?.deps.includes(e)) spoil(", "replace": "for (const parent of []) if (parent?.deps.includes(e)) spoil(", "why": "what was made over a broken value stays ready"},
+  {"file": "src/assets/registry.js", "find": "if (!e.gone && e.abort.signal === spoiled) spoil", "replace": "if (!e.gone) spoil", "why": "a value that is gone spoils the one that took its place"},
+  {"file": "src/assets/registry.js", "find": "if (e.state !== 'ready' || unused.has(e)) return;", "replace": "if (e.state !== 'ready') return;", "why": "an asset on its way out is failed and warned of"},
+  {"file": "src/assets/registry.js", "find": "      if (broken) {\n        disposeValue(e, value);", "replace": "      if (false) {\n        disposeValue(e, value);", "why": "what is made over a broken value arrives as ready"}
 ]

@@ -10,5 +10,8 @@
   {"file": "src/assets/gpu.js", "find": "if (bytes.length % 4 === 0) return bytes;", "replace": "return bytes;", "why": "a buffer of an odd number of uint16 cannot be made"},
   {"file": "src/assets/gpu.js", "find": "(desc.mipmaps ? TextureUsage.RENDER_ATTACHMENT : 0)", "replace": "0", "why": "a texture with mipmaps must say its usage by hand"},
   {"file": "src/assets/gpu.js", "find": "rhi.uploads.buffer(buffer, 0, bytes, { priority })", "replace": "rhi.uploads.buffer(buffer, 0, bytes)", "why": "a buffer asset's priority does nothing"},
-  {"file": "src/assets/gpu.js", "find": "w.size, { priority }));", "replace": "w.size));", "why": "a texture asset's priority does nothing"}
+  {"file": "src/assets/gpu.js", "find": "w.size, { priority }));", "replace": "w.size));", "why": "a texture asset's priority does nothing"},
+  {"file": "src/assets/gpu.js", "find": "        broke(e);\n", "replace": "", "why": "an asset that could not be restored stays ready and empty"},
+  {"file": "src/assets/gpu.js", "find": "await rhi.mipmapsReady(texture);", "replace": "await rhi.pipelinesReady();", "why": "a texture with mipmaps waits for every pipeline"},
+  {"file": "src/rhi/rhi.js", "find": "if (!found) throw new RhiError('mipmaps', 'mipmapsReady takes", "replace": "if (false) throw new RhiError('mipmaps', 'mipmapsReady takes", "why": "a texture without mipmaps is waited for"}
 ]

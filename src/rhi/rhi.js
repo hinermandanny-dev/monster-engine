@@ -233,7 +233,11 @@ export async function createRhi({ canvas, gpu, backend = 'auto', validate = fals
       wrapper.state = 'failed';
       wrapper.error = new RhiError(codeOf(error, 'pipeline'), error.message, record.label);
       diag.error(wrapper.error.code, error.message, record.label);
-    }).finally(() => { if (pending.delete(done)) settled++; });
+    }).finally(() => {
+      if (pending.delete(done)) settled++;
+      if (record.built === done) record.built = null;
+    });
+    record.built = done;
     pending.add(done);
     asked++;
   }
@@ -498,6 +502,21 @@ export async function createRhi({ canvas, gpu, backend = 'auto', validate = fals
         else if (r.wrapper.state === 'failed') failed++;
       }
       return { ready, failed };
+    },
+
+    // Resolves when generateMipmaps of this texture can run, whatever else is still compiling.
+    async mipmapsReady(texture) {
+      const pipeline = guard(() => {
+        const found = mipmaps.pipelineFor(texture);
+        if (!found) throw new RhiError('mipmaps', 'mipmapsReady takes a live texture of this rhi made with mipmaps: true', texture?.label);
+        return found;
+      });
+      while (pipeline.state === 'pending') {
+        if (disposed) throw new RhiError('disposed', 'the rhi was disposed');
+        if (recovery.state === 'dead') throw new RhiError('dead', 'the graphics are given up: load the page again');
+        const { built } = pipeline.record;
+        await (built ? Promise.race([built, recovery.changed]) : recovery.changed);
+      }
     },
 
     queue: {

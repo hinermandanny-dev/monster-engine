@@ -171,6 +171,9 @@ export function createMipmaps(rhi, own) {
   }
 
   return {
+    // What the levels of this texture are made with, or undefined where it was not made with mipmaps.
+    pipelineFor: (texture) => textures.get(texture?.record)?.kit.pipeline,
+
     prepare(texture) {
       const d = texture.record.desc, key = `${d.textureBindingViewDimension} ${d.format}`;
       let kit = kits.get(key);

@@ -8,7 +8,8 @@
 //   'gpu-texture'  { label, size, format, writes, usage?, dimension?, textureBindingViewDimension?, mipLevelCount?, mipmaps?, priority? }
 // data and writes may instead be functions of an AbortSignal that give them, or a promise of them. writes is a list of
 // { data, bytesPerRow, rowsPerImage?, size, mipLevel?, origin? }; with mipmaps, level 0 is written and the rest are made.
-// A function is called again after a loss and has to give the same bytes; what was given outright is kept.
+// A function is called again after a loss and has to give the same bytes; what was given outright is kept. One that then
+// fails leaves the asset `failed`, not ready and empty.
 // A buffer whose bytes are no multiple of 4 long (an odd number of uint16 indices) is that much longer, filled with zeros.
 import { BufferUsage, TextureUsage } from '../rhi/types.js';
 
@@ -29,7 +30,7 @@ export function registerGpuAssets(registry, rhi) {
 
   // content(signal) -> the bytes; create(bytes, restore) -> the object; write(object, bytes) -> upload tickets;
   // finish(object, signal): what follows the writing. -> the object, filled. Whatever goes wrong, what was made is destroyed.
-  async function load(signal, { content, create, write, finish }) {
+  async function load({ signal, broke }, { content, create, write, finish }) {
     const first = await content(signal);
     signal.throwIfAborted();
     async function fill(object, bytes, until) {
@@ -51,7 +52,10 @@ export function registerGpuAssets(registry, rhi) {
         await fill(object, bytes, life.signal);
       } catch (e) {
         // Released meanwhile: there is nothing left to restore.
-        if (!life.signal.aborted) throw e;
+        if (life.signal.aborted) return;
+        // An object that is there and empty would pass for the asset.
+        broke(e);
+        throw e;
       }
     }
     const object = create(first, restore);
@@ -71,8 +75,8 @@ export function registerGpuAssets(registry, rhi) {
   }
 
   registry.loader('gpu-buffer', {
-    load({ label, usage, data, indexFormat, priority }, { signal }) {
-      return load(signal, {
+    load({ label, usage, data, indexFormat, priority }, run) {
+      return load(run, {
         content: async (until) => padded(await given(data, until)),
         create: (bytes, restore) => rhi.createBuffer({ label, size: bytes.length, usage: usage | BufferUsage.COPY_DST, indexFormat, restore }),
         write: (buffer, bytes, tickets) => tickets.push(rhi.uploads.buffer(buffer, 0, bytes, { priority })),
@@ -82,10 +86,10 @@ export function registerGpuAssets(registry, rhi) {
   });
 
   registry.loader('gpu-texture', {
-    load({ writes, usage = 0, priority, ...desc }, { signal }) {
+    load({ writes, usage = 0, priority, ...desc }, run) {
       // Levels are made by drawing into them.
       const needed = TextureUsage.TEXTURE_BINDING | TextureUsage.COPY_DST | (desc.mipmaps ? TextureUsage.RENDER_ATTACHMENT : 0);
-      return load(signal, {
+      return load(run, {
         content: async (until) => given(writes, until),
         create: (list, restore) => rhi.createTexture({ ...desc, usage: usage | needed, restore }),
         write: (texture, list, tickets) => {
@@ -95,7 +99,8 @@ export function registerGpuAssets(registry, rhi) {
           }
         },
         finish: desc.mipmaps && (async (texture, until) => {
-          await rhi.pipelinesReady();
+          // Its own pipeline, not every one there is: where others keep being asked for, it would wait with them.
+          await rhi.mipmapsReady(texture);
           until.throwIfAborted();
           const encoder = rhi.createCommandEncoder(`mipmaps of ${desc.label}`);
           encoder.generateMipmaps(texture);

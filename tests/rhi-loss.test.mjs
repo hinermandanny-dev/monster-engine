@@ -574,3 +574,31 @@ for (const kind of KINDS) {
     assert.equal(s.rhi.diag.errors, 0, JSON.stringify(s.rhi.diag.entries()));
   });
 }
+
+test('the wait for a mipmap pipeline lasts over a loss, and ends when there is nothing to wait for any more', async () => {
+  const s = await setup('webgpu');
+  const made = () => s.kit.keep(s.rhi.createTexture({ label: 'mips', size: [4, 4], format: 'rgba8unorm', mipLevelCount: 3, mipmaps: true,
+    usage: T.TEXTURE_BINDING | T.RENDER_ATTACHMENT }));
+  let ready = false;
+  // Built in its own time: the wait ends then.
+  await s.rhi.mipmapsReady(s.kit.keep(s.rhi.createTexture({ label: 'first', size: [4, 4], format: 'rgba16float', mipLevelCount: 3, mipmaps: true,
+    usage: T.TEXTURE_BINDING | T.RENDER_ATTACHMENT })));
+  const texture = made();
+  const waited = s.rhi.mipmapsReady(texture).then(() => { ready = true; });
+  // Lost before it was built: it is built again, on the new device.
+  await s.lose();
+  assert.equal(ready, false);
+  await s.clock.run(1000);
+  await waited;
+  assert.equal(s.rhi.state, 'ready');
+  // Never built, and then no rhi, or no graphics.
+  for (const [code, end] of [['disposed', ({ rhi }) => rhi.dispose()], ['dead', async ({ lose, clock }) => { await lose(); await clock.run(10_000); }]]) {
+    const other = await setup('webgpu');
+    other.fake.device.createRenderPipelineAsync = () => new Promise(() => {});
+    const refused = assert.rejects(other.rhi.mipmapsReady(other.rhi.createTexture({ label: 'mips', size: [4, 4], format: 'rgba8unorm',
+      mipLevelCount: 3, mipmaps: true, usage: T.TEXTURE_BINDING | T.RENDER_ATTACHMENT })), { code });
+    if (code === 'dead') other.fake.gpu.requestAdapter = async () => null;
+    await end(other);
+    await refused;
+  }
+});

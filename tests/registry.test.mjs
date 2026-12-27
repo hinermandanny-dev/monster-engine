@@ -6,13 +6,14 @@ const tick = () => new Promise((yes) => setImmediate(yes));
 
 // Loaders whose loads end when the test says so. A load is handed its description, not its key, so the key is the description.
 function rig() {
-  const told = [], events = [], pending = new Map(), signals = new Map(), given = new Map();
+  const told = [], events = [], pending = new Map(), signals = new Map(), given = new Map(), broke = new Map();
   const registry = createRegistry({ report: (level, code, message) => told.push([level, code, message]) });
   const graph = {};
   const node = (key) => ({ type: 'a', key, desc: key });
   registry.loader('a', {
     deps: (key) => (graph[key] ?? []).map(node),
-    load(key, { deps, signal }) {
+    load(key, { deps, signal, broke: spoil }) {
+      broke.set(key, spoil);
       events.push(`load ${key}`);
       signals.set(key, signal);
       given.set(key, deps);
@@ -30,7 +31,7 @@ function rig() {
   }
   const took = (verb) => events.filter((e) => e.startsWith(verb)).map((e) => e.slice(verb.length + 1));
   const empty = () => assert.deepEqual(registry.report(), { assets: [], abandoned: [] });
-  return { registry, graph, told, events, pending, signals, given, acquire, finish, took, empty };
+  return { registry, graph, told, events, pending, signals, given, broke, acquire, finish, took, empty };
 }
 
 test('an asset loads after its dependencies and is handed their values in declared order', async () => {
@@ -385,4 +386,64 @@ test('what has been applied is not applied again when the arrays change back', (
   registry.acquire('n', 'd', 4);
   frames();
   assert.deepEqual(disposed, [1]);
+});
+
+// What a restore that fails does: the value is there and is no longer the asset.
+test('a value that breaks is disposed and its asset failed, with what was made over it, until it is tried again', async () => {
+  const r = rig();
+  r.graph.model = ['skin'];
+  r.graph.skin = ['pixels'];
+  const h = r.acquire('model'), other = r.acquire('bones');
+  r.registry.update();
+  await r.finish('pixels', 'bones');
+  await r.finish('skin');
+  await r.finish('model');
+  r.broke.get('pixels')(new Error('no bytes'));
+  assert.equal(r.registry.state(h), 'ready', 'only update changes anything');
+  r.registry.update();
+  assert.deepEqual(r.took('dispose'), ['pixels!', 'skin!', 'model!']);
+  assert.equal(r.registry.state(h), 'failed');
+  assert.match(r.registry.error(h), /dependency a:skin failed: dependency a:pixels failed: Error: no bytes/);
+  assert.equal(r.registry.get(h), undefined);
+  assert.equal(r.registry.state(other), 'ready');
+  const early = r.broke.get('pixels');
+  assert.equal(r.registry.retry(h), true);
+  r.registry.update();
+  await r.finish('pixels');
+  await r.finish('skin');
+  await r.finish('model');
+  assert.equal(r.registry.state(h), 'ready');
+  // What the value that is gone still has to say is about nothing.
+  early(new Error('late'));
+  r.registry.update();
+  assert.equal(r.registry.state(h), 'ready');
+  r.registry.release(h);
+  r.registry.release(other);
+  r.registry.update();
+  r.empty();
+});
+
+test('what breaks while something is being made over it fails that too, and what is on its way out is only disposed', async () => {
+  const r = rig();
+  r.graph.model = ['skin'];
+  const h = r.acquire('model');
+  r.registry.update();
+  await r.finish('skin');
+  r.broke.get('skin')(new Error('gone'));
+  r.registry.update();
+  r.pending.get('model').yes();
+  await tick();
+  r.registry.update();
+  assert.equal(r.registry.state(h), 'failed');
+  assert.deepEqual(r.took('dispose'), ['skin!', 'model!']);
+  r.registry.release(h);
+  const bones = r.acquire('bones');
+  r.registry.update();
+  await r.finish('bones');
+  r.registry.release(bones);
+  r.broke.get('bones')(new Error('gone'));
+  r.registry.update();
+  assert.deepEqual(r.took('dispose'), ['skin!', 'model!', 'bones!']);
+  assert.deepEqual(r.told.filter((t) => t[2].includes('bones')), []);
+  r.empty();
 });

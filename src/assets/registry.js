@@ -1,6 +1,8 @@
 // Asset handles (plan.md section 11): states, dependencies, reference counts and clean release. Pure: the loaders do the work.
-//   loader(type, { deps(desc) -> [{type, key, desc}], load(desc, {deps, signal}) -> value | promise, dispose(value) })
-//   queued -> loading -> ready | failed, then released  
+//   loader(type, { deps(desc) -> [{type, key, desc}], load(desc, {deps, signal, broke}) -> value | promise, dispose(value) })
+//   queued -> loading -> ready | failed, then released
+// broke(error): a ready value has stopped being one (contents that could not be brought back). It is disposed, and it and
+// whatever was made over it are failed, to be tried again.
 // Loads start, finish and are disposed only inside update(), never from a stray microtask. An entry lives while somebody holds
 // it (acquire, release) or depends on it. A dependency is let go only after its parent is gone: parents are disposed first,
 // and an aborted load keeps its dependencies until it has settled, because it may still be reading them.
@@ -124,13 +126,26 @@ export function createRegistry({ report: tell = () => {} } = {}) {
     catch (x) { tell('error', 'asset-dispose', `${label(e)}: ${describe(x)}`); }
   }
 
+  // A value that has stopped being one. Who was made over it holds what is gone, so they go the same way.
+  function spoil(e, message) {
+    // Still loading ones find their dependency failed when they arrive; an unused one is about to be disposed as it is.
+    if (e.state !== 'ready' || unused.has(e)) return;
+    disposeValue(e, e.value);
+    e.value = undefined;
+    fail(e, message);
+    for (const parent of slots) if (parent?.deps.includes(e)) spoil(parent, `dependency ${label(e)} failed: ${message}`);
+  }
+
   function start(e) {
     waiting.delete(e);
     e.state = 'loading';
     e.abort = new AbortController();
     const done = (ok, value) => arrived.push({ e, ok, value });
+    const { signal } = e.abort;
+    // Of this load: after a retry, what an earlier value says is about nothing.
+    const broke = (error) => arrived.push({ e, ok: false, value: error, spoiled: signal });
     let result;
-    try { result = e.loader.load(e.desc, { deps: e.deps.map((d) => d.value), signal: e.abort.signal }); }
+    try { result = e.loader.load(e.desc, { deps: e.deps.map((d) => d.value), signal, broke }); }
     catch (x) { done(false, x); return; }
     if (typeof result?.then === 'function') result.then((v) => done(true, v), (x) => done(false, x));
     else done(true, result);
@@ -156,13 +171,21 @@ export function createRegistry({ report: tell = () => {} } = {}) {
     }
   }
 
-  function apply({ e, ok, value }) {
-    if (e.gone) {
+  function apply({ e, ok, value, spoiled }) {
+    if (spoiled) {
+      if (!e.gone && e.abort.signal === spoiled) spoil(e, describe(value));
+    } else if (e.gone) {
       // Nobody wants it: a value that still came is disposed, and only now may the dependencies go.
       abandoned.delete(e);
       if (ok) disposeValue(e, value);
       letGo(e.deps.splice(0));
     } else if (ok) {
+      const broken = e.deps.find((d) => d.state === 'failed');
+      if (broken) {
+        disposeValue(e, value);
+        fail(e, `dependency ${label(broken)} failed: ${broken.error}`);
+        return;
+      }
       e.state = 'ready';
       e.value = value;
       for (const w of e.waiters.splice(0)) w.yes(value);

@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { createRegistry } from '../src/assets/registry.js';
 import { registerGpuAssets } from '../src/assets/gpu.js';
 import { BufferUsage as B } from '../src/rhi/types.js';
-import { fakeRhi, KINDS } from './fake/rhi.mjs';
+import { fakeRhi, shader, KINDS } from './fake/rhi.mjs';
 
 const tasks = async () => { for (let i = 0; i < 6; i++) await new Promise((done) => setTimeout(done, 0)); };
 
@@ -183,3 +183,37 @@ for (const kind of KINDS) {
     assert.deepEqual(ready(), [true, true, true, true]);
   });
 }
+
+for (const kind of KINDS) {
+  // An object that is there and empty would be drawn with as if it were the asset.
+  test(`an asset whose bytes cannot be had again after a loss is failed, and can be tried again, in ${kind}`, async () => {
+    const s = await setup(kind);
+    let calls = 0;
+    const h = s.buffer('b', { data: () => { if (++calls === 2) throw new Error('no bytes'); return new Uint8Array(64); } });
+    for (let i = 0; i < 3; i++) await s.frame();
+    s.rhi.debug.lose();
+    for (let i = 0; i < 30 && s.registry.state(h) !== 'failed'; i++) await s.frame();
+    assert.equal(s.registry.state(h), 'failed');
+    assert.match(s.registry.error(h), /no bytes/);
+    assert.equal(s.rhi.report().count, 0);
+    assert.equal(s.registry.retry(h), true);
+    for (let i = 0; i < 30 && s.registry.state(h) !== 'ready'; i++) await s.frame();
+    assert.deepEqual([s.registry.state(h), calls], ['ready', 3]);
+  });
+}
+
+test('a texture with mipmaps waits for its own pipeline and no other', async () => {
+  const s = await setup('webgpu');
+  const { device } = s.fake, real = device.createRenderPipelineAsync;
+  device.createRenderPipelineAsync = (desc) => (desc.label === 'slow' ? new Promise(() => {}) : real(desc));
+  const module = s.rhi.createShaderModule(shader());
+  s.rhi.createRenderPipeline({ label: 'slow', layout: s.rhi.createPipelineLayout({ label: 'none', bindGroupLayouts: [] }),
+    vertex: { module }, fragment: { module, targets: [{ format: 'rgba8unorm' }] } });
+  const t = s.texture('m', { mipmaps: true, mipLevelCount: 3 });
+  for (let i = 0; i < 8; i++) await s.frame();
+  assert.equal(s.registry.state(t), 'ready');
+  assert.equal(s.fake.named('draw').length, 2);
+  const plain = s.texture('plain');
+  for (let i = 0; i < 4; i++) await s.frame();
+  await assert.rejects(s.rhi.mipmapsReady(s.registry.get(plain)), { code: 'mipmaps' });
+});
