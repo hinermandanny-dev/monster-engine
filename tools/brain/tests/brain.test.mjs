@@ -95,7 +95,7 @@ function burning(w) {
   r.accounts.pro.window.resets_at = new Date(from + 5 * H).toISOString();
   return r;
 }
-function world({ gate = '', agreement = null, blind = false, flaky = false, more = false, flat = false } = {}) {
+function world({ gate = '', agreement = null, blind = false, flaky = false, more = false, flat = false, win = 5 } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'brain-')), g = (cwd, ...a) => { const r = spawnSync('git', a, { cwd, encoding: 'utf8' }); assert.equal(r.status, 0, r.stderr); return r.stdout.trim(); };
   const origin = join(dir, 'origin.git'), root = join(dir, 'root'), stateDir = join(dir, 'state');
   g(dir, 'init', '-q', '--bare', '-b', 'main', origin); g(dir, 'clone', '-q', origin, root);
@@ -115,7 +115,7 @@ function world({ gate = '', agreement = null, blind = false, flaky = false, more
   w.run = (extra = {}) => { let ticks = 0; return shift({ root, stateDir, now: () => (w.clock += 1000), log: (l) => w.logs.push(l),
     sleep: async () => { if (++ticks >= w.ticks) w.clock += 24 * H; },
     env: { ...process.env, CLAUDE_BIN: bin, FAKE_DIR: dir, BRAIN_PROVE: 'test ! -f "$FAKE_DIR/vacuous"', BRAIN_TEST: 'test ! -f src/red && { test ! -f "$FAKE_DIR/redmain" || test "$(git branch --show-current)" != main; }', CLAUDE_TOKEN: 'claude-token-value-123', PRIVATE_TOKEN: 'private-token-value-1', GIT_TOKEN: '', PRIVATE_REPO: 'x/y', ...extra },
-    priv: { usage: async () => { if (flaky && (w.flip = !w.flip)) throw new Error('other side closed'); return blind ? null : flat ? raw(40, 5, w.clock) : burning(w); }, ledger: async () => w.ledger, saveLedger: async (l) => { w.ledger = l; }, agreement: async () => w.agreement, state: async () => w.kept, saveState: async (s) => { w.kept = JSON.parse(JSON.stringify(s)); }, mail: async () => w.mail, say: async (to, t) => { w.said.push([to, t]); } } }); };
+    priv: { usage: async () => { if (flaky && (w.flip = !w.flip)) throw new Error('other side closed'); return blind ? null : flat ? raw(40, win, w.clock) : burning(w); }, ledger: async () => w.ledger, saveLedger: async (l) => { w.ledger = l; }, agreement: async () => w.agreement, state: async () => w.kept, saveState: async (s) => { w.kept = JSON.parse(JSON.stringify(s)); }, mail: async () => w.mail, say: async (to, t) => { w.said.push([to, t]); } } }); };
   return w;
 }
 const rich = { at: NOW - H, until: new Date(NOW + 60 * H).toISOString(), signed: ['monster', 'sister'], monster: { sessions: 200, perWindow: 12 } };
@@ -176,6 +176,11 @@ test('the story lane writes all its steps, can only change story/, and nothing e
   assert.equal(w.calls().length, 22); assert.equal(w.main('story/5.md').status, 0); assert.equal(w.main('story/README.md').status, 0);
   assert.equal(w.main('story/BRIEF.md').stdout, 'brief'); assert.notEqual(w.main('outside.txt').status, 0);
   assert.equal(spawnSync('git', ['show', 'story:story/BRIEF.md'], { cwd: w.origin, encoding: 'utf8' }).stdout, 'brief', 'a session changed the brief on the story branch');
+});
+test('a forced story run does exactly one step over the window cap', async () => {
+  const w = world({ flat: true, win: 85 }); mkdirSync(join(w.root, 'story')); writeFileSync(join(w.root, 'story/BRIEF.md'), 'brief'); w.g(w.root, 'add', '-A'); w.g(w.root, 'commit', '-qm', 'brief'); w.g(w.root, 'push', '-q', 'origin', 'main');
+  assert.equal(await w.run({ BRAIN_LANE: 'story', BRAIN_FORCE: '1' }), 'forced');
+  assert.equal(w.calls().length, 1);
 });
 test('switched off means nothing runs', async () => {
   const w = world(); writeFileSync(join(w.root, 'brain/switch'), 'off\n'); w.g(w.root, 'commit', '-qam', 'off'); w.g(w.root, 'push', '-q', 'origin', 'main');

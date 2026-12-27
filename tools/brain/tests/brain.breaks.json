@@ -166,5 +166,6 @@
   "test": "a brief changed after the story track began still counts, and is not undone at the end"
  },
  {"file": "tools/brain/core.mjs", "find": "return { ok: true };", "replace": "if (ledger.length > 7) return { ok: false }; return { ok: true };", "why": "a count of sessions stops a start again", "test": "no count of sessions ever stops a start"},
- {"file": "tools/brain/core.mjs", "find": "return { ok: true };", "replace": "if (ledger.filter((x) => x.stage !== 'commander').length > 7) return { ok: false }; return { ok: true };", "why": "a shift stops at eight sessions again", "test": "more than eight sessions run in one window when usage allows"}
+ {"file": "tools/brain/core.mjs", "find": "return { ok: true };", "replace": "if (ledger.filter((x) => x.stage !== 'commander').length > 7) return { ok: false }; return { ok: true };", "why": "a shift stops at eight sessions again", "test": "more than eight sessions run in one window when usage allows"},
+ {"file": "tools/brain/run.mjs", "find": "if (force) return 'forced';", "replace": "", "why": "a forced run keeps going", "test": "a forced story run does exactly one step over the window cap"}
 ]

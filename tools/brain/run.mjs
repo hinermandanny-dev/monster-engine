@@ -187,6 +187,7 @@ export async function shift({ root, stateDir, env = process.env, priv, now = () 
    *  It works on the `story` branch and can only change story/, so it never collides with the pass; the finished set goes to main once. */
   async function storyLane() {
     let errors = 0;
+    const force = env.BRAIN_FORCE === '1';   // the owner's order: one step now, whatever the 5-hour window says; the weekly cap still holds
     const g = (...a) => run('git', ['-c', 'core.hooksPath=/dev/null', ...auth, ...a], { cwd: root });
     while (true) {
       fetchMain();
@@ -201,7 +202,7 @@ export async function shift({ root, stateDir, env = process.env, priv, now = () 
       if (t - started >= cfg.shiftMin * 60e3) return 'again';
       const usage = await usageNow();
       const may = mayStart({ usage, ledger: await priv.ledger(), now: t, cfg });
-      if (!may.ok) { log(`[brain] story waiting: ${may.why}`); await sleep(cfg.tickMin * 60e3); continue; }
+      if (!may.ok && !(force && may.why === 'window-cap')) { log(`[brain] story waiting: ${may.why}`); await sleep(cfg.tickMin * 60e3); continue; }
       const base = git(root, 'rev-parse', 'HEAD');
       log(`[brain] ${step.stage} ${step.n || ''} starts`);
       const at = now(), r = claude(step.stage, `${read(join(HERE, 'stages', `${step.stage}.md`))}\nStage: ${step.stage}. Story number: ${step.n || 'all'}. Output file: ${step.out}\n`);
@@ -214,6 +215,7 @@ export async function shift({ root, stateDir, env = process.env, priv, now = () 
       const done = finished(root, step);
       if (wrote) { git(root, 'commit', '-q', '-m', `Story: ${step.stage} ${step.n || ''}`.trim()); push(root, 'story:story'); }
       log(`[brain] ${step.stage} ${done ? 'done' : 'not finished'}`);
+      if (force) return 'forced';
       if (r.limit) { await sleep(cfg.tickMin * 60e3); continue; }
       errors = done || (wrote && !r.failed) ? 0 : errors + 1;
       if (errors >= 3) { await priv.say('dan', 'Monster game: the story track failed three times in a row and stopped. The game work goes on.'); return 'stuck'; }
