@@ -442,27 +442,35 @@ test('many targets are served in the order of the rule, whatever comes, is cance
   assert.ok(want.length > 1000, `${want.length} writes`);
 });
 
-// A zone of small meshes and textures is thousands of targets at once. What one upload costs, from being asked for to its
-// last slice, does not grow with them. Measured as the best of several tries, against a bound far from both: a queue that
-// looks through its targets is more than twenty times over it.
-test('the cost of an upload does not grow from 100 targets to 10,000', () => {
-  const TICKETS = 10_000;
+// A zone of small meshes and textures is thousands of targets at once. Neither asking for an upload nor a pump may cost more
+// for them. Measured as the best of several tries, against bounds well apart from both sides.
+test('the cost of an upload and of a pump does not grow from 100 targets to 20,000', () => {
+  const MOST = 20_000, data = new Uint8Array(1024);
+  const records = Array.from({ length: MOST }, (_, i) => ({ label: `t${i}` }));
+  // MOST uploads in all, `targets` at a time: -> [milliseconds in asking for them, milliseconds in pumping them out]
   function cost(targets) {
-    const records = Array.from({ length: targets }, (_, i) => ({ label: `t${i}` })), data = new Uint8Array(1024);
-    const began = performance.now();
-    for (let done = 0; done < TICKETS; done += targets) {
+    let asking = 0, pumping = 0;
+    for (let done = 0; done < MOST; done += targets) {
       const uploads = bare();
-      uploads.budget = 4096;   // four slices a pump: one for who has waited longest, the rest by urgency
+      // Four slices a pump: one for who has waited longest, the rest by urgency.
+      uploads.budget = 4096;
+      const began = performance.now();
       for (let i = 0; i < targets; i++) uploads.addBuffer(records[i], 0, data, i % 3);
+      const added = performance.now();
       while (uploads.pending) uploads.pump();
+      asking += added - began;
+      pumping += performance.now() - added;
     }
-    return performance.now() - began;
+    return [asking, pumping];
   }
   cost(100);
-  let few = Infinity, many = Infinity;
+  const few = [Infinity, Infinity], many = [Infinity, Infinity];
   for (let i = 0; i < 5; i++) {
-    few = Math.min(few, cost(100));
-    many = Math.min(many, cost(TICKETS));
+    for (const [best, targets] of [[few, 100], [many, MOST]]) cost(targets).forEach((ms, k) => { best[k] = Math.min(best[k], ms); });
   }
-  assert.ok(many < few * 8, `${TICKETS} uploads: ${few.toFixed(1)} ms over 100 targets, ${many.toFixed(1)} ms over 10,000`);
+  // Measured, healthy and with a look through every target: asking 2 and 27 times, pumping 8 and 180 (the memory of so many
+  // targets costs something of itself).
+  for (const [k, what, most] of [[0, 'uploads', 8], [1, 'pumps', 30]]) {
+    assert.ok(many[k] < few[k] * most, `${what}: ${few[k].toFixed(1)} ms with 100 targets, ${many[k].toFixed(1)} ms with ${MOST}`);
+  }
 });
