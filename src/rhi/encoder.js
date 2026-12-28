@@ -56,7 +56,7 @@ class RenderPass {
     // Refused also when nothing is validated: WebGL2 would draw with a plain array and WebGPU would throw.
     if (count && !(offsets instanceof Uint32Array)) shared.refuse('dynamic-offsets', group.label, 'dynamic offsets come in a Uint32Array');
     if (shared.check) {
-      try { shared.check.bindGroup(index, group, offsets, start, count, this.label); } catch (e) { shared.caught(e); }
+      try { shared.check.bindGroup(index, group, offsets, start, count, this.label, this.state.target); } catch (e) { shared.caught(e); }
       this.encoder.use(group);
     }
     this.state.groups[index] = group;

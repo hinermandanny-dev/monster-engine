@@ -534,3 +534,36 @@ test('the diagnosis keeps the first and last hundred distinct messages and count
   assert.equal(diag.errors, 351);
   assert.equal(diag.total, 354);
 });
+
+// A layout is written apart from the shader it is for. WebGPU holds the two to each other; so must WebGL2, or a slip made on
+// one machine first shows on another.
+test('a layout that says otherwise than the shader declares is refused by name on both backends', async () => {
+  const uniform = { buffer: { minBindingSize: 16 } }, plain = { sampler: {} }, compare = { sampler: { type: 'comparison' } };
+  const texture = (viewDimension = '2d', sampleType = 'float') => ({ texture: { viewDimension, sampleType } });
+  const cases = [
+    ['var<uniform> u: vec4f', uniform, plain, /declares a buffer/],
+    ['var t: texture_2d<f32>', texture(), uniform, /declares a texture/],
+    ['var t: texture_2d_array<f32>', texture('2d-array'), texture('2d'), /a 2d-array texture, not 2d/],
+    ['var t: texture_cube<f32>', texture('cube'), texture('3d'), /a cube texture, not 3d/],
+    ['var t: texture_2d<f32>', texture('2d', 'unfilterable-float'), texture('2d', 'uint'), /an f32 texture, not sampleType uint/],
+    ['var t: texture_2d<f32>', texture(), texture('2d', 'depth'), /an f32 texture, not sampleType depth/],
+    ['var t: texture_2d<u32>', texture('2d', 'uint'), texture(), /an u32 texture, not sampleType float/],
+    ['var t: texture_depth_2d', texture('2d', 'depth'), texture(), /a depth texture, not sampleType float/],
+    ['var t: texture_depth_2d_array', texture('2d-array', 'depth'), texture('2d', 'depth'), /a 2d-array texture, not 2d/],
+    ['var s: sampler', plain, compare, /a plain sampler, not comparison/],
+    ['var s: sampler_comparison', compare, plain, /a comparison sampler, not filtering/],
+  ];
+  for (const kind of KINDS) {
+    const { rhi } = await fakeRhi(kind);
+    for (const [i, [declaration, right, wrong, message]] of cases.entries()) {
+      const module = rhi.createShaderModule(shader({ label: `m${i}`, wgsl: `// @group(0) @binding(0) var<uniform> commented: vec4f;\n@binding(0) @group(0) ${declaration};` }));
+      const pipeline = (entry) => {
+        const group = rhi.createBindGroupLayout({ label: `g${i}`, entries: [{ binding: 0, visibility: S.FRAGMENT, ...entry }] });
+        const layout = rhi.createPipelineLayout({ label: `p${i}`, bindGroupLayouts: [group] });
+        return rhi.createRenderPipeline({ label: `r${i}`, layout, vertex: { module }, fragment: { module, targets: [{ format: 'rgba8unorm' }] } });
+      };
+      pipeline(right);
+      assert.throws(() => pipeline(wrong), (e) => e.code === 'layout-mismatch' && message.test(e.message), `${kind}: ${declaration}`);
+    }
+  }
+});

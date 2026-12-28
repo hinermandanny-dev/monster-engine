@@ -32,5 +32,6 @@
   {"file": "src/rhi/passcheck.js", "find": "if (bytes > LIMITS.colorBytesPerSample) fail('color-bytes'", "replace": "if (false) fail('color-bytes'", "why": "a pass takes more bytes a pixel than WebGPU holds"},
   {"file": "src/rhi/validate.js", "find": "if (name === SURFACE_BGRA.name && surfaceFormat === name) return", "replace": "if (false) return", "why": "a bgra8unorm screen cannot be resolved into"},
   {"file": "src/rhi/validate.js", "find": "usage !== TextureUsage.RENDER_ATTACHMENT) fail('surface-format'", "replace": "false) fail('surface-format'", "why": "a texture of the screen's format is sampled"},
-  {"file": "src/rhi/validate.js", "find": "if (name === SURFACE_BGRA.name && surfaceFormat === name) return", "replace": "if (name === SURFACE_BGRA.name) return", "why": "a bgra8unorm texture is made where the screen is not of that format"}
+  {"file": "src/rhi/validate.js", "find": "if (name === SURFACE_BGRA.name && surfaceFormat === name) return", "replace": "if (name === SURFACE_BGRA.name) return", "why": "a bgra8unorm texture is made where the screen is not of that format"},
+  {"file": "src/rhi/passcheck.js", "find": "    // WebGPU counts what a pass has had set as used by it, whether or not a pipeline ever looks at that index.\n    sampled(group, target);\n", "replace": "", "why": "a group at an unused index may hold the pass's own attachment", "test": "what is sampled may not be drawn into in the same pass"}
 ]

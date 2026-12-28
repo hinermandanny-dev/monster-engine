@@ -160,7 +160,7 @@ export function createPassValidator({ isLive, surface }) {
     if (d.multisample.count !== target.samples) mismatch(`has ${d.multisample.count} samples, not the ${target.samples}`);
   }
 
-  function bindGroup(index, group, offsets, start, count, label) {
+  function bindGroup(index, group, offsets, start, count, label, target) {
     if (!whole(index, 0, LIMITS.bindGroups - 1)) fail('bind-groups', label, `there is no bind group ${index}`);
     if (!isLive(group, 'bind-group')) fail('destroyed', label, `bind group ${index} is not a live bind group of this rhi`);
     const d = group.record.desc, entries = d.layout.record.desc.entries;
@@ -176,6 +176,8 @@ export function createPassValidator({ isLive, surface }) {
       n++;
     }
     if (n !== count) fail('dynamic-offsets', d.label, `the layout has ${n} dynamic offsets, ${count} were given`);
+    // WebGPU counts what a pass has had set as used by it, whether or not a pipeline ever looks at that index.
+    sampled(group, target);
   }
 
   function vertexBuffer(slot, buffer, offset, size, label) {

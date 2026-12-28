@@ -234,6 +234,10 @@ Uniform binding points are assigned from the pipeline layout (group by group), s
 layout; `bindBufferRange` carries the dynamic offset. Texture units are per program (its list of pairs), so a program change
 marks the texture groups dirty and the cache drops redundant binds. At link, `UNIFORM_BLOCK_DATA_SIZE` of every block is
 compared with the layout's `minBindingSize`: a WGSL/GLSL layout mismatch fails there, by name.
+A layout is held to the shader on both (critiques three and four): `declared.js` reads what the WGSL declares at each group and
+binding (kind, view dimension, sample type, comparison sampler) and `validate.js` refuses a layout that says otherwise; at
+link, WebGL2 refuses a block or sampler that a stage reads and the layout hides from it, and a GLSL sampler type that does not
+fit. A group that is set counts as used by its pass, at any index.
 
 ### 7.5 Vertex arrays, framebuffers
 One vertex array per (vertex layout, buffers, index buffer), found through nested maps keyed by ids (no string, no allocation).

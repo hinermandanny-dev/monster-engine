@@ -4,7 +4,7 @@
 // finishes pipelines, warm-up draws included, until STEP_MS have passed, and at least one: a slow one has its step to
 // itself, and quick ones do not each cost a turn of the timer (4 ms at the least, a second in a hidden tab).
 import { RhiError } from '../types.js';
-import { startProgram, finishProgram, dropProgram } from './programs.js';
+import { startProgram, finishProgram, dropProgram, checkVisibility } from './programs.js';
 import { glPipeline } from './pipeline.js';
 
 export const STEP_MS = 8;
@@ -39,9 +39,11 @@ export function createCompiler({ gl, state, parallel, clipControl, vertex, warm,
     const module = desc.vertex.module.record, points = desc.layout.record.native;
     if (entry.error) throw entry.error;
     if (!entry.linked) {
-      try { entry.linked = finishProgram(gl, state, module.desc, points, entry); }
+      try { entry.linked = finishProgram(gl, state, module.desc, points, entry, !!desc.fragment); }
       catch (e) { entry.error = e; throw e; }
     }
+    // Per pipeline: the program is shared by layouts that differ in nothing but what they make visible.
+    checkVisibility(gl, module.label, entry.linked.uses, desc.layout.record.desc.bindGroupLayouts);
     const given = desc.vertex.buffers.flatMap((b) => b.attributes.map((a) => a.shaderLocation));
     const missing = entry.linked.attributes.find((a) => !given.includes(a.location));
     if (missing) throw new RhiError('attribute', `${module.label} reads ${missing.name} at location ${missing.location}, which no vertex buffer gives`);

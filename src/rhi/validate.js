@@ -2,6 +2,7 @@
 // Each function takes a caller's descriptor and returns a private copy with every default filled in, or throws an RhiError
 // that says which rule and which object. Nothing of the caller's descriptor is kept by reference except rhi objects and data.
 import { BufferUsage, TextureUsage, ShaderStage, LIMITS, RhiError } from './types.js';
+import { declaredBindings, misdeclared } from './declared.js';
 import { formatInfo, maxMipLevels, mipSize, blocksAcross, coverable, SURFACE_BGRA, SURFACE_BGRA_CAN, VERTEX_FORMATS } from './formats.js';
 
 const COMPARE = ['never', 'less', 'equal', 'less-equal', 'greater', 'not-equal', 'greater-equal', 'always'];
@@ -320,12 +321,19 @@ export function createValidator({ backend, caps, support, isLive, surfaceFormat 
       if (textures.length > LIMITS.texturePairsPerProgram) fail('texture-pairs', label, `${textures.length} texture and sampler pairs, at most ${LIMITS.texturePairsPerProgram}`);
       gl = { blocks: Object.fromEntries(blocks), textures: Object.fromEntries(textures), firstInstance: desc.gl.firstInstance ?? null };
     }
-    return { label, wgsl: desc.wgsl, glsl, gl, usesVertexIndex: !!desc.usesVertexIndex };
+    return { label, wgsl: desc.wgsl, glsl, gl, usesVertexIndex: !!desc.usesVertexIndex, declared: declaredBindings(desc.wgsl) };
   }
 
   function pipelineBase(desc, label, stage, module) {
     const layout = live(desc.layout, 'pipeline-layout', label, 'the layout (there is no "auto")');
     live(module, 'shader-module', label, `the ${stage} module`);
+    const groups = layout.record.desc.bindGroupLayouts;
+    for (const [at, declared] of module.record.desc.declared) {
+      const [g, b] = at.split(',').map(Number), entry = groups[g]?.record.desc.entries.find((e) => e.binding === b);
+      // A binding the layout leaves out may be one this pipeline's stages never use: that is for the link to say.
+      const wrong = entry && misdeclared(declared, entry);
+      if (wrong) fail('layout-mismatch', label, `group ${g}, binding ${b} of ${module.label}: ${wrong}`);
+    }
     return layout;
   }
 

@@ -100,14 +100,26 @@ export function fakeGl({ extensions = ALL_EXTENSIONS, parameters = {}, context =
     return null;
   });
   method('getActiveUniformBlockName', (program, i) => blocks[i]);
-  method('getActiveUniform', (program, i) => ({ name: uniforms[i].replace('block.', '') }));
+  // A sampler's type is what its declaration says, a plain 2d one where the sources declare none.
+  const source = (program, stage) => program.shaders?.[stage]?.source ?? '';
+  const typeOf = (program, name) => {
+    const found = new RegExp(`uniform\\s+(?:\\w+\\s+)?([iu]?)sampler(\\w+)\\s+${name}\\b`).exec(source(program, 0) + source(program, 1));
+    const kind = found ? `${found[1] === 'u' ? 'UNSIGNED_INT_' : ''}SAMPLER_${found[2].replace('Shadow', '_SHADOW').replace('Array', '_ARRAY').toUpperCase()}` : 'SAMPLER_2D';
+    return REAL.context[kind];
+  };
+  method('getActiveUniform', (program, i) => ({ name: uniforms[i].replace('block.', ''), type: typeOf(program, uniforms[i]) }));
   // A uniform written "block.name" is a member of a block.
   method('getActiveUniforms', (program, list) => list.map((i) => (uniforms[i].startsWith('block.') ? 0 : -1)));
   method('getActiveAttrib', (program, i) => ({ name: attributes[i][0] }));
   method('getAttribLocation', (program, name) => attributes.find((a) => a[0] === name)[1]);
   method('getProgramInfoLog', () => 'the fake linker refuses');
   method('getUniformBlockIndex', (program, name) => (name.startsWith('unused') ? gl.INVALID_INDEX : (program.blocks ??= []).push(name) - 1));
-  method('getActiveUniformBlockParameter', (program, index) => blockSizes[program.blocks[index]] ?? 16);
+  method('getActiveUniformBlockParameter', (program, index, what) => {
+    const name = program.blocks[index], declared = (stage) => new RegExp(`uniform\\s+${name}\\b`).test(source(program, stage));
+    if (what === gl.UNIFORM_BLOCK_REFERENCED_BY_VERTEX_SHADER) return declared(0);
+    if (what === gl.UNIFORM_BLOCK_REFERENCED_BY_FRAGMENT_SHADER) return declared(1);
+    return blockSizes[name] ?? 16;
+  });
   method('getUniformLocation', (program, name) => (name.startsWith('unused') ? null : { name }));
 
   const DISJOINT = REAL.extensions.EXT_disjoint_timer_query_webgl2.GPU_DISJOINT_EXT;

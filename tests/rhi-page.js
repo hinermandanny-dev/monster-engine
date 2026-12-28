@@ -152,6 +152,53 @@ async function uses(rhi, keep) {
     errors: rhi.diag.errors === errors ? [] : rhi.diag.entries().slice(-6) };
 }
 
+// A right shader with a layout that is wrong in one way each. -> what the driver behind the layer made of each.
+export async function wrongLayouts(backend) {
+  const rhi = await createRhi({ backend, canvas: document.createElement('canvas'), gpu: navigator.gpu, validate: true });
+  const made = [], keep = (object) => (made.push(object), object);
+  const source = (array) => ({ label: `asks ${array}`,
+    wgsl: `struct Color { color: vec4f };
+@group(0) @binding(0) var<uniform> u: Color;
+@group(0) @binding(1) var t: texture_2d${array ? '_array' : ''}<f32>;
+@group(0) @binding(2) var s: sampler;
+${FULL}
+@fragment fn fs() -> @location(0) vec4f { return textureSample(t, s, vec2f(0.5)${array ? ', 0' : ''}) * u.color; }`,
+    glsl: { vertex: FULL_GL, fragment: `#version 300 es
+precision highp float;
+precision highp sampler2DArray;
+uniform Color_block { vec4 color; };
+uniform sampler2D${array ? 'Array' : ''} t_s;
+out vec4 o;
+void main() { o = texture(t_s, ${array ? 'vec3(0.5, 0.5, 0.0)' : 'vec2(0.5)'}) * color; }` },
+    gl: { blocks: { Color_block: [0, 0] }, textures: { t_s: { texture: [0, 1], sampler: [0, 2] } } }, usesVertexIndex: true });
+  const modules = [keep(rhi.createShaderModule(source(false))), keep(rhi.createShaderModule(source(true)))];
+  const cases = {
+    right: {}, 'right, array': { array: true, texture: { viewDimension: '2d-array' } },
+    'block hidden from fragment': { seen: [S.VERTEX, S.FRAGMENT, S.FRAGMENT] },
+    'texture hidden from fragment': { seen: [S.FRAGMENT, S.VERTEX, S.FRAGMENT] },
+    'sampler hidden from fragment': { seen: [S.FRAGMENT, S.FRAGMENT, S.VERTEX] },
+    'array read as 2d': { array: true },
+    'float read as depth': { texture: { sampleType: 'depth' }, sampler: { type: 'non-filtering' } },
+    'float read as uint': { texture: { sampleType: 'uint' }, sampler: { type: 'non-filtering' } },
+    'plain sampler as comparison': { sampler: { type: 'comparison' } },
+  };
+  const got = {};
+  for (const [name, c] of Object.entries(cases)) {
+    const seen = c.seen ?? [S.FRAGMENT, S.FRAGMENT, S.FRAGMENT], module = modules[c.array ? 1 : 0];
+    try {
+      const group = keep(rhi.createBindGroupLayout({ label: name, entries: [{ binding: 0, visibility: seen[0], buffer: { minBindingSize: 16 } },
+        { binding: 1, visibility: seen[1], texture: c.texture ?? {} }, { binding: 2, visibility: seen[2], sampler: c.sampler ?? {} }] }));
+      const layout = keep(rhi.createPipelineLayout({ label: name, bindGroupLayouts: [group] }));
+      const pipeline = keep(rhi.createRenderPipeline({ label: name, layout, vertex: { module }, fragment: { module, targets: [{ format: 'rgba8unorm' }] } }));
+      await rhi.pipelinesReady();
+      got[name] = pipeline.state === 'ready' ? 'ready' : 'refused';
+    } catch { got[name] = 'refused'; }
+  }
+  for (const object of made.reverse()) object.destroy();
+  rhi.dispose();
+  return got;
+}
+
 export async function everyUse(backend) {
   const rhi = await createRhi({ backend, canvas: document.createElement('canvas'), gpu: navigator.gpu, validate: true });
   const made = [], keep = (object) => (made.push(object), object);

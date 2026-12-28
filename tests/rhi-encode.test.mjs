@@ -217,11 +217,18 @@ test('what is sampled may not be drawn into in the same pass', async () => {
   const s = await scene();
   const { rhi, image, ready } = s;
   const level = (n) => image.createView({ baseMipLevel: n, mipLevelCount: 1 });
-  const draw = (pass, group) => { ready(pass); pass.setBindGroup(1, group); pass.draw(3); };
+  const draw = (pass, group) => {
+    ready(pass, false);
+    pass.setBindGroup(0, s.g0, new Uint32Array(1));
+    pass.setBindGroup(1, group);
+    pass.draw(3);
+  };
   const whole = s.imageGroup('all levels', image.createView()), one = s.imageGroup('level 0', level(0));
   const into = (n) => ({ label: 'into the image', colorAttachments: [color(level(n))] });
   refused(rhi, 'feedback', 'all levels', () => draw(s.begin(into(1)).pass, whole));
   refused(rhi, 'feedback', 'level 0', () => draw(s.begin(into(0)).pass, one));
+  // WebGPU counts whatever was set: at an index the pipeline never looks at, before any draw, and also if set again after.
+  refused(rhi, 'feedback', 'all levels', () => s.begin(into(1)).pass.setBindGroup(3, whole));
   // Another level of the same texture is allowed.
   draw(s.begin(into(1)).pass, one);
   // One texture through two level ranges in one draw: a WebGL2 view is the texture's own range.

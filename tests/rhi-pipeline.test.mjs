@@ -272,3 +272,47 @@ test('a context lost while building leaves no pipeline failed: they are built ag
     assert.equal(s.queue.length, 0, 'no timer of the lost context goes on');
   }
 });
+
+test('a layout that hides from a stage what it reads, or says another kind of texture than GLSL samples, fails the link', async () => {
+  const buffer = { buffer: { minBindingSize: 16 } };
+  const glsl = (vertex, fragment) => ({ vertex: `${vertex}\nvoid main() {}`, fragment: `${fragment}\nvoid main() {}` });
+  const BLOCK = 'uniform U { vec4 v; };', picture = (type) => `uniform highp ${type} picture;`;
+  const both = S.VERTEX | S.FRAGMENT;
+  const inBlock = (vertex, fragment, visibility) => ({ shader: { ...glsl(vertex, fragment), blocks: { U: [0, 0] } },
+    active: { blocks: ['U'] }, entries: [{ binding: 0, visibility, ...buffer }] });
+  const sampled = (vertex, fragment, texture, sampler = {}, visibility = [both, both]) => ({
+    shader: { ...glsl(vertex, fragment), textures: { picture: { texture: [0, 0], sampler: [0, 1] } } }, active: { uniforms: ['picture'] },
+    entries: [{ binding: 0, visibility: visibility[0], texture }, { binding: 1, visibility: visibility[1], sampler }] });
+  const cases = [
+    [inBlock('', BLOCK, S.FRAGMENT), null],
+    [inBlock('', BLOCK, S.VERTEX), /U \(group 0, binding 0\) is read by the fragment stage/],
+    [inBlock(BLOCK, '', S.FRAGMENT), /is read by the vertex stage/],
+    [sampled('', picture('sampler2D'), {}), null],
+    [sampled('', picture('sampler2D'), {}, {}, [S.VERTEX, both]), /picture \(group 0, binding 0\) is read by the fragment stage/],
+    [sampled('', picture('sampler2D'), {}, {}, [both, S.VERTEX]), /picture \(group 0, binding 1\) is read by the fragment stage/],
+    [sampled(picture('sampler2D'), '', {}, {}, [S.FRAGMENT, both]), /is read by the vertex stage/],
+    [sampled('', picture('sampler2DArray'), { viewDimension: '2d' }), /is a 2d-array sampler in GLSL, the layout says 2d/],
+    [sampled('', picture('usampler2D'), {}), /cannot read sampleType float/],
+    [sampled('', picture('sampler2DShadow'), {}), /cannot read sampleType float/],
+    [sampled('', picture('sampler2DShadow'), { sampleType: 'depth' }, { type: 'non-filtering' }), /a shadow sampler in GLSL, the layout says non-filtering/],
+    [sampled('', picture('sampler2D'), { sampleType: 'depth' }, { type: 'comparison' }), /a plain sampler in GLSL, the layout says comparison/],
+  ];
+  for (const [i, [c, message]] of cases.entries()) {
+    const s = await setup({ gl: { active: c.active } });
+    const layout = s.kit.layout('l', c.entries);
+    const p = s.pipeline('p', s.module('m', c.shader), { groups: [layout] });
+    await s.finish();
+    if (!message) { assert.equal(p.state, 'ready', `${i}: ${p.error?.message}`); continue; }
+    assert.deepEqual([p.state, p.error?.code], ['failed', 'layout-mismatch'], `${i}: ${p.error?.message}`);
+    assert.match(p.error.message, message, `${i}`);
+  }
+});
+
+test('one program shared by two layouts is held to each of them', async () => {
+  const s = await setup({ gl: { active: { blocks: ['U'] } } });
+  const module = s.module('m', { fragment: 'uniform U { vec4 v; };\nvoid main() {}', blocks: { U: [0, 0] } });
+  const made = [S.FRAGMENT, S.VERTEX].map((visibility, i) => s.pipeline(`p${i}`, module, { groups: [s.kit.layout(`l${i}`, [{ binding: 0, visibility, buffer: { minBindingSize: 16 } }])] }));
+  await s.finish();
+  assert.deepEqual(made.map((p) => p.state), ['ready', 'failed']);
+  assert.equal(s.fake.named('linkProgram').length, 1);
+});

@@ -64,6 +64,23 @@ for (const [kind, backend, name] of USES) {
   });
 }
 
+const AGREE = [
+  ['chrome', 'webgpu', 'a layout that does not say what the shader reads is refused in chrome on webgpu'],
+  ['chrome', 'webgl2', 'a layout that does not say what the shader reads is refused in chrome on webgl2'],
+  ['firefox', 'webgl2', 'a layout that does not say what the shader reads is refused in firefox on webgl2'],
+];
+for (const [kind, backend, name] of AGREE) {
+  test(name, async (t) => {
+    const page = await browser(kind);
+    await page.goto(variant(t, PAGE));
+    const got = await page.eval(`RHI.wrongLayouts('${backend}')`);
+    const ready = (label) => label.startsWith('right');
+    assert.ok(Object.keys(got).length >= 9);
+    assert.deepEqual(got, Object.fromEntries(Object.keys(got).map((label) => [label, ready(label) ? 'ready' : 'refused'])));
+    assert.deepEqual(page.errors, []);
+  });
+}
+
 test('the fake context\'s constants are the real ones', async (t) => {
   const page = await browser('chrome');
   await page.goto(variant(t, '<!doctype html><body>'));
