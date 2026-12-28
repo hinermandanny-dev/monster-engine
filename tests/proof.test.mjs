@@ -42,3 +42,12 @@ test('a break without a reason, a change or a real test is named', (t) => {
   assert.match(withBreak(t, { replace: 'one' }).join(), /replaces nothing/);
   assert.match(withBreak(t, { test: 'vanished' }).join(), /there is no test "vanished"/);
 });
+
+test('a break that leaves code which does not parse is named', (t) => {
+  const files = (code, replace) => ({ 'b.js': code, 'tests/x.breaks.json': JSON.stringify([{ ...good, file: 'b.js', find: 'act();', replace }]) });
+  assert.match(faults(t, files('export const f = (on) => { if (on) act(); };', '')).join(), /does not parse/);
+  assert.deepEqual(faults(t, files('export const f = (on) => { if (on) act(); };', ';')), []);
+  // A plain script is not a module, and is looked at all the same.
+  assert.deepEqual(faults(t, files('with (x) { if (y) act(); }', 'b();')), []);
+  assert.match(faults(t, files('with (x) { if (y) act(); }', '')).join(), /does not parse/);
+});

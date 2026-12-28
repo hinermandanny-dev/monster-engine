@@ -2,6 +2,16 @@
 // matches the code, or one that names a test that is gone (issue #1).
 import { readFileSync, readdirSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
+import { parse } from 'acorn';
+
+// A module, or a plain script (the fault screen is one).
+function syntaxError(code) {
+  let error;
+  for (const sourceType of ['module', 'script']) {
+    try { parse(code, { ecmaVersion: 'latest', sourceType, allowHashBang: true }); return null; } catch (e) { error ??= e.message; }
+  }
+  return error;
+}
 
 export function proofFaults(root, dir = 'tests') {
   const faults = [], base = join(root, dir);
@@ -25,8 +35,14 @@ export function proofFaults(root, dir = 'tests') {
       // A test made once per browser is written with ${kind} in its name.
       if (b.test && !source.includes(b.test) && !source.includes(b.test.replace(/\bin (chrome|firefox)\b/, 'in ${kind}'))) faults.push(`${label}: there is no test "${b.test}"`);
       const path = join(root, String(b.file));
-      const count = b.find && existsSync(path) ? readFileSync(path, 'utf8').split(b.find).length - 1 : 0;
-      if (count !== 1) faults.push(`${label}: find matches ${b.file} ${count} times, not once`);
+      const code = b.find && existsSync(path) ? readFileSync(path, 'utf8') : '';
+      const count = b.find ? code.split(b.find).length - 1 : 0;
+      if (count !== 1) { faults.push(`${label}: find matches ${b.file} ${count} times, not once`); continue; }
+      // A broken module turns every test red, so such a break would count as caught and prove nothing.
+      if (/\.m?js$/.test(path) && typeof b.replace === 'string' && !syntaxError(code)) {
+        const error = syntaxError(code.replace(b.find, () => b.replace));
+        if (error) faults.push(`${label}: what it leaves does not parse: ${error}`);
+      }
     }
   }
   return faults;
