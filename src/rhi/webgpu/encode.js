@@ -60,6 +60,9 @@ export function createEncoding(device, scoped, context, validate, timings) {
     return made;
   }
 
+  // A caller may drop an encoder. What it held of the few batches comes back when it is collected: nobody can submit it then.
+  const dropped = new FinalizationRegistry((held) => { if (held.batch) timings.give(held.batch); });
+
   // Answers some frames later; the batch is free again then. Apart from submit, so that its closures cost untimed frames nothing.
   function collect(batch) {
     const { read } = batch.native;
@@ -83,6 +86,9 @@ export function createEncoding(device, scoped, context, validate, timings) {
       this.pass = null;
       this.commands = null;
       this.batch = null;
+      // What outlives the encoder, to say which batch it had.
+      this.held = { batch: null };
+      dropped.register(this, this.held);
       this.writes = { querySet: null, beginningOfPassWriteIndex: 0, endOfPassWriteIndex: 1 };
       this.descriptor = { label: '' };
       this.colors = [];
@@ -104,7 +110,7 @@ export function createEncoding(device, scoped, context, validate, timings) {
     // -> where this pass writes its two times, or undefined where it is not timed.
     timer(name) {
       if (!name || !timed) return undefined;
-      this.batch ??= timings.take();
+      this.batch ??= this.held.batch = timings.take();
       if (!this.batch) return undefined;
       this.batch.native ??= timerNative();
       const slot = timings.add(this.batch, name);
@@ -228,7 +234,7 @@ export function createEncoding(device, scoped, context, validate, timings) {
       for (let i = 0; i < count; i++) {
         const batch = encoders[i].batch;
         if (!batch) continue;
-        encoders[i].batch = null;
+        encoders[i].batch = encoders[i].held.batch = null;
         if (batch.count) collect(batch);
         else timings.give(batch);
       }

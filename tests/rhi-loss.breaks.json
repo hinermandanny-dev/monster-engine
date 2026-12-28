@@ -7,8 +7,7 @@
   {"file": "src/rhi/rhi.js", "find": "      if (device.compile) build(wrapper);", "replace": "      build(wrapper);", "why": "a pipeline asked for while lost is compiled by the stand-in"},
   {"file": "src/rhi/uploads.js", "find": "for (const t of queue.tickets) t.cursor = 0;", "replace": "for (const t of queue.tickets) t.cursor += 0;", "why": "an upload is not rewound"},
   {"file": "src/rhi/webgpu/backend.js", "find": "const adapter = await ask('requestAdapter', gpu.requestAdapter({ powerPreference: 'high-performance' }));", "replace": "const adapter = (gpu.kept ??= await ask('requestAdapter', gpu.requestAdapter({ powerPreference: 'high-performance' })));", "why": "the adapter is used again"},
-  {"file": "src/rhi/encoder.js", "find": "          if (encoder.generation !== generation) continue;\n", "replace": "", "why": "a command buffer from before the loss is submitted"},
-  {"file": "src/rhi/encoder.js", "find": "if (encoder.state !== 'free') encoder.native = NO_ENCODER;", "replace": "if (encoder.state !== 'free') encoder.native = encoder.native;", "why": "an encoder in use goes on calling the lost device"},
+  {"file": "src/rhi/encoder.js", "find": "          if (encoder.generation !== shared.generation) continue;\n", "replace": "", "why": "a command buffer from before the loss is submitted"},
   {"file": "src/rhi/rhi.js", "find": "      if (mine === recovery.generation && recovery.state === 'ready') {\n        await", "replace": "      if (mine === 'never') {\n        await", "why": "a read does not wait to hear of the loss"},
   {"file": "src/rhi/rhi.js", "find": "        if (recovery.refilling) uploads.pump();\n", "replace": "", "why": "frames do not move uploads while contents are restored"},
   {"file": "src/rhi/timing.js", "find": "      free.length = 0;\n      made = 0;", "replace": "      free.length = 0;", "why": "batches held by the lost device are never given back"},
@@ -31,5 +30,6 @@
   {"file": "src/rhi/rhi.js", "find": "deps: [d.layout.record, ...samplers] });", "replace": "deps: [d.layout.record] });", "why": "a sampler is deleted under the group that samples with it"},
   {"file": "src/rhi/rhi.js", "find": "else if (!spent(record)) {", "replace": "else {", "why": "a group that can never be drawn with is reported as not restored"},
   {"file": "src/rhi/rhi.js", "find": "        const { built } = pipeline.record;", "replace": "        const built = null;", "why": "the wait never hears that the pipeline is built"},
-  {"file": "src/rhi/rhi.js", "find": "while (pipeline.state === 'pending') {\n        if (disposed) throw new RhiError('disposed', 'the rhi was disposed');", "replace": "while (pipeline.state === 'pending') {\n        if (disposed) return;", "why": "a disposed rhi says the pipeline is there"}
+  {"file": "src/rhi/rhi.js", "find": "while (pipeline.state === 'pending') {\n        if (disposed) throw new RhiError('disposed', 'the rhi was disposed');", "replace": "while (pipeline.state === 'pending') {\n        if (disposed) return;", "why": "a disposed rhi says the pipeline is there"},
+  {"file": "src/rhi/encoder.js", "find": "if (this.generation !== this.shared.generation) this.native = NO_ENCODER;", "replace": "", "why": "an encoder from before a loss goes on calling its dead native"}
 ]

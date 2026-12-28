@@ -585,3 +585,47 @@ test('what is destroyed between recording and submitting is found on WebGL2, whe
   s.rhi.queue.submit([encoder]);
   assert.deepEqual(s.rhi.diag.entries().map((e) => e.message), ['draw dropped: its pipeline was destroyed before the submit']);
 });
+
+// WebGPU lets a caller drop an encoder: there may turn out to be nothing to copy, or recording throws half way.
+const flags = await import('node:v8'), vm = await import('node:vm');
+flags.setFlagsFromString('--expose-gc');
+const collect = vm.runInNewContext('gc');
+async function collected() {
+  for (let i = 0; i < 4; i++) {
+    await new Promise((done) => setImmediate(done));
+    collect();
+  }
+}
+
+test('nothing holds an encoder that is never submitted, on either backend', async () => {
+  for (const backend of KINDS) {
+    const s = await scene({}, backend);
+    // In a function of its own: what a loop of the test's body last held may stay on its stack.
+    const drop = () => Array.from({ length: 20 }, (_, i) => {
+      const { encoder, pass } = s.begin();
+      s.ready(pass);
+      pass.draw(3);
+      if (i % 2) pass.end();   // the others are left as a throw would leave them
+      return new WeakRef(encoder);
+    });
+    const kept = drop();
+    s.fake.calls.length = 0;   // the fakes remember what they were given: that is theirs to hold, and is let go here
+    await collected();
+    assert.equal(kept.filter((ref) => ref.deref()).length, 0, backend);
+  }
+});
+
+test('the timing batch of a dropped encoder comes back, so that passes go on being timed', async () => {
+  const s = await scene();
+  const timed = () => s.begin({ ...passOf(s.view), timer: 'shadows' });
+  for (let i = 0; i < 20; i++) timed().pass.end();
+  s.fake.calls.length = 0;
+  await collected();
+  await collected();
+  const { encoder, pass } = timed();
+  pass.end();
+  s.rhi.queue.submit([encoder.finish()]);
+  await s.rhi.drainErrors();
+  for (let i = 0; i < 4; i++) await new Promise((done) => setTimeout(done, 1));
+  assert.ok(s.rhi.timings.shadows > 0, JSON.stringify(s.rhi.stats));
+});

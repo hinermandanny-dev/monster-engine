@@ -81,7 +81,7 @@ class RenderPass {
 
   open() {
     const e = this.encoder;
-    if (e.shared.op) e.shared.op();
+    e.enter();
     if (e.state !== 'pass' || e.current !== this) e.shared.refuse('pass-ended', this.label, 'the pass has ended');
     return e.shared;
   }
@@ -293,10 +293,17 @@ class CommandEncoder {
 
   use(object) { this.used[this.uses++] = object; }
 
+  // At each call on an encoder or its pass. One whose device is gone goes on taking calls, which go nowhere: it finds that
+  // out here, so that nothing has to hold every encoder to tell it, and one a caller drops is collected.
+  enter() {
+    if (this.shared.op) this.shared.op();
+    if (this.generation !== this.shared.generation) this.native = NO_ENCODER;
+  }
+
   // Copies go between passes. Their checks always run: they also fill in what the caller left out.
   copy(check, a, b, c, d, e) {
     const shared = this.shared;
-    if (shared.op) shared.op();
+    this.enter();
     if (this.state !== 'recording') shared.refuse('encoder-state', this.label, `a copy while ${this.state === 'pass' ? 'a pass is open' : this.state}`);
     try { return shared.copies[check](a, b, c, d, e); } catch (error) { shared.caught(error); }
   }
@@ -310,7 +317,7 @@ class CommandEncoder {
 
   // Every level below the first of a texture made with `mipmaps`, each from the one above it, as passes of this encoder.
   generateMipmaps(texture) {
-    if (this.shared.op) this.shared.op();
+    this.enter();
     if (this.state !== 'recording') this.shared.refuse('encoder-state', this.label, `generateMipmaps while ${this.state === 'pass' ? 'a pass is open' : this.state}`);
     this.shared.mipmaps(this, texture);
   }
@@ -341,7 +348,7 @@ class CommandEncoder {
 
   beginRenderPass(desc) {
     const shared = this.shared, pass = this.pass;
-    if (shared.op) shared.op();
+    this.enter();
     if (this.state !== 'recording') shared.refuse('encoder-state', this.label, `beginRenderPass while ${this.state}`);
     pass.reset();
     pass.label = desc.label;
@@ -358,7 +365,7 @@ class CommandEncoder {
 
   beginComputePass(desc) {
     const shared = this.shared, pass = this.computePass;
-    if (shared.op) shared.op();
+    this.enter();
     shared.need('compute', desc?.label ?? '', 'beginComputePass');
     if (this.state !== 'recording') shared.refuse('encoder-state', this.label, `beginComputePass while ${this.state}`);
     pass.reset();
@@ -371,7 +378,7 @@ class CommandEncoder {
   }
 
   finish() {
-    if (this.shared.op) this.shared.op();
+    this.enter();
     if (this.state !== 'recording') this.shared.refuse('encoder-state', this.label, `finish while ${this.state === 'pass' ? 'a pass is open' : this.state}`);
     this.native.finish();
     this.state = 'finished';
@@ -382,10 +389,12 @@ class CommandEncoder {
 // device(): the backend of the moment. op(): told before each operation. isLive(object, kind). surface(): the surface's view or null. stats: counters shared with the rhi.
 export function createEncoding({ device, isLive, surface, validate, diag, stats, mipmaps, op }) {
   // Encoders that are free, kept below `free`: an array that is popped and pushed gives its room back and takes it again.
-  const pool = [], natives = [], all = [];
-  let free = 0, generation = 0;
+  const pool = [], natives = [];
+  let free = 0;
   const shared = {
     stats,
+    // The device the encoders of now record for: one more with each that is lost.
+    generation: 0,
     drop: createDrops(diag, stats),
     mipmaps,
     op,
@@ -415,12 +424,9 @@ export function createEncoding({ device, isLive, surface, validate, diag, stats,
   }
 
   return {
-    // Another device, or none: nothing recorded so far will be run, and the pool's natives are the old one's. An encoder
-    // that is in use goes on taking calls, which go nowhere.
+    // Another device, or none: nothing recorded so far will be run, and the pool's natives are the old one's.
     reset() {
-      generation++;
-      for (const encoder of all) if (encoder.state !== 'free') encoder.native = NO_ENCODER;
-      all.length = 0;
+      shared.generation++;
       pool.length = 0;
       free = 0;
     },
@@ -429,8 +435,8 @@ export function createEncoding({ device, isLive, surface, validate, diag, stats,
       if (typeof label !== 'string' || !label) shared.refuse('label', '', 'a command encoder needs a label');
       let encoder;
       if (free) encoder = pool[--free];
-      else all.push(encoder = new CommandEncoder(shared, device().createEncoder()));
-      encoder.generation = generation;
+      else encoder = new CommandEncoder(shared, device().createEncoder());
+      encoder.generation = shared.generation;
       encoder.label = label;
       encoder.state = 'recording';
       encoder.uses = 0;
@@ -448,7 +454,7 @@ export function createEncoding({ device, isLive, surface, validate, diag, stats,
           }
           encoder.state = 'submitting';
           // One from before a loss is dropped: what it refers to may well be gone.
-          if (encoder.generation !== generation) continue;
+          if (encoder.generation !== shared.generation) continue;
           natives[current++] = encoder.native;
           if (shared.check) alive(encoder);
         }
@@ -463,7 +469,7 @@ export function createEncoding({ device, isLive, surface, validate, diag, stats,
       for (let i = 0; i < n; i++) {
         list[i].state = 'free';
         list[i].used.fill(null);
-        if (list[i].generation === generation) pool[free++] = list[i];
+        if (list[i].generation === shared.generation) pool[free++] = list[i];
       }
     },
   };
