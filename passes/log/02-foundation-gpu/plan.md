@@ -316,6 +316,8 @@ step. The report lists what the driver has (`supported`), beside what is used.
 backend and why it was chosen, adapter or renderer strings, software renderer or not, all features or extensions, all limits,
 canvas format and size, pixel ratio, each boot probe step with expected and got, errors, losses with reasons and times,
 resource totals by kind with estimated bytes, pipeline counts and failures, skipped draws. The fault report includes it.
+Every backend given up is in `boot.tried` with what it said of the hardware (`info`, `supported`, `features`, `limits`, `caps`,
+canvas format), recorded as each is learned, the adapter's before `requestDevice`; `boot.trying` holds it while one is tried.
 `ME_FAULT.report()` works with nothing thrown ("Report, no fault") and the panel gets a "Save report" button.
 
 **Deadlines** (`deadline.js`; second critique). An adapter and a device are each waited for 10 s, on the injected timers; a

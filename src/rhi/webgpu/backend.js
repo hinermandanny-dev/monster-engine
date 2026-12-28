@@ -20,7 +20,8 @@ const LIMIT_NAMES = {
 };
 
 // step(what): told before each question the browser has to answer, for a report made while the answer is awaited.
-export async function openWebGPU({ gpu, diag, validate, timings, timers, step, onLost }) {
+// found: filled with what is known of the hardware as soon as it is, so that a report has it also where opening then fails.
+export async function openWebGPU({ gpu, diag, validate, timings, timers, step, onLost, found = {} }) {
   if (!gpu) throw new RhiError('no-webgpu', 'this browser has no WebGPU');
   const ask = (what, question, late) => {
     step(what);
@@ -28,6 +29,12 @@ export async function openWebGPU({ gpu, diag, validate, timings, timers, step, o
   };
   const adapter = await ask('requestAdapter', gpu.requestAdapter({ powerPreference: 'high-performance' }));
   if (!adapter) throw new RhiError('no-webgpu', 'WebGPU offers no adapter');
+  const { vendor = '', architecture = '', device: model = '', description = '' } = adapter.info ?? {};
+  found.info = { vendor, architecture, device: model, description, software: /swiftshader|llvmpipe|software/i.test(`${vendor} ${architecture} ${description}`) };
+  found.supported = { features: [...adapter.features].sort(), limits: {} };
+  // Its limits are properties of the prototype: for..in finds them, Object.keys does not.
+  for (const name in adapter.limits) found.supported.limits[name] = adapter.limits[name];
+  found.format = gpu.getPreferredCanvasFormat();
   const features = WANTED.filter((f) => adapter.features.has(f));
   const device = await ask('requestDevice', adapter.requestDevice({ label: 'monster-engine', requiredFeatures: features }),
     (tooLate) => tooLate.destroy());
@@ -78,7 +85,7 @@ export async function openWebGPU({ gpu, diag, validate, timings, timers, step, o
     float32Filter: features.includes('float32-filterable'), float32Blend: features.includes('float32-blendable') };
   const limits = {};
   for (const [name, theirs] of Object.entries(LIMIT_NAMES)) limits[name] = device.limits[theirs];
-  const { vendor = '', architecture = '', device: model = '', description = '' } = adapter.info ?? {};
+  Object.assign(found, { features: [...features].sort(), limits: { ...limits }, caps: { ...caps } });
 
   let context = null;
   const encoding = createEncoding(device, scoped, () => context, validate, timings);
@@ -88,14 +95,10 @@ export async function openWebGPU({ gpu, diag, validate, timings, timers, step, o
   const checkedWriteBuffer = (record, offset, bytes, from, length) => scoped(record.label, () => device.queue.writeBuffer(record.native, offset, bytes, from, length));
   const checkedWriteTexture = (label, bytes) => scoped(label, () => device.queue.writeTexture(to, bytes, layout, size));
 
-  const supported = { features: [...adapter.features].sort(), limits: {} };
-  // Its limits are properties of the prototype: for..in finds them, Object.keys does not.
-  for (const name in adapter.limits) supported.limits[name] = adapter.limits[name];
-
   return {
     ...encoding,
     name: 'webgpu',
-    supported,
+    supported: found.supported,
     // Errors come here by themselves, as events: there is nothing to ask for.
     drain() {},
     // Once what was submitted has run, and a task later, the events of it have been delivered.
@@ -118,7 +121,7 @@ export async function openWebGPU({ gpu, diag, validate, timings, timers, step, o
     // The canvas's texture is what is shown.
     readCanvas: (label, width, height) => encoding.readTexture(label, context.getCurrentTexture(),
       { mipLevel: 0, x: 0, y: 0, z: 0, width, height, depth: 1, bytes: 4, format: gpu.getPreferredCanvasFormat(), aspect: 'all' }),
-    info: { vendor, architecture, device: model, description, software: /swiftshader|llvmpipe|software/i.test(`${vendor} ${architecture} ${description}`) },
+    info: found.info,
     features: new Set(features), limits, caps,
 
     create: (record) => scoped(record.label, () => make[record.kind](record.desc)),

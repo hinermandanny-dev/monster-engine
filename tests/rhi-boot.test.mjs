@@ -114,3 +114,41 @@ test('a device that arrives after its deadline is destroyed', async () => {
   await new Promise((done) => setTimeout(done, 5));
   assert.equal(m.a.named('destroyDevice').length, 1);
 });
+
+// What a saved report has to say of the hardware (plan.md section 10), for every backend that was tried.
+const named = (tried) => {
+  if (tried.backend === 'webgpu') assert.equal(tried.info.vendor, 'fake');
+  else assert.equal(tried.info.renderer, 'fake renderer');
+  assert.ok(tried.supported.features.length > 0 && Object.keys(tried.supported.limits).length > 0, JSON.stringify(tried));
+  assert.ok(tried.format, JSON.stringify(tried));
+};
+const opened = (tried) => {
+  named(tried);
+  assert.ok(tried.features.length > 0 && tried.limits.textureSize2d > 0 && typeof tried.caps.compute === 'boolean', JSON.stringify(tried));
+};
+
+test('each backend given up keeps what it said of the hardware', async () => {
+  const m = machine();
+  const error = await refused(bootRhi(m.options));
+  assert.deepEqual(error.boot.tried.map((t) => t.backend), ['webgpu', 'webgl2']);
+  error.boot.tried.forEach(opened);
+  assert.equal(error.boot.trying, undefined);
+});
+
+test('a backend that fails while it is opened has said what it could by then', async () => {
+  // requestDevice never answers: the adapter has already spoken, also to a report made while the device is awaited.
+  const m = machine(), progress = {}, seen = [];
+  const timers = { ...soon, setTimeout: (fn, ms) => soon.setTimeout(() => { if (ms === ANSWER_MS) seen.push(structuredClone(progress.trying)); fn(); }, ms) };
+  const error = await refused(bootRhi({ ...m.options, gpu: hang(m.a.gpu, 'requestDevice'), timers, progress }));
+  named(seen[0]);
+  named(error.boot.tried[0]);
+  // A limit too small on either, and a WebGL2 with too few samples: all of it was known.
+  const small = machine({ gpu: { limits: { maxColorAttachments: 1 } }, gl: { parameters: { MAX_DRAW_BUFFERS: 1 } } });
+  const both = await refused(bootRhi(small.options));
+  assert.deepEqual(both.boot.tried.map((t) => [t.code, t.limits.colorTargets]), [['limit', 1], ['limit', 1]]);
+  both.boot.tried.forEach(opened);
+  const few = machine({ webgpu: false, gl: { parameters: { MAX_SAMPLES: 1 } } });
+  const last = (await refused(bootRhi(few.options))).boot.tried[1];
+  assert.equal(last.code, 'limit');
+  opened(last);
+});

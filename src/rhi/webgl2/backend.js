@@ -69,7 +69,19 @@ export async function openWebGL2(options) {
   return Object.assign(device, { restored, lose, detach, isLost: () => gl.isContextLost() });
 }
 
-function openContext(gl, { diag, validate, force, timers, now, stats, timings }) {
+function openContext(gl, { diag, validate, force, timers, now, stats, timings, found = {} }) {
+  // First what the hardware says of itself: what follows may refuse it, and the report must still name it.
+  const debug = gl.getExtension('WEBGL_debug_renderer_info');
+  const renderer = String(gl.getParameter(debug ? debug.UNMASKED_RENDERER_WEBGL : gl.RENDERER));
+  const vendor = String(gl.getParameter(debug ? debug.UNMASKED_VENDOR_WEBGL : gl.VENDOR));
+  found.info = { vendor, renderer, version: String(gl.getParameter(gl.VERSION)), software: /swiftshader|llvmpipe|software/i.test(renderer) };
+  const supported = found.supported = { features: [...(gl.getSupportedExtensions() ?? [])].sort(), limits: {} };
+  for (const name of DRIVER_LIMITS) {
+    const value = gl[name] === undefined ? undefined : gl.getParameter(gl[name]);
+    if (value !== undefined && value !== null) supported.limits[name] = ArrayBuffer.isView(value) ? [...value] : value;
+  }
+  // The surface is a texture of ours.
+  found.format = 'rgba8unorm';
   const hidden = new Set(Object.entries(FORCED).filter(([name]) => force[name]).map(([, extension]) => extension));
   const ext = new Map(), constants = new Map();
   for (const name of EXTENSIONS) {
@@ -78,6 +90,10 @@ function openContext(gl, { diag, validate, force, timers, now, stats, timings })
     ext.set(name, got);
     for (const key in got) if (typeof got[key] === 'number') constants.set(key, got[key]);
   }
+  found.features = [...ext.keys()].sort();
+  const caps = found.caps = { compute: false, storageBuffers: false, storageTextures: false, indirect: false, indirectFirstInstance: false,
+    timestamps: ext.has('EXT_disjoint_timer_query_webgl2'), float32Filter: ext.has('OES_texture_float_linear'),
+    float32Blend: ext.has('EXT_float_blend'), independentBlend: ext.has('OES_draw_buffers_indexed'), depthBiasClamp: false };
   if (!ext.has('EXT_color_buffer_float')) throw new RhiError('extension', 'WebGL2 here lacks EXT_color_buffer_float');
   const glc = (name) => {
     const value = gl[name] ?? constants.get(name);
@@ -85,7 +101,6 @@ function openContext(gl, { diag, validate, force, timers, now, stats, timings })
     return value;
   };
   const get = (name) => gl.getParameter(gl[name]);
-  if (get('MAX_SAMPLES') < 4) throw new RhiError('limit', `the driver's MAX_SAMPLES is ${get('MAX_SAMPLES')}, the game needs 4`);
   const limits = {
     uniformBindingSize: get('MAX_UNIFORM_BLOCK_SIZE'),
     uniformOffsetAlignment: get('UNIFORM_BUFFER_OFFSET_ALIGNMENT'),
@@ -99,6 +114,8 @@ function openContext(gl, { diag, validate, force, timers, now, stats, timings })
     textureSize3d: get('MAX_3D_TEXTURE_SIZE'),
     textureLayers: get('MAX_ARRAY_TEXTURE_LAYERS'),
   };
+  found.limits = { ...limits };
+  if (get('MAX_SAMPLES') < 4) throw new RhiError('limit', `the driver's MAX_SAMPLES is ${get('MAX_SAMPLES')}, the game needs 4`);
   // Zero to one depth, as WebGPU has it.
   const clip = ext.get('EXT_clip_control');
   if (clip) clip.clipControlEXT(clip.LOWER_LEFT_EXT, clip.ZERO_TO_ONE_EXT);
@@ -172,15 +189,6 @@ function openContext(gl, { diag, validate, force, timers, now, stats, timings })
     'shader-module': (native) => compiler.drop(native),
   };
 
-  const debug = gl.getExtension('WEBGL_debug_renderer_info');
-  const renderer = String(gl.getParameter(debug ? debug.UNMASKED_RENDERER_WEBGL : gl.RENDERER));
-  const vendor = String(gl.getParameter(debug ? debug.UNMASKED_VENDOR_WEBGL : gl.VENDOR));
-
-  const supported = { features: [...(gl.getSupportedExtensions() ?? [])].sort(), limits: {} };
-  for (const name of DRIVER_LIMITS) {
-    const value = gl[name] === undefined ? undefined : gl.getParameter(gl[name]);
-    if (value !== undefined && value !== null) supported.limits[name] = ArrayBuffer.isView(value) ? [...value] : value;
-  }
   let frames = 0;
 
   return {
@@ -189,11 +197,9 @@ function openContext(gl, { diag, validate, force, timers, now, stats, timings })
     drain,
     async drainErrors() { drain('asked for'); },
     gl,
-    info: { vendor, renderer, version: String(gl.getParameter(gl.VERSION)), software: /swiftshader|llvmpipe|software/i.test(renderer) },
+    info: found.info,
     features: new Set(ext.keys()), limits,
-    caps: { compute: false, storageBuffers: false, storageTextures: false, indirect: false, indirectFirstInstance: false,
-      timestamps: ext.has('EXT_disjoint_timer_query_webgl2'), float32Filter: ext.has('OES_texture_float_linear'),
-      float32Blend: ext.has('EXT_float_blend'), independentBlend: ext.has('OES_draw_buffers_indexed'), depthBiasClamp: false },
+    caps,
 
     create(record) {
       const native = make[record.kind](record.desc);

@@ -106,6 +106,10 @@ test('a WebGL2 whose picture never reaches the canvas ends on the fault screen, 
   assert.equal(fault.kind, 'fatal');
   assert.match(fault.message, /cannot draw here\. WebGL2: the self-check failed at "on the canvas: clear"/);
   assert.match(report, /"name": "on the canvas: depth test"/);
+  // The report names the machine it could not draw on.
+  assert.match(report, /"renderer": "[^"]+"/);
+  assert.match(report, /"textureSize2d": \d{4}/);
+  assert.match(report, /"MAX_TEXTURE_SIZE": \d{4}/);
   assert.match(report, /"name": "depth test",\s*"expected": \[\s*255,\s*255,\s*0,\s*255\s*\],\s*"got": \[\s*255,\s*255,\s*0,\s*255\s*\],\s*"ok": true/);
 });
 

@@ -64,10 +64,10 @@ function checkLimits(limits) {
   }
 }
 
-async function openBackend({ backend, gpu, canvas, diag, validate, force, readableSurface, timers, now, stats, timings, step, listener }) {
+async function openBackend({ backend, gpu, canvas, diag, validate, force, readableSurface, timers, now, stats, timings, step, listener, found }) {
   const backends = {
-    webgpu: () => openWebGPU({ gpu, diag, validate, timings, timers, step: (what) => step(`webgpu: ${what}`), onLost: listener() }),
-    webgl2: () => openWebGL2({ canvas, diag, validate, force, timers, now, stats, timings, onLost: listener() }),
+    webgpu: () => openWebGPU({ gpu, diag, validate, timings, timers, step: (what) => step(`webgpu: ${what}`), onLost: listener(), found }),
+    webgl2: () => openWebGL2({ canvas, diag, validate, force, timers, now, stats, timings, onLost: listener(), found }),
   };
   // A backend whose driver offers too little is one that could not be opened.
   const open = async (name) => {
@@ -96,7 +96,7 @@ async function openBackend({ backend, gpu, canvas, diag, validate, force, readab
 // lossLimit, restoreWait and replaceCanvas(old) -> canvas are loss.js's, given by tests and by whoever owns the canvas.
 export async function createRhi({ canvas, gpu, backend = 'auto', validate = false, log = null, force = {}, readableSurface = false,
   timers = globalThis, now = () => performance.now(), lossLimit = LOSS_LIMIT, restoreWait = RESTORE_WAIT_MS, replaceCanvas = swapCanvas,
-  reason = null, boot = null, onStep = null } = {}) {
+  reason = null, boot = null, onStep = null, found = {} } = {}) {
   // What is being waited for from the browser, or null: for a report made while there is no answer.
   let doing = null;
   const step = (what) => {
@@ -134,7 +134,7 @@ export async function createRhi({ canvas, gpu, backend = 'auto', validate = fals
     lost: (info) => tell('lost', info),
     dead: (why) => tell('dead', why),
   });
-  const opened = await openBackend({ backend, gpu, canvas, diag, validate, force, readableSurface, timers, now, stats, timings, step, listener: recovery.listener });
+  const opened = await openBackend({ backend, gpu, canvas, diag, validate, force, readableSurface, timers, now, stats, timings, step, listener: recovery.listener, found });
   step(null);
   device = opened.device;
   const support = formatSupport(device.name, device.features);

@@ -8,5 +8,9 @@
   {"file": "src/rhi/probe.js", "find": "        await rhi.drainErrors();\n", "replace": "", "why": "the self-check never asks the driver for its errors", "test": "an error the driver raises fails its step, also when nothing else asks for it"},
   {"file": "src/rhi/webgpu/backend.js", "find": "return within(timers, ANSWER_MS, what, question, late);", "replace": "return question;", "why": "an adapter or a device is waited for for ever"},
   {"file": "src/rhi/webgpu/backend.js", "find": "(tooLate) => tooLate.destroy());", "replace": "(tooLate) => {});", "why": "a device that comes too late is held"},
-  {"file": "src/rhi/boot.js", "find": "onStep: (what) => { boot.doing = what; } });", "replace": "onStep: () => {} });", "why": "a report during the boot does not say what is waited for"}
+  {"file": "src/rhi/boot.js", "find": "onStep: (what) => { boot.doing = what; } });", "replace": "onStep: () => {} });", "why": "a report during the boot does not say what is waited for"},
+  {"file": "src/rhi/boot.js", "find": "boot.tried.push({ ...found, ", "replace": "boot.tried.push({ ", "why": "a backend given up takes what it knew of the hardware with it", "test": "each backend given up keeps what it said of the hardware"},
+  {"file": "src/rhi/webgpu/backend.js", "find": "Object.assign(found, { features: [...features].sort(), limits: { ...limits }, caps: { ...caps } });", "replace": "", "why": "the device's limits are told only by a backend that is taken", "test": "each backend given up keeps what it said of the hardware"},
+  {"file": "src/rhi/boot.js", "find": "const found = boot.trying = { backend: name };", "replace": "const found = { backend: name };", "why": "a report made while a device is awaited does not name the adapter", "test": "a backend that fails while it is opened has said what it could by then"},
+  {"file": "src/rhi/webgl2/backend.js", "find": "  found.limits = { ...limits };\n", "replace": "", "why": "a driver refused for its samples has told no limit", "test": "a backend that fails while it is opened has said what it could by then"}
 ]
