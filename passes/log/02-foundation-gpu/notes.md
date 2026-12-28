@@ -417,3 +417,29 @@ depth attachment. Scene depth with MSAA needs a single-sample prepass.
 **Times:** `npm test` 641 of 641, 7 min 59 s. Full `npm run prove` 39 min 36 s (the brain stops it at 60): every break caught;
 two new tests had no break, one was added for each, and their two files proven again on their own (`rhi-browser`,
 `rhi-encode`).
+
+## Fourth rework, after the third and fourth critiques (done)
+The fourth critique found the third's findings untouched. All ten are fixed, each with a check and breaks for it; none is disputed.
+
+1. **Report names the GPU.** Each backend fills `found` as it learns it; `boot.tried[]` keeps it, `boot.trying` while one is
+   tried. A driver refused for samples or a limit has said its renderer and limits first.
+2. **Layouts.** `declared.js` holds a layout to the WGSL's declarations on both backends; WebGL2 also holds it, at link, to
+   what each stage reads and to the GLSL sampler types. A set group counts as used by its pass at any index.
+3. **Silent draws.** The front drops a draw or dispatch that lacks something or uses what is gone, on both, counted and said
+   once. The replay's three resets that nothing could reach any more are removed.
+4. **Page test race.** Both reports are of one turn, and the test makes a late one differ every time, not now and then.
+5. **Allocations.** Writes, copies and cached views make nothing; the measured frame now makes them.
+6. **Dropped encoders.** Nothing holds them. A dropped one's timing batch comes back through a `FinalizationRegistry`, else
+   eight dropped encoders would have ended all timing.
+7. **Endless restore.** `doing` names what is awaited; a warning after 30 s. It is still not given up.
+8. **Upload queue.** A map, a heap and a list; the order rule is held by a test against a plain reference model.
+9. **The break that did not parse** is mended, and `proofcheck.mjs` refuses such a break (`tools/brain/prove.mjs` is not a
+   work session's to change).
+10. **ARCHITECTURE.md** says what is built; its layer map is held to the tree.
+
+**Weak**
+- The WGSL reader knows declarations, not use: a declared binding that no stage uses is still held to a layout that has an
+  entry for it, which WebGPU would not do.
+- GLSL names the stages that declare a sampler, not that use it: one declared and unused in a stage must be visible to it.
+- The upload cost test is timed, with bounds some four to six times off both sides.
+- Nothing was run on a GPU. Commits were not pushed: the session had no credentials for the remote.
