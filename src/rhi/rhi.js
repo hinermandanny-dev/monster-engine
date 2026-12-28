@@ -280,6 +280,7 @@ export async function createRhi({ canvas, gpu, backend = 'auto', validate = fals
   // The device is gone, and with it everything made on it (plan.md section 12).
   function dropped(standIn) {
     device = standIn;
+    step(null);   // what was waited for was the old device's
     for (const record of records.values()) {
       record.native = null;
       if (record.wrapper.state) {
@@ -327,12 +328,33 @@ export async function createRhi({ canvas, gpu, backend = 'auto', validate = fals
   // Then the contents, from whoever has them, in the same order.
   async function refill() {
     const owed = [...records.values()].filter((record) => record.restore), waits = [];
+    // What has not come back yet. A callback is our own code, so it is not given up; but a report made meanwhile names it,
+    // and after a while the log does, for a game that stays paused says nothing of itself.
+    const mine = recovery.generation, waiting = new Set();
+    const current = () => !disposed && mine === recovery.generation;
+    const named = () => {
+      const labels = [...waiting].map((record) => record.label);
+      return `the restore of ${labels.slice(0, 5).join(', ')}${labels.length > 5 ? ` and ${labels.length - 5} more` : ''}`;
+    };
+    const came = (record) => () => {
+      waiting.delete(record);
+      if (current()) step(waiting.size ? named() : null);
+    };
     for (const record of owed) {
       if (!records.isLive(record)) continue;
-      try { waits.push(Promise.resolve(record.restore(record.wrapper, rhi)).catch(report(record))); }
-      catch (e) { report(record)(e); }
+      try {
+        const answer = record.restore(record.wrapper, rhi);
+        if (typeof answer?.then !== 'function') continue;
+        waiting.add(record);
+        waits.push(Promise.resolve(answer).catch(report(record)).finally(came(record)));
+      } catch (e) { report(record)(e); }
     }
+    if (waiting.size) step(named());
+    const late = timers.setTimeout(() => {
+      if (current() && waiting.size) diag.warn('restore', `after ${PATIENCE_MS / 1000} s still waiting for ${named()}`);
+    }, PATIENCE_MS);
     await Promise.all(waits);
+    timers.clearTimeout?.(late);
     await answered();
   }
 

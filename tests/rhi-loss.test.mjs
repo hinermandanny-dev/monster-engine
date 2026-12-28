@@ -602,3 +602,32 @@ test('the wait for a mipmap pipeline lasts over a loss, and ends when there is n
     await refused;
   }
 });
+
+// A restore is the caller's code and may never settle: the game then stays paused, and one report has to say on what.
+for (const kind of KINDS) {
+  test(`a restore that does not come back is named in the report, and after a while in the log, in ${kind}`, async () => {
+    const s = await setup(kind);
+    const releases = new Map();
+    const made = ['bones', 'terrain'].map((label) => s.rhi.createBuffer({ label, size: 16, usage: B.COPY_DST | B.VERTEX,
+      restore: () => new Promise((done) => releases.set(label, done)) }));
+    const warned = () => s.rhi.diag.entries().filter((e) => e.code === 'restore').map((e) => [e.level, e.message]);
+    await s.lose();
+    await s.clock.run(5000);
+    assert.equal(s.rhi.describe().doing, 'the restore of bones, terrain');
+    assert.deepEqual(warned(), []);
+    await s.clock.run(30_000);
+    assert.deepEqual(warned(), [['warn', 'after 30 s still waiting for the restore of bones, terrain']]);
+    releases.get('bones')();
+    await s.clock.run();
+    assert.equal(s.rhi.describe().doing, 'the restore of terrain');
+    releases.get('terrain')();
+    await s.clock.run();
+    assert.deepEqual([s.rhi.state, s.rhi.describe().doing], ['ready', null]);
+    // Lost while waiting: the old wait says nothing more.
+    await s.lose();
+    await s.clock.run(5000);
+    await s.lose();
+    assert.equal(s.rhi.describe().doing, null);
+    assert.equal(made.length, 2);
+  });
+}

@@ -1,7 +1,7 @@
 [
   {"file": "src/rhi/rhi.js", "find": "  if (device.isLost()) recovery.lose({ reason: 'lost at the start' });\n", "replace": "", "why": "a device lost while it was opened stays lost"},
   {"file": "src/rhi/rhi.js", "find": "const owed = [...records.values()].filter((record) => record.restore), waits = [];", "replace": "const owed = [...records.values()].filter((record) => record.restore).reverse(), waits = [];", "why": "contents are written in reverse order"},
-  {"file": "src/rhi/rhi.js", "find": "      if (!records.isLive(record)) continue;\n      try { waits.push", "replace": "      continue;\n      try { waits.push", "why": "restore callbacks are skipped"},
+  {"file": "src/rhi/rhi.js", "find": "const answer = record.restore(record.wrapper, rhi);", "replace": "const answer = undefined;", "why": "restore callbacks are skipped"},
   {"file": "src/rhi/rhi.js", "find": "    for (const view of record.wrapper.views) view.native = device.createView(record, view);", "replace": "", "why": "views keep the lost device's natives"},
   {"file": "src/rhi/rhi.js", "find": "        if (record.wrapper.state !== undefined) build(record.wrapper);", "replace": "        if (record.wrapper.state !== undefined) continue;", "why": "pipelines are not built again"},
   {"file": "src/rhi/rhi.js", "find": "      if (device.compile) build(wrapper);", "replace": "      build(wrapper);", "why": "a pipeline asked for while lost is compiled by the stand-in"},
@@ -31,5 +31,8 @@
   {"file": "src/rhi/rhi.js", "find": "else if (!spent(record)) {", "replace": "else {", "why": "a group that can never be drawn with is reported as not restored"},
   {"file": "src/rhi/rhi.js", "find": "        const { built } = pipeline.record;", "replace": "        const built = null;", "why": "the wait never hears that the pipeline is built"},
   {"file": "src/rhi/rhi.js", "find": "while (pipeline.state === 'pending') {\n        if (disposed) throw new RhiError('disposed', 'the rhi was disposed');", "replace": "while (pipeline.state === 'pending') {\n        if (disposed) return;", "why": "a disposed rhi says the pipeline is there"},
-  {"file": "src/rhi/encoder.js", "find": "if (this.generation !== this.shared.generation) this.native = NO_ENCODER;", "replace": "", "why": "an encoder from before a loss goes on calling its dead native"}
+  {"file": "src/rhi/encoder.js", "find": "if (this.generation !== this.shared.generation) this.native = NO_ENCODER;", "replace": "", "why": "an encoder from before a loss goes on calling its dead native"},
+  {"file": "src/rhi/rhi.js", "find": "if (waiting.size) step(named());\n", "replace": "", "why": "a report during an endless restore says nothing of it"},
+  {"file": "src/rhi/rhi.js", "find": "diag.warn('restore', `after", "replace": "void (`after", "why": "an endless restore is never warned of"},
+  {"file": "src/rhi/rhi.js", "find": "step(null);   // what was waited for was the old device's", "replace": "", "why": "a second loss leaves the old wait in the report"}
 ]
