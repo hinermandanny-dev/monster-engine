@@ -38,7 +38,8 @@ class Buffer extends Resource {
   get usage() { return this.record.desc.usage; }
 }
 class Texture extends Resource {
-  constructor(owner, record) { super(owner, record); this.views = new Map(); }
+  // Each view ever asked for: a handful, so one is found by looking at them all.
+  constructor(owner, record) { super(owner, record); this.views = []; }
   get width() { return this.record.desc.width; }
   get height() { return this.record.desc.height; }
   get depthOrArrayLayers() { return this.record.desc.depthOrArrayLayers; }
@@ -182,12 +183,32 @@ export async function createRhi({ canvas, gpu, backend = 'auto', validate = fals
     mipmaps: (encoder, texture) => mipmaps.generate(encoder, texture), op: () => hook?.() });
 
   // Every mistake is kept for the report before it is thrown where it was made.
-  function guard(fn) {
+  function enter() {
     if (disposed) throw new RhiError('disposed', 'the rhi was disposed');
     if (hook) hook();
-    try { return fn(); }
-    catch (e) { diag.error(codeOf(e, 'threw'), e.message, ''); throw e; }
   }
+  function failed(e) {
+    diag.error(codeOf(e, 'threw'), e.message, '');
+    throw e;
+  }
+  // Not for what a frame calls: the function handed in is made at every call. Those say enter() and catch by themselves.
+  function guard(fn) {
+    enter();
+    try { return fn(); }
+    catch (e) { return failed(e); }
+  }
+  // Any data as a Uint8Array over all of it, one for each object, so that writing the same array every frame makes nothing.
+  const bytesKept = new WeakMap();
+  function asBytes(data) {
+    if (data instanceof Uint8Array) return data;
+    let bytes = bytesKept.get(data);
+    if (!bytes || bytes.byteLength !== data.byteLength) {
+      bytesKept.set(data, bytes = ArrayBuffer.isView(data) ? new Uint8Array(data.buffer, data.byteOffset, data.byteLength) : new Uint8Array(data));
+    }
+    return bytes;
+  }
+  // Filled by each call that needs one.
+  const wanted = {}, written = {};
 
   function make(kind, desc, { deps, bytes, key } = {}) {
     const record = records.add(kind, desc, { deps, bytes, key, internal });
@@ -244,7 +265,7 @@ export async function createRhi({ canvas, gpu, backend = 'auto', validate = fals
 
   const report = (record) => (e) => diag.error(codeOf(e, 'restore'), `not restored: ${e?.message ?? e}`, record.label);
   function views(record) {
-    for (const view of record.wrapper.views.values()) view.native = device.createView(record, view);
+    for (const view of record.wrapper.views) view.native = device.createView(record, view);
   }
 
   // What rhi.caps and rhi.formats said at the start is what callers built on, and they are not asked again: a device that
@@ -265,7 +286,7 @@ export async function createRhi({ canvas, gpu, backend = 'auto', validate = fals
         record.wrapper.state = 'pending';
         record.wrapper.error = null;
       }
-      if (record.kind === 'texture') for (const view of record.wrapper.views.values()) view.native = null;
+      if (record.kind === 'texture') for (const view of record.wrapper.views) view.native = null;
     }
     settled += pending.size;
     pending.clear();
@@ -456,16 +477,23 @@ export async function createRhi({ canvas, gpu, backend = 'auto', validate = fals
     createRenderPipeline: (desc) => guard(() => { const d = check.renderPipeline(desc); return pipeline('render-pipeline', d, [d.vertex.module]); }),
     createComputePipeline: (desc) => guard(() => { const d = check.computePipeline(desc); return pipeline('compute-pipeline', d, [d.compute.module]); }),
 
+    // Asked for every frame by a pass: a view that was made before is found without making anything.
     view(texture, desc) {
-      return guard(() => {
+      enter();
+      try {
         if (!isLive(texture, 'texture')) throw new RhiError('destroyed', 'the texture was destroyed', texture.label);
-        const d = check.view(texture, desc);
-        const key = `${d.dimension} ${d.baseMipLevel} ${d.mipLevelCount} ${d.baseArrayLayer} ${d.arrayLayerCount} ${d.aspect}`;
-        let view = texture.views.get(key);
+        const d = check.view(texture, desc, wanted), views = texture.views;
+        for (let i = 0; i < views.length; i++) {
+          const view = views[i];
+          if (view.dimension === d.dimension && view.baseMipLevel === d.baseMipLevel && view.mipLevelCount === d.mipLevelCount &&
+              view.baseArrayLayer === d.baseArrayLayer && view.arrayLayerCount === d.arrayLayerCount && view.aspect === d.aspect) return view;
+        }
         // Sealed, not frozen: a restore gives it another native.
-        if (!view) texture.views.set(key, view = Object.seal({ ...d, texture, native: device.createView(texture.record, d) }));
+        const view = Object.seal({ ...d, texture, native: null });
+        view.native = device.createView(texture.record, view);
+        views.push(view);
         return view;
-      });
+      } catch (e) { return failed(e); }
     },
 
     destroy(object) {
@@ -527,19 +555,23 @@ export async function createRhi({ canvas, gpu, backend = 'auto', validate = fals
         for (let i = 0; i < rings.length; i++) rings[i].flush();
         encoding.submit(list);
       },
-      writeBuffer(buffer, offset, data, dataOffset, size) {
-        guard(() => {
-          const bytes = bytesOf(data, dataOffset, size);
-          check.writeBuffer(buffer, offset, bytes, validate);
-          device.writeBuffer(buffer.record, offset, bytes, 0, bytes.length);
-        });
+      // As in WebGPU, dataOffset and size count elements of a typed array.
+      writeBuffer(buffer, offset, data, dataOffset = 0, size) {
+        enter();
+        try {
+          const bytes = asBytes(data), unit = data.BYTES_PER_ELEMENT ?? 1;
+          const from = dataOffset * unit, length = size === undefined ? bytes.length - from : size * unit;
+          check.writeBuffer(buffer, offset, bytes, from, length, validate);
+          device.writeBuffer(buffer.record, offset, bytes, from, length);
+        } catch (e) { failed(e); }
       },
       writeTexture(dst, data, layout, size) {
-        guard(() => {
-          const bytes = bytesOf(data);
-          const region = check.writeTexture(dst, bytes, layout, size);
+        enter();
+        try {
+          const bytes = asBytes(data);
+          const region = check.writeTexture(dst, bytes, layout, size, written);
           device.writeTexture(dst.texture.record, region, bytes);
-        });
+        } catch (e) { failed(e); }
       },
     },
 
@@ -589,14 +621,15 @@ export async function createRhi({ canvas, gpu, backend = 'auto', validate = fals
       buffer(target, offset, data, { priority = 0 } = {}) {
         return guard(() => {
           const bytes = bytesOf(data);
-          check.writeBuffer(target, offset, bytes, validate);
+          check.writeBuffer(target, offset, bytes, 0, bytes.length, validate);
           return uploads.addBuffer(target.record, offset, bytes, priority);
         });
       },
       texture(dst, data, layout, size, { priority = 0 } = {}) {
         return guard(() => {
           const bytes = bytesOf(data);
-          const region = check.writeTexture(dst, bytes, layout, size);
+          // Its own region: the queue keeps it until the last slice is written.
+          const region = check.writeTexture(dst, bytes, layout, size, {});
           return uploads.addTexture(dst.texture.record, region, bytes, priority);
         });
       },
@@ -641,7 +674,7 @@ export async function createRhi({ canvas, gpu, backend = 'auto', validate = fals
   const writeBuffer = (record, offset, bytes, from, length) => device.writeBuffer(record, offset, bytes, from, length);
   uploads = createUploads({ writeBuffer, writeTexture: (record, region, bytes) => device.writeTexture(record, region, bytes),
     failed: (error, label) => diag.error(codeOf(error, 'threw'), error.message, label) });
-  const ringDeps = { stats, write: writeBuffer, check: validate ? (b, offset, bytes) => check.writeBuffer(b, offset, bytes, true) : null,
+  const ringDeps = { stats, write: writeBuffer, check: validate ? (b, offset, bytes) => check.writeBuffer(b, offset, bytes, 0, bytes.length, true) : null,
     createGroup: (desc) => own(() => rhi.createBindGroup(desc)), destroy: (object) => rhi.destroy(object),
     isLive: (layout) => isLive(layout, 'bind-group-layout') };
   // The uniform ring is the rhi's own: its pages are counted apart from what callers must free.

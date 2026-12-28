@@ -1,5 +1,6 @@
 // What the allocation proof of a frame measures (rhi-alloc.test, in a child process): a warmed frame of 2,000 draws with a
-// dynamic offset each from the uniform ring, vertices and indices from streams, an upload moving on, and registry.update.
+// dynamic offset each from the uniform ring, vertices and indices from streams, an upload moving on, and registry.update, and
+// the layer's other calls of a frame: writes to a buffer and a texture, the four copies and views asked for again.
 // The rhi runs over a fake whose frame-time methods are then made to do and keep nothing, so that what is counted is ours:
 // what WebGPU itself hands out per frame (encoder, pass, command buffer, view) is the same object each time here.
 // One thing is left out of the frame: a changing blend constant or depth range. WebGL2 takes them as numbers of JavaScript,
@@ -24,6 +25,7 @@ function quiet(kind, fake) {
   for (const name of ['setPipeline', 'setBindGroup', 'setVertexBuffer', 'setIndexBuffer', 'setViewport', 'setScissorRect', 'setBlendConstant',
     'setStencilReference', 'draw', 'drawIndexed', 'end']) pass[name] = nothing;
   const commands = {}, encoder = { beginRenderPass: () => pass, finish: () => commands };
+  for (const name of ['copyBufferToBuffer', 'copyBufferToTexture', 'copyTextureToBuffer', 'copyTextureToTexture']) encoder[name] = nothing;
   fake.device.createCommandEncoder = () => encoder;
   Object.assign(fake.device.queue, { writeBuffer: nothing, writeTexture: nothing, submit: nothing });
   const view = {}, texture = { createView: () => view };
@@ -46,6 +48,27 @@ async function scene(kind) {
   const big = rhi.createBuffer({ label: 'big', size: 4 * 1024 * 1024, usage: B.VERTEX | B.COPY_DST });
   const image = rhi.createTexture({ label: 'image', size: [256, 2048], format: 'rgba8unorm', usage: T.TEXTURE_BINDING | T.COPY_DST });
   rhi.uploads.budget = 1024;
+
+  // What a frame hands the layer is the caller's to keep, so it is made once here.
+  const copyable = (label, format) => rhi.createTexture({ label, size: [64, 64], format, usage: T.COPY_SRC | T.COPY_DST | T.TEXTURE_BINDING });
+  const from = copyable('from', 'rgba8unorm'), to = copyable('to', 'rgba8unorm'), bones = copyable('bones', 'rgba32float');
+  const staging = rhi.createBuffer({ label: 'staging', size: 16384, usage: B.COPY_SRC | B.COPY_DST });
+  const landing = rhi.createBuffer({ label: 'landing', size: 16384, usage: B.COPY_SRC | B.COPY_DST });
+  const block = new Float32Array(16), bytes = new Uint8Array(64), matrices = new Float32Array(16 * 16 * 4);
+  const boneSide = { texture: bones }, boneRows = { bytesPerRow: 256 }, boneSize = [16, 16];
+  const fromSide = { texture: from }, toSide = { texture: to }, rows = { buffer: landing, bytesPerRow: 256 }, size = [64, 64];
+  const narrow = { baseMipLevel: 0, mipLevelCount: 1 };
+  function other(encoder) {
+    rhi.queue.writeBuffer(staging, 0, block);
+    rhi.queue.writeBuffer(staging, 64, bytes, 0, 32);
+    rhi.queue.writeTexture(boneSide, matrices, boneRows, boneSize);
+    encoder.copyBufferToBuffer(staging, 0, landing, 0, 64);
+    encoder.copyBufferToTexture(rows, toSide, size);
+    encoder.copyTextureToBuffer(fromSide, rows, size);
+    encoder.copyTextureToTexture(fromSide, toSide, size);
+    from.createView();
+    to.createView(narrow);
+  }
   const registry = createRegistry();
 
   const offsets = new Uint32Array(1), list = [null];
@@ -78,6 +101,7 @@ async function scene(kind) {
   function frame() {
     rhi.beginFrame();
     const encoder = rhi.createCommandEncoder('frame');
+    other(encoder);
     let pass = encoder.beginRenderPass(first);
     pass.setViewport(0, 0, 64, 64);
     pass.setScissorRect(0, 0, 32, 32);

@@ -322,19 +322,19 @@ class CommandEncoder {
   }
 
   copyBufferToTexture(source, destination, size) {
-    const [from, to] = this.copy('bufferToTexture', source, destination, size);
+    const pair = this.copy('bufferToTexture', source, destination, size), from = pair[0], to = pair[1];
     this.useBoth(from.buffer, to.texture);
     this.native.copyBufferToTexture(from, to);
   }
 
   copyTextureToBuffer(source, destination, size) {
-    const [from, to] = this.copy('textureToBuffer', source, destination, size);
+    const pair = this.copy('textureToBuffer', source, destination, size), from = pair[0], to = pair[1];
     this.useBoth(from.texture, to.buffer);
     this.native.copyTextureToBuffer(from, to);
   }
 
   copyTextureToTexture(source, destination, size) {
-    const [from, to] = this.copy('textureToTexture', source, destination, size);
+    const pair = this.copy('textureToTexture', source, destination, size), from = pair[0], to = pair[1];
     this.useBoth(from.texture, to.texture);
     this.native.copyTextureToTexture(from, to);
   }

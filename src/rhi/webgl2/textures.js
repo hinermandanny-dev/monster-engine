@@ -121,7 +121,14 @@ export function createTextures(gl, glc, ext, state) {
     if (!native.texture) return;
     const info = formatInfo(d.format);
     bind(native.target, native.texture);
-    const box = Object.assign(row, { mipLevel: r.mipLevel, x: r.x, y: r.y, z: r.z, width: r.width, height: r.height, depth: r.depth });
+    const box = row;
+    box.mipLevel = r.mipLevel;
+    box.x = r.x;
+    box.y = r.y;
+    box.z = r.z;
+    box.width = r.width;
+    box.height = r.height;
+    box.depth = r.depth;
     box.bytesPerRow = layout.bytesPerRow;
     box.rowsPerImage = layout.rowsPerImage;
     if (!info.compressed || tight(info, box)) return place(d, info, native, box, layout.offset);

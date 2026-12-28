@@ -567,3 +567,26 @@ test('a layout that says otherwise than the shader declares is refused by name o
     }
   }
 });
+
+test('writeBuffer counts in elements of the data, and refuses what leaves it, on both backends', async () => {
+  for (const kind of KINDS) {
+    const { rhi, fake } = await fakeRhi(kind);
+    const buffer = rhi.createBuffer({ label: 'numbers', size: 64, usage: B.VERTEX | B.COPY_DST });
+    const floats = new Float32Array([1, 2, 3, 4]);
+    // -> [offset in the buffer, the bytes of the data that were written]. The WebGPU fake copies them as it is called.
+    const written = () => {
+      if (kind === 'webgpu') { const [, , offset, bytes] = fake.named('writeBuffer').at(-1); return [offset, Array.from(bytes)]; }
+      const [, , offset, bytes, from, length] = fake.named('bufferSubData').at(-1);
+      return [offset, Array.from(bytes.subarray(from, from + length))];
+    };
+    const all = Array.from(new Uint8Array(floats.buffer));
+    rhi.queue.writeBuffer(buffer, 4, floats, 1, 2);
+    assert.deepEqual(written(), [4, all.slice(4, 12)], kind);
+    // Raw memory counts in bytes.
+    rhi.queue.writeBuffer(buffer, 0, floats.buffer, 8);
+    assert.deepEqual(written(), [0, all.slice(8)], kind);
+    for (const [dataOffset, size] of [[3, 2], [5], [-1, 2]]) {
+      assert.throws(() => rhi.queue.writeBuffer(buffer, 0, floats, dataOffset, size), { code: 'data-size' }, `${kind}: ${size} from ${dataOffset}`);
+    }
+  }
+});

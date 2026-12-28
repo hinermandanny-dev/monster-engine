@@ -19,6 +19,10 @@ const USER_BUFFER = BufferUsage.COPY_SRC | BufferUsage.COPY_DST | BufferUsage.IN
 const USER_TEXTURE = TextureUsage.COPY_SRC | TextureUsage.COPY_DST | TextureUsage.TEXTURE_BINDING | TextureUsage.STORAGE_BINDING |
   TextureUsage.RENDER_ATTACHMENT;
 const MAX_BUFFER = 256 * 1024 * 1024;
+// Kept: what is looked up on a path that runs every frame makes nothing.
+const VIEW_FIELDS = ['label', 'dimension', 'baseMipLevel', 'mipLevelCount', 'baseArrayLayer', 'arrayLayerCount', 'aspect'];
+const ASPECTS = ['all', 'depth-only'], NOTHING = Object.freeze({});
+const WRITE_DESTINATION = ['texture', 'mipLevel', 'origin', 'aspect'], WRITE_LAYOUT = ['offset', 'bytesPerRow', 'rowsPerImage'];
 const MAIN = /\bvoid\s+main\s*\(\s*(?:void\s*)?\)/g;
 
 const fail = (code, label, message) => { throw new RhiError(code, message, label); };
@@ -27,7 +31,7 @@ const whole = (v, min, max = Number.MAX_SAFE_INTEGER) => Number.isInteger(v) && 
 // A misspelt field would otherwise be silently the default.
 function fields(value, label, what, names) {
   if (!value || typeof value !== 'object') fail('descriptor', label, `${what} must be an object`);
-  for (const name of Object.keys(value)) if (!names.includes(name)) fail('unknown-field', label, `${what} has no field "${name}"`);
+  for (const name in value) if (!names.includes(name)) fail('unknown-field', label, `${what} has no field "${name}"`);
 }
 function labelled(desc, names, what) {
   const label = typeof desc?.label === 'string' ? desc.label : '';
@@ -132,9 +136,10 @@ export function createValidator({ backend, caps, support, isLive, surfaceFormat 
 
   // A view is either what a shader samples (the declared dimension, every layer; the levels may be narrowed) or one layer of
   // one level to draw into. WebGL2 has nothing in between.
-  function view(tex, desc = {}) {
+  // Fills `out` with what the view is.
+  function view(tex, desc = NOTHING, out = {}) {
     const d = tex.record.desc, label = d.label;
-    fields(desc, label, 'view', ['label', 'dimension', 'baseMipLevel', 'mipLevelCount', 'baseArrayLayer', 'arrayLayerCount', 'aspect']);
+    fields(desc, label, 'view', VIEW_FIELDS);
     const dimension = oneOf(desc.dimension ?? d.textureBindingViewDimension, VIEW_DIMENSIONS, label, 'view dimension');
     const layers = d.dimension === '3d' ? 1 : d.depthOrArrayLayers;
     const baseMipLevel = desc.baseMipLevel ?? 0, mipLevelCount = desc.mipLevelCount ?? d.mipLevelCount - baseMipLevel;
@@ -146,9 +151,17 @@ export function createValidator({ backend, caps, support, isLive, surfaceFormat 
     // One layer of one level; a 3d texture is drawn into one slice at a time, named by the attachment's depthSlice.
     const target = dimension === d.dimension && arrayLayerCount === 1 && mipLevelCount === 1;
     if (!sampled && !target) fail('view-shape', label, 'a view covers all layers as declared, or is one layer of one level to draw into');
-    const aspect = oneOf(desc.aspect ?? 'all', ['all', 'depth-only'], label, 'aspect');
+    const aspect = oneOf(desc.aspect ?? 'all', ASPECTS, label, 'aspect');
     if (aspect === 'depth-only' && !formatInfo(d.format).depth) fail('aspect', label, `${d.format} has no depth`);
-    return { label: desc.label ?? label, dimension, baseMipLevel, mipLevelCount, baseArrayLayer, arrayLayerCount, aspect, sampled };
+    out.label = desc.label ?? label;
+    out.dimension = dimension;
+    out.baseMipLevel = baseMipLevel;
+    out.mipLevelCount = mipLevelCount;
+    out.baseArrayLayer = baseArrayLayer;
+    out.arrayLayerCount = arrayLayerCount;
+    out.aspect = aspect;
+    out.sampled = sampled;
+    return out;
   }
 
   function sampler(desc) {
@@ -479,33 +492,35 @@ export function createValidator({ backend, caps, support, isLive, surfaceFormat 
     return { label, layout, compute: { module: desc.compute.module } };
   }
 
-  // bytes: a Uint8Array of exactly what is written.
-  function writeBuffer(target, offset, bytes, checkIndices) {
+  // bytes: a Uint8Array; what is written is `length` of it from `from`.
+  function writeBuffer(target, offset, bytes, from, length, checkIndices) {
     const d = live(target, 'buffer', target?.label ?? '', 'the target of writeBuffer').record.desc, label = d.label;
     if (!(d.usage & BufferUsage.COPY_DST)) fail('usage', label, 'was not made to be written (COPY_DST)');
-    if (!whole(offset, 0) || offset % 4 || bytes.length % 4) fail('alignment', label, `${bytes.length} bytes at ${offset}: both are multiples of 4`);
-    if (offset + bytes.length > d.size) fail('range', label, `${bytes.length} bytes at ${offset} leave the ${d.size} byte buffer`);
+    if (!whole(from, 0) || !whole(length, 0) || from + length > bytes.length) fail('data-size', label, `${length} bytes from ${from} leave the data's ${bytes.length}`);
+    if (!whole(offset, 0) || offset % 4 || length % 4) fail('alignment', label, `${length} bytes at ${offset}: both are multiples of 4`);
+    if (offset + length > d.size) fail('range', label, `${length} bytes at ${offset} leave the ${d.size} byte buffer`);
     if (checkIndices && (d.usage & BufferUsage.INDEX)) {
       const width = d.indexFormat === 'uint16' ? 2 : 4;
-      for (let i = 0; i < bytes.length; i += width) {
+      for (let i = 0; i < length; i += width) {
         let k = 0;
-        while (k < width && bytes[i + k] === 255) k++;
+        while (k < width && bytes[from + i + k] === 255) k++;
         if (k === width) fail('restart-index', label, `index ${(offset + i) / width} is the largest ${d.indexFormat}, which WebGL2 always reads as "restart"`);
       }
     }
   }
 
-  // Returns the region with every default filled in, in texels, and the layout in bytes.
-  function writeTexture(dst, bytes, layout, size) {
-    fields(dst, '', 'destination', ['texture', 'mipLevel', 'origin', 'aspect']);
+  // Fills `out` with the region, every default filled in, in texels, and the layout in bytes. -> out
+  function writeTexture(dst, bytes, layout, size, out) {
+    fields(dst, '', 'destination', WRITE_DESTINATION);
     const d = live(dst.texture, 'texture', dst.texture?.label ?? '', 'the target of writeTexture').record.desc, label = d.label;
     const info = formatInfo(d.format);
     if (!(d.usage & TextureUsage.COPY_DST)) fail('usage', label, 'was not made to be written (COPY_DST)');
     if (info.depth) fail('depth-write', label, 'a depth texture cannot be written');
     const mipLevel = dst.mipLevel ?? 0;
     if (!whole(mipLevel, 0, d.mipLevelCount - 1)) fail('range', label, `there is no level ${mipLevel}`);
-    const [x = 0, y = 0, z = 0] = Array.isArray(dst.origin) ? dst.origin : [dst.origin?.x, dst.origin?.y, dst.origin?.z];
-    const [width, height = 1, depth = 1] = Array.isArray(size) ? size : [size?.width, size?.height, size?.depthOrArrayLayers];
+    const origin = dst.origin, listed = Array.isArray(origin), sized = Array.isArray(size);
+    const x = (listed ? origin[0] : origin?.x) ?? 0, y = (listed ? origin[1] : origin?.y) ?? 0, z = (listed ? origin[2] : origin?.z) ?? 0;
+    const width = sized ? size[0] : size?.width, height = (sized ? size[1] : size?.height) ?? 1, depth = (sized ? size[2] : size?.depthOrArrayLayers) ?? 1;
     const levelWidth = blocksAcross(info, mipSize(d.width, mipLevel)) * info.block;
     const levelHeight = blocksAcross(info, mipSize(d.height, mipLevel)) * info.block;
     const levelDepth = d.dimension === '3d' ? mipSize(d.depthOrArrayLayers, mipLevel) : d.depthOrArrayLayers;
@@ -515,7 +530,7 @@ export function createValidator({ backend, caps, support, isLive, surfaceFormat 
     }
     if (x % info.block || y % info.block || width % info.block || height % info.block) fail('block-align', label, `a write of ${d.format} moves whole blocks`);
     if (info.wholeLevels && (width !== levelWidth || height !== levelHeight)) fail('whole-level', label, `${d.format} is written a whole level at a time (Firefox's WebGL2)`);
-    fields(layout, label, 'layout', ['offset', 'bytesPerRow', 'rowsPerImage']);
+    fields(layout, label, 'layout', WRITE_LAYOUT);
     const rows = height / info.block, rowBytes = (width / info.block) * info.bytes;
     const offset = layout.offset ?? 0;
     if (layout.bytesPerRow === undefined && (rows > 1 || depth > 1)) fail('row-bytes', label, 'bytesPerRow is needed for more than one row');
@@ -525,7 +540,19 @@ export function createValidator({ backend, caps, support, isLive, surfaceFormat 
     if (!whole(rowsPerImage, rows)) fail('rows-per-image', label, `rowsPerImage ${rowsPerImage} is less than the ${rows} rows written`);
     const needed = (depth - 1) * bytesPerRow * rowsPerImage + (rows - 1) * bytesPerRow + rowBytes;
     if (!whole(offset, 0) || offset + needed > bytes.byteLength) fail('data-size', label, `needs ${needed} bytes at ${offset}, the data has ${bytes.byteLength}`);
-    return { mipLevel, x, y, z, width, height, depth, offset, bytesPerRow, rowsPerImage, needed, aspect: dst.aspect ?? 'all' };
+    out.mipLevel = mipLevel;
+    out.x = x;
+    out.y = y;
+    out.z = z;
+    out.width = width;
+    out.height = height;
+    out.depth = depth;
+    out.offset = offset;
+    out.bytesPerRow = bytesPerRow;
+    out.rowsPerImage = rowsPerImage;
+    out.needed = needed;
+    out.aspect = dst.aspect ?? 'all';
+    return out;
   }
 
   return { buffer, texture, view, sampler, bindGroupLayout, pipelineLayout, bindGroup, shaderModule, renderPipeline, computePipeline, writeBuffer, writeTexture };

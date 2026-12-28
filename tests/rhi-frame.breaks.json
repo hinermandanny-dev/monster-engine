@@ -17,7 +17,7 @@
   {"file": "src/rhi/uploads.js", "find": "for (let i = 0; i < queue.tickets.length; i++) highest = Math.max(highest, queue.tickets[i].priority);", "replace": "highest = queue.tickets[0].priority;", "why": "an urgent write waits behind everything on its target"},
   {"file": "src/rhi/uploads.js", "find": "        remove(q, index);\n", "replace": "", "why": "a cancelled upload goes on"},
   {"file": "src/rhi/rhi.js", "find": "if (record.kind === 'buffer' || record.kind === 'texture') uploads.forget(record, disposed ? 'disposed' : 'destroyed');", "replace": "", "why": "uploads to a destroyed target are not refused"},
-  {"file": "src/rhi/rhi.js", "find": "          check.writeBuffer(target, offset, bytes, validate);\n          return uploads.addBuffer", "replace": "          return uploads.addBuffer", "why": "a buffer upload is not checked"},
+  {"file": "src/rhi/rhi.js", "find": "          check.writeBuffer(target, offset, bytes, 0, bytes.length, validate);\n          return uploads.addBuffer", "replace": "          return uploads.addBuffer", "why": "a buffer upload is not checked"},
   {"file": "src/rhi/webgl2/replay.js", "find": "if (frame.fresh && colors[i].surface)", "replace": "if (false)", "why": "the surface keeps its picture into the next frame"},
   {"file": "src/rhi/uploads.js", "find": "if (queue) spent = Math.max(0, step(queue, budget, true));", "replace": "", "why": "a stream of urgent writes starves a slow one for good"},
   {"file": "src/rhi/uploads.js", "find": "    queue.served = pumps;\n", "replace": "", "why": "a starved target stays first for ever after"},

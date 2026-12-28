@@ -51,6 +51,8 @@ export function fakeGpu({ features = ALL_FEATURES, limits = {}, adapter = true, 
     };
     object.unmap = () => calls.push(['unmap', object.label]);
   }
+  // As a driver reads a descriptor: at the call, after which the caller may refill it.
+  const given = (v) => ({ ...v, ...(v.origin && { origin: [...v.origin] }) });
   // A command encoder remembers what it was given, so that submit can refuse what was destroyed since.
   function commandEncoder(desc, owner) {
     const used = [];
@@ -100,15 +102,15 @@ export function fakeGpu({ features = ALL_FEATURES, limits = {}, adapter = true, 
           setIndexBuffer(buffer, format, offset, size) { call('setIndexBuffer', buffer, format, offset, size); use(buffer); },
         };
       },
-      copyTextureToBuffer(from, to, size) { call('copyTextureToBuffer', from, to, size); use(from.texture, to.buffer); },
+      copyTextureToBuffer(from, to, size) { call('copyTextureToBuffer', given(from), given(to), [...size]); use(from.texture, to.buffer); },
       copyBufferToBuffer(from, at, to, toAt, size) {
         call('copyBufferToBuffer', from, at, to, toAt, size);
         if (from.bytes) to.bytes = from.bytes.slice(at, at + size);
         use(from, to);
       },
       // The descriptors are the caller's to refill, so copies of what they said are kept.
-      copyBufferToTexture(from, to, size) { call('copyBufferToTexture', { ...from }, { ...to }, [...size]); use(from.buffer, to.texture); },
-      copyTextureToTexture(from, to, size) { call('copyTextureToTexture', { ...from }, { ...to }, [...size]); use(from.texture, to.texture); },
+      copyBufferToTexture(from, to, size) { call('copyBufferToTexture', given(from), given(to), [...size]); use(from.buffer, to.texture); },
+      copyTextureToTexture(from, to, size) { call('copyTextureToTexture', given(from), given(to), [...size]); use(from.texture, to.texture); },
       finish() { call('finish', desc.label); return { label: desc.label, used, owner }; },
     };
   }

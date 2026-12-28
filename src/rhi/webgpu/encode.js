@@ -16,9 +16,32 @@ export function createEncoding(device, scoped, context, validate, timings) {
   // The canvas gives a new texture every frame; its view is asked for when a pass uses it.
   const viewOf = (view) => (view.surface ? context().getCurrentTexture().createView() : view.native);
 
-  // copycheck.js's two sides, as WebGPU takes them.
-  const box = (r) => ({ texture: r.texture.record.native, mipLevel: r.mipLevel, origin: [r.x, r.y, r.z], aspect: r.aspect });
-  const rows = (l) => ({ buffer: l.buffer.record.native, offset: l.offset, bytesPerRow: l.statedBytesPerRow, rowsPerImage: l.statedRowsPerImage });
+  // copycheck.js's two sides, as WebGPU takes them. Kept and refilled: WebGPU reads a descriptor as it is given.
+  const newBox = () => ({ texture: null, mipLevel: 0, origin: [0, 0, 0], aspect: 'all' });
+  const sources = newBox(), destinations = newBox(), extent = [0, 0, 0];
+  const laid = { buffer: null, offset: 0, bytesPerRow: undefined, rowsPerImage: undefined };
+  function box(to, r) {
+    to.texture = r.texture.record.native;
+    to.mipLevel = r.mipLevel;
+    to.origin[0] = r.x;
+    to.origin[1] = r.y;
+    to.origin[2] = r.z;
+    to.aspect = r.aspect;
+    return to;
+  }
+  function rows(l) {
+    laid.buffer = l.buffer.record.native;
+    laid.offset = l.offset;
+    laid.bytesPerRow = l.statedBytesPerRow;
+    laid.rowsPerImage = l.statedRowsPerImage;
+    return laid;
+  }
+  function sized(r) {
+    extent[0] = r.width;
+    extent[1] = r.height;
+    extent[2] = r.depth;
+    return extent;
+  }
 
   // Apart from what calls them, so that no closure makes a call allocate.
   const checkedFinish = (label, encoder) => scoped(label, () => encoder.finish());
@@ -153,9 +176,9 @@ export function createEncoding(device, scoped, context, validate, timings) {
     copyBufferToBuffer(source, sourceOffset, destination, destinationOffset, size) {
       this.encoder.copyBufferToBuffer(source.native, sourceOffset, destination.native, destinationOffset, size);
     }
-    copyBufferToTexture(from, to) { this.encoder.copyBufferToTexture(rows(from), box(to), [to.width, to.height, to.depth]); }
-    copyTextureToBuffer(from, to) { this.encoder.copyTextureToBuffer(box(from), rows(to), [from.width, from.height, from.depth]); }
-    copyTextureToTexture(from, to) { this.encoder.copyTextureToTexture(box(from), box(to), [from.width, from.height, from.depth]); }
+    copyBufferToTexture(from, to) { this.encoder.copyBufferToTexture(rows(from), box(destinations, to), sized(to)); }
+    copyTextureToBuffer(from, to) { this.encoder.copyTextureToBuffer(box(sources, from), rows(to), sized(from)); }
+    copyTextureToTexture(from, to) { this.encoder.copyTextureToTexture(box(sources, from), box(destinations, to), sized(from)); }
     // WebGPU reports what was wrong in a pass here.
     finish() {
       const batch = this.batch;
