@@ -452,7 +452,7 @@ test('the cost of an upload does not grow from 100 targets to 10,000', () => {
     const began = performance.now();
     for (let done = 0; done < TICKETS; done += targets) {
       const uploads = bare();
-      uploads.budget = 1024;   // a slice a pump
+      uploads.budget = 4096;   // four slices a pump: one for who has waited longest, the rest by urgency
       for (let i = 0; i < targets; i++) uploads.addBuffer(records[i], 0, data, i % 3);
       while (uploads.pending) uploads.pump();
     }
