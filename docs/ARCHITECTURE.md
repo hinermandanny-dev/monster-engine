@@ -1,7 +1,9 @@
 # Architecture (target)
 
 Status: the foundation is built (layers, build, math, time, randomness, entities, systems, state and replay, jobs, asset
-handles, log and fault screen; sections 1, 2 and 2b). Nothing is drawn yet. The rest is design.
+handles, log and fault screen; sections 1, 2 and 2b) and so is the hardware layer on both APIs (section 3). The game's own
+picture is still a cleared screen: there is no renderer yet, and what is drawn are the hardware layer's conformance scenes
+(`?conformance`). The rest is design.
 Timings are budgets to measure, not results.
 
 ## 1. Layers and rules
@@ -13,7 +15,7 @@ world/    zones, terrain data, scatter, weather state      pure
 scene/    cameras, lights, instances, LOD choice, culling  pure
 assets/   runtime decode, GPU upload, handles
 render/   render graph, features, quality settings
-rhi/      webgpu.js | webgl2.js
+rhi/      the hardware layer: rhi.js in front of webgpu/ and webgl2/
 platform/ input, audio, storage, workers
 core/     math, time, randomness, hashing, logging, job logic           pure
 tools/    asset bake, shader build, packer, brain, checks
@@ -61,7 +63,7 @@ refuses the network, the fault script, then the program with the worker's code i
 - Conventions: right-handed, +Y up, camera along -Z, metres, radians; column-major matrices; quaternion `[x,y,z,w]`;
   `mul(a,b)` applies b first; projection is reversed Z with an infinite far plane (depth 0..1, and a -1..1 variant).
 
-## 3. RHI v2
+## 3. RHI (built)
 Shaped on WebGPU: immutable pipelines, bind groups by update rate (frame / view / material / object), explicit passes,
 compute, indirect draws, timestamp queries, texture arrays, mip chains, MSAA, compressed formats.
 - Uniform ring buffer with dynamic offsets; no per-draw buffer creation.

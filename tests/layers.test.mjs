@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
+import { existsSync, readFileSync } from 'node:fs';
 import { checkLayers } from '../tools/layers.mjs';
 import { tree } from './fixture.mjs';
 
@@ -120,4 +121,14 @@ new AudioContext();
 ` }), []);
   assert.deepEqual(found(t, { 'src/game/a.js': 'export function f(screen) { return screen; }\nscreen;\n{ let location; }\nlocation;\n' }),
     ['platform-global src/game/a.js:2', 'platform-global src/game/a.js:4']);
+});
+
+// The one-page map is what a later pass reads first.
+test('the files and folders the architecture page names in its layer map are there', () => {
+  const root = fileURLToPath(new URL('..', import.meta.url));
+  const map = /## 1\. Layers and rules\n```\n([\s\S]*?)```/.exec(readFileSync(`${root}docs/ARCHITECTURE.md`, 'utf8'))[1];
+  const rows = [...map.matchAll(/^(\w+)\/\s+(.*)$/gm)].filter(([, layer]) => layer !== 'tools');
+  const named = rows.flatMap(([, layer, says]) => (says.match(/\b[\w-]+\.js\b|\b\w+\/(?!\w)/g) ?? []).map((name) => `src/${layer}/${name}`));
+  assert.ok(named.length >= 3, `only ${named} named`);
+  assert.deepEqual(named.filter((path) => !existsSync(root + path)), []);
 });
