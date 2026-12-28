@@ -1,8 +1,8 @@
 # How it is going
 
-Updated 2026-12-28 00:33 UTC.
+Updated 2026-12-28 01:59 UTC.
 
-Now: `02-foundation-gpu` is being judged by a critic.
+Now: `02-foundation-gpu` is being repaired after criticism. The commander is dealing with a problem: 02-foundation-gpu: the critic has refused it 3 times.
 
 - [x] 01-foundation-core
 - [ ] 02-foundation-gpu
