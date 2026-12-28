@@ -4,7 +4,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { BufferUsage as B, TextureUsage as T, ShaderStage as S } from '../src/rhi/types.js';
 import { PAGE_BYTES } from '../src/rhi/ring.js';
-import { DEFAULT_BUDGET, PATIENCE } from '../src/rhi/uploads.js';
+import { Rng } from '../src/core/rng.js';
+import { createUploads, DEFAULT_BUDGET, PATIENCE } from '../src/rhi/uploads.js';
 import { createKit, loadPass } from '../src/app/conformance/kit.js';
 import { fakeRhi, KINDS } from './fake/rhi.mjs';
 
@@ -387,3 +388,81 @@ for (const kind of KINDS) {
     rhi.dispose();
   });
 }
+
+// The queue on its own, its writes going nowhere.
+const bare = (written = () => {}) => createUploads({ writeBuffer: written, writeTexture: () => {}, failed: () => {} });
+
+// The order rule said again as simply as it can be: look at every target. Random uploads, cancels and lost targets must come
+// out of the queue in the order this gives.
+test('many targets are served in the order of the rule, whatever comes, is cancelled or goes', () => {
+  const rng = new Rng('uploads', 7), got = [];
+  const uploads = bare((record, offset) => got.push(`${record.label}@${offset}`));
+  uploads.budget = 4;
+  const records = Array.from({ length: 150 }, (_, i) => ({ label: `t${i}` }));
+  const model = new Map(), tickets = [], want = [];
+  let serial = 0, pumps = 0;
+  const serve = () => {
+    pumps++;
+    const all = [...model.values()];
+    if (!all.length) return;
+    const starved = all.filter((q) => pumps - q.served > PATIENCE).sort((a, b) => a.served - b.served || a.turn - b.turn)[0];
+    const top = (q) => Math.max(...q.tickets.map((t) => t.priority));
+    const q = starved ?? all.sort((a, b) => top(b) - top(a) || a.tickets[0].serial - b.tickets[0].serial)[0];
+    want.push(`${q.record.label}@${q.tickets[0].serial * 4}`);
+    q.served = pumps;
+    q.turn = ++serial;
+    q.tickets.shift();
+    if (!q.tickets.length) model.delete(q.record);
+  };
+  for (let i = 0; i < 4000; i++) {
+    const roll = rng.intBelow(10), record = records[rng.intBelow(records.length)];
+    if (roll < 5) {
+      const ticket = { serial: ++serial, priority: rng.intBelow(4), record };
+      if (!model.has(record)) model.set(record, { record, tickets: [], served: pumps, turn: serial });
+      model.get(record).tickets.push(ticket);
+      // Its place in the buffer says which upload a write is.
+      ticket.handle = uploads.addBuffer(record, ticket.serial * 4, new Uint8Array(4), ticket.priority);
+      tickets.push(ticket);
+    } else if (roll === 5 && tickets.length) {
+      const ticket = tickets[rng.intBelow(tickets.length)];
+      ticket.handle.cancel();
+      const q = model.get(ticket.record), at = q ? q.tickets.indexOf(ticket) : -1;
+      if (at >= 0) q.tickets.splice(at, 1);
+      if (q && !q.tickets.length) model.delete(ticket.record);
+    } else if (roll === 6 && rng.intBelow(4) === 0) {
+      uploads.forget(record);
+      model.delete(record);
+    } else {
+      uploads.pump();
+      serve();
+    }
+    assert.deepEqual(got, want, `step ${i}`);
+    assert.equal(uploads.pending, [...model.values()].reduce((n, q) => n + q.tickets.length, 0));
+  }
+  assert.ok(want.length > 1000, `${want.length} writes`);
+});
+
+// A zone of small meshes and textures is thousands of targets at once. What one upload costs, from being asked for to its
+// last slice, does not grow with them. Measured as the best of several tries, against a bound far from both: a queue that
+// looks through its targets is more than twenty times over it.
+test('the cost of an upload does not grow from 100 targets to 10,000', () => {
+  const TICKETS = 10_000;
+  function cost(targets) {
+    const records = Array.from({ length: targets }, (_, i) => ({ label: `t${i}` })), data = new Uint8Array(1024);
+    const began = performance.now();
+    for (let done = 0; done < TICKETS; done += targets) {
+      const uploads = bare();
+      uploads.budget = 1024;   // a slice a pump
+      for (let i = 0; i < targets; i++) uploads.addBuffer(records[i], 0, data, i % 3);
+      while (uploads.pending) uploads.pump();
+    }
+    return performance.now() - began;
+  }
+  cost(100);
+  let few = Infinity, many = Infinity;
+  for (let i = 0; i < 5; i++) {
+    few = Math.min(few, cost(100));
+    many = Math.min(many, cost(TICKETS));
+  }
+  assert.ok(many < few * 8, `${TICKETS} uploads: ${few.toFixed(1)} ms over 100 targets, ${many.toFixed(1)} ms over 10,000`);
+});

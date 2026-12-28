@@ -13,26 +13,84 @@ const nothing = () => {};
 
 // deps: { writeBuffer(record, offset, bytes, from, length), writeTexture(record, region, bytes), failed(error, label) }.
 export function createUploads(deps) {
-  // One queue per target that has something waiting, in the order the targets came.
-  const queues = [];
+  // One queue per target that has something waiting, found by its target. Zones of thousands of small meshes and textures
+  // come at once, so nothing done for a slice or for an upload looks through them all: the most urgent is at the top of a
+  // heap, and the one that has gone longest without a slice at the head of a list (pumps only go forward, so a queue that
+  // is served, or new, goes to the tail).
+  const queues = new Map(), heap = [];
+  let head = null, tail = null;
   let budget = DEFAULT_BUDGET, serial = 0, pending = 0, pumps = 0;
   // The slice of a texture being written, refilled.
   const region = { mipLevel: 0, x: 0, y: 0, z: 0, width: 0, height: 0, depth: 1, offset: 0, bytesPerRow: 0, rowsPerImage: 0, needed: 0, aspect: 'all' };
 
-  function queueOf(record) {
-    for (let i = 0; i < queues.length; i++) if (queues[i].record === record) return queues[i];
-    return null;
+  // The more urgent target; among equals, the one whose oldest ticket is older.
+  const before = (a, b) => a.priority > b.priority || (a.priority === b.priority && a.tickets[0].serial < b.tickets[0].serial);
+
+  function place(queue, at) {
+    heap[at] = queue;
+    queue.at = at;
   }
-  function raise(queue) {
-    let highest = -Infinity;
-    for (let i = 0; i < queue.tickets.length; i++) highest = Math.max(highest, queue.tickets[i].priority);
-    queue.priority = highest;
+  // Moves a queue whose standing changed to where it belongs.
+  function settle(queue) {
+    let at = queue.at;
+    while (at > 0) {
+      const up = (at - 1) >> 1;
+      if (!before(queue, heap[up])) break;
+      place(heap[up], at);
+      at = up;
+    }
+    for (;;) {
+      let down = 2 * at + 1;
+      if (down >= heap.length) break;
+      if (down + 1 < heap.length && before(heap[down + 1], heap[down])) down++;
+      if (!before(heap[down], queue)) break;
+      place(heap[down], at);
+      at = down;
+    }
+    place(queue, at);
+  }
+
+  function append(queue) {
+    queue.older = tail;
+    queue.newer = null;
+    if (tail) tail.newer = queue;
+    else head = queue;
+    tail = queue;
+  }
+  function unlink(queue) {
+    if (queue.older) queue.older.newer = queue.newer;
+    else head = queue.newer;
+    if (queue.newer) queue.newer.older = queue.older;
+    else tail = queue.older;
+  }
+
+  // A target's priority is the highest of what waits on it, and `top` is how many wait with that one.
+  function count(queue, priority) {
+    if (priority > queue.priority) {
+      queue.priority = priority;
+      queue.top = 1;
+    } else if (priority === queue.priority) queue.top++;
+  }
+  function drop(queue) {
+    queues.delete(queue.record);
+    unlink(queue);
+    const last = heap.pop();
+    if (last !== queue) {
+      place(last, queue.at);
+      settle(last);
+    }
   }
   function remove(queue, index) {
-    queue.tickets.splice(index, 1);
+    const gone = queue.tickets[index];
+    if (index) queue.tickets.splice(index, 1);
+    else queue.tickets.shift();
     pending--;
-    if (queue.tickets.length) raise(queue);
-    else queues.splice(queues.indexOf(queue), 1);
+    if (!queue.tickets.length) return drop(queue);
+    if (gone.priority === queue.priority && !--queue.top) {
+      queue.priority = -Infinity;
+      for (let i = 0; i < queue.tickets.length; i++) count(queue, queue.tickets[i].priority);
+    }
+    settle(queue);
   }
 
   function add(record, ticket, priority) {
@@ -43,40 +101,26 @@ export function createUploads(deps) {
     const promise = new Promise((resolve, reject) => { ticket.resolve = resolve; ticket.reject = reject; });
     // A caller who cancels need not listen: a refusal nobody awaits is no fault.
     promise.catch(nothing);
-    let queue = queueOf(record);
-    if (!queue) queues.push(queue = { record, tickets: [], priority, served: pumps });
+    let queue = queues.get(record);
+    const fresh = !queue;
+    if (fresh) queues.set(record, queue = { record, tickets: [], priority: -Infinity, top: 0, served: pumps, at: heap.length, older: null, newer: null });
     queue.tickets.push(ticket);
     pending++;
-    raise(queue);
+    count(queue, priority);
+    if (fresh) {
+      append(queue);
+      heap.push(queue);
+    }
+    settle(queue);
     return {
       promise,
       cancel() {
-        const q = queueOf(record), index = q ? q.tickets.indexOf(ticket) : -1;
+        const q = queues.get(record), index = q ? q.tickets.indexOf(ticket) : -1;
         if (index < 0) return;
         remove(q, index);
         ticket.reject(new RhiError('cancelled', 'the upload was cancelled', record.label));
       },
     };
-  }
-
-  // The most urgent target; among equals, the one whose oldest ticket is older.
-  function next() {
-    let best = null;
-    for (let i = 0; i < queues.length; i++) {
-      const q = queues[i];
-      if (!best || q.priority > best.priority || (q.priority === best.priority && q.tickets[0].serial < best.tickets[0].serial)) best = q;
-    }
-    return best;
-  }
-
-  // The target that has waited longest among those out of patience.
-  function starved() {
-    let oldest = null;
-    for (let i = 0; i < queues.length; i++) {
-      const q = queues[i];
-      if (pumps - q.served > PATIENCE && (!oldest || q.served < oldest.served)) oldest = q;
-    }
-    return oldest;
   }
 
   // Writes one slice of a buffer: as much as the budget leaves, in multiples of 4. -> bytes, or 0 if nothing fits.
@@ -134,6 +178,8 @@ export function createUploads(deps) {
     }
     if (!wrote) return 0;
     queue.served = pumps;
+    unlink(queue);
+    append(queue);
     if (t.cursor === (t.buffer ? t.length : t.rows * t.region.depth)) {
       remove(queue, 0);
       t.resolve();
@@ -162,12 +208,11 @@ export function createUploads(deps) {
 
     pump() {
       pumps++;
-      let spent = 0, queue = starved();
-      // The starved one gets one slice; what is left of the budget goes by urgency.
-      if (queue) spent = Math.max(0, step(queue, budget, true));
-      while (queues.length && spent < budget) {
-        queue = next();
-        const wrote = step(queue, budget - spent, !spent);
+      let spent = 0;
+      // The one that has waited longest, if it is out of patience, gets one slice; what is left goes by urgency.
+      if (head && pumps - head.served > PATIENCE) spent = Math.max(0, step(head, budget, true));
+      while (heap.length && spent < budget) {
+        const wrote = step(heap[0], budget - spent, !spent);
         if (!wrote) break;
         if (wrote > 0) spent += wrote;
       }
@@ -175,14 +220,14 @@ export function createUploads(deps) {
 
     // The device was lost, and with it what had been written: every unfinished upload starts again from its first slice.
     rewind() {
-      for (const queue of queues) for (const t of queue.tickets) t.cursor = 0;
+      for (const queue of heap) for (const t of queue.tickets) t.cursor = 0;
     },
 
     // The target is going (or the rhi): what waits on it is refused.
     forget(record, code = 'destroyed') {
-      const queue = queueOf(record);
+      const queue = queues.get(record);
       if (!queue) return;
-      queues.splice(queues.indexOf(queue), 1);
+      drop(queue);
       pending -= queue.tickets.length;
       for (const t of queue.tickets) t.reject(new RhiError(code, `the upload's target was ${code}`, record.label));
     },
