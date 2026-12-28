@@ -360,8 +360,8 @@ test('a draw with a pipeline that is not ready is skipped and counted, never wai
 test('without validation nothing is checked per draw, and the driver still hears everything', async () => {
   const s = await scene({ validate: false });
   const run = s.begin();
-  run.pass.setPipeline(s.pipeline);
-  run.pass.draw(300);
+  s.ready(run.pass);
+  run.pass.draw(300);   // further than the vertex buffers go: for the driver to say
   run.pass.end();
   s.rhi.queue.submit([run.encoder.finish()]);
   assert.deepEqual([s.rhi.diag.errors, s.fake.named('draw').length, s.fake.named('submit').length], [0, 1, 1]);
@@ -515,3 +515,73 @@ for (const kind of KINDS) {
     assert.equal(rhi.formats.has('bgra8unorm'), false);
   });
 }
+
+// The shipped page does not validate. What a draw lacks is looked for all the same, before either backend sees the draw:
+// one of them would refuse the whole command buffer, the other draw with what another material left behind.
+test('a draw that lacks something, or uses what was destroyed, is dropped, counted and said once on both backends', async () => {
+  for (const backend of KINDS) {
+    const drawn = (s) => s.fake.named(backend === 'webgpu' ? 'drawIndexed' : 'drawElementsInstanced').length +
+      s.fake.named(backend === 'webgpu' ? 'draw' : 'drawArraysInstanced').length;
+    const cases = [
+      ['no pipeline is set', (s, pass) => { pass.draw(3); }, 'main pass'],
+      ['bind group 0 is not set', (s, pass) => { pass.setPipeline(s.pipeline); pass.draw(3); }],
+      ['vertex buffer 0 is not set', (s, pass) => { pass.setPipeline(s.pipeline); pass.setBindGroup(0, s.g0, new Uint32Array(1)); pass.setBindGroup(1, s.g1); pass.draw(3); }],
+      ['no index buffer is set', (s, pass) => {
+        pass.setPipeline(s.pipeline); pass.setBindGroup(0, s.g0, new Uint32Array(1)); pass.setBindGroup(1, s.g1);
+        pass.setVertexBuffer(0, s.vertices); pass.setVertexBuffer(1, s.instances); pass.drawIndexed(3);
+      }],
+      ['bind group 0 (frame group) was given 0 dynamic offsets and has 1', (s, pass) => { s.ready(pass); pass.setBindGroup(0, s.g0); pass.draw(3); }],
+      ['bind group 1 (frame group) has another layout', (s, pass) => { s.ready(pass); pass.setBindGroup(1, s.g0, new Uint32Array(1)); pass.draw(3); }],
+      ['bind group 1 (doomed) holds doomed image, which was destroyed', (s, pass) => {
+        const image = s.rhi.createTexture({ label: 'doomed image', size: [4, 4], format: 'rgba8unorm', usage: T.TEXTURE_BINDING });
+        const group = s.imageGroup('doomed', image.createView());
+        image.destroy();
+        s.ready(pass); pass.draw(3); pass.setBindGroup(1, group); pass.draw(3);
+      }, 'main', 1],
+      ['bind group 1 (material group) was destroyed', (s, pass) => { s.g1.destroy(); s.ready(pass); pass.draw(3); }],
+      ['vertex buffer 1 (instances) was destroyed', (s, pass) => { s.instances.destroy(); s.ready(pass); pass.draw(3); }],
+      ['the index buffer (indices) was destroyed', (s, pass) => { s.indices.destroy(); s.ready(pass); pass.drawIndexed(3); }],
+      ['the pipeline was destroyed', (s, pass) => { s.pipeline.destroy(); s.ready(pass); pass.draw(3); }],
+    ];
+    for (const [what, run, label = 'main', before = 0] of cases) {
+      const s = await scene({ validate: false }, backend);
+      const start = drawn(s);   // a WebGL2 pipeline is warmed with a draw of its own
+      const { encoder, pass } = s.begin();
+      for (let twice = 0; twice < (what.startsWith('bind group 1 (doomed)') ? 1 : 2); twice++) run(s, pass);
+      pass.end();
+      s.rhi.queue.submit([encoder.finish()]);
+      const dropped = what.startsWith('bind group 1 (doomed)') ? 1 : 2;
+      assert.deepEqual([drawn(s) - start, s.rhi.stats.droppedDraws, s.rhi.stats.skippedDraws], [before, dropped, 0], `${backend}: ${what}`);
+      assert.deepEqual(s.rhi.diag.entries().map((e) => [e.level, e.code, e.label, e.message, e.count]),
+        [['error', 'dropped', label, `draw dropped: ${what}`, 1]], `${backend}: ${what}`);
+      if (backend === 'webgpu') assert.ok(!s.fake.calls.some((c) => c[0].startsWith('set') && c.slice(1).includes(null)), `${what}: a dead object reached the driver`);
+      else assert.deepEqual(s.fake.errors, [], what);
+    }
+  }
+});
+
+test('what is destroyed between recording and submitting is found on WebGL2, where nothing else would say', async () => {
+  const cases = [['image', (s) => s.image], ['vertex buffer 0', (s) => s.vertices], ['the index buffer', (s) => s.indices]];
+  for (const [what, pick] of cases) {
+    const s = await scene({ validate: false }, 'webgl2');
+    const start = s.fake.named('drawElementsInstanced').length;
+    const { encoder, pass } = s.begin();
+    s.ready(pass);
+    pass.drawIndexed(3);
+    pass.end();
+    encoder.finish();
+    pick(s).destroy();
+    s.rhi.queue.submit([encoder]);
+    assert.deepEqual([s.fake.named('drawElementsInstanced').length - start, s.rhi.stats.droppedDraws], [0, 1], what);
+    assert.deepEqual(s.rhi.diag.entries().map((e) => e.message), [`draw dropped: ${what} was destroyed before the submit`]);
+  }
+  const s = await scene({ validate: false }, 'webgl2');
+  const { encoder, pass } = s.begin();
+  s.ready(pass);
+  pass.draw(3);
+  pass.end();
+  encoder.finish();
+  s.pipeline.destroy();
+  s.rhi.queue.submit([encoder]);
+  assert.deepEqual(s.rhi.diag.entries().map((e) => e.message), ['draw dropped: its pipeline was destroyed before the submit']);
+});

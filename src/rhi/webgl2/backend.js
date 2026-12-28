@@ -14,6 +14,7 @@ import { createPresent } from './present.js';
 import { createReadback } from './readback.js';
 import { createCopies } from './copy.js';
 import { createTimer } from './timer.js';
+import { createDrops } from '../drops.js';
 
 export const CONTEXT_ATTRIBUTES = { alpha: false, antialias: false, depth: false, stencil: false, preserveDrawingBuffer: false,
   powerPreference: 'high-performance' };
@@ -147,7 +148,7 @@ function openContext(gl, { diag, validate, force, timers, now, stats, timings, f
   // fresh: no pass has touched the surface since beginFrame.
   const frame = { fresh: false };
   const timer = createTimer(gl, ext.get('EXT_disjoint_timer_query_webgl2') ?? null, timings, timers);
-  const replay = createReplay({ gl, state, targets, vertex, copies, fallback, check, frame, timer });
+  const replay = createReplay({ gl, state, targets, vertex, copies, fallback, check, frame, timer, drop: createDrops(diag, stats) });
 
   // An index buffer lives on the one target WebGL2 lets it, which is part of the bound vertex array.
   function bindBuffer(usage, buffer) {

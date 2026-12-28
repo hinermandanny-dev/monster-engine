@@ -13,14 +13,60 @@ import { LIMITS, RhiError, codeOf } from './types.js';
 import { createPassValidator, newTarget, checkColor } from './passcheck.js';
 import { createCopyChecks } from './copycheck.js';
 import { NO_ENCODER } from './loss.js';
+import { createDrops } from './drops.js';
+
+// Without `validate` too, and before the backend sees anything: what each of them does with a destroyed object or a missing
+// one differs (one refuses the whole command buffer, one draws with what another material left), so neither is asked.
+const gone = (object) => object.record.owners === 0;
+
+// -> what is wrong with a group that was set with `offsets` dynamic offsets, or null.
+function groupFault(group, offsets) {
+  if (gone(group)) return 'was destroyed';
+  const { entries, layout } = group.record.desc, kept = layout.record.desc.entries;
+  let dynamic = 0;
+  for (let i = 0; i < entries.length; i++) {
+    const resource = entries[i].resource, held = resource.buffer ?? resource.texture;
+    if (held && gone(held)) return `holds ${held.label}, which was destroyed`;
+    if (kept[i].buffer?.hasDynamicOffset) dynamic++;
+  }
+  return dynamic === offsets ? null : `was given ${offsets} dynamic offsets and has ${dynamic}`;
+}
+
+// -> what of the groups the pipeline's layout names is wrong, or null.
+function groupsFault(state, desc) {
+  const layouts = desc.layout.record.desc.bindGroupLayouts;
+  for (let i = 0; i < layouts.length; i++) {
+    const group = state.groups[i];
+    if (!group) return `bind group ${i} is not set`;
+    if (group.record.desc.layout !== layouts[i]) return `bind group ${i} (${group.label}) has another layout`;
+    const wrong = groupFault(group, state.offsets[i]);
+    if (wrong) return `bind group ${i} (${group.label}) ${wrong}`;
+  }
+  return null;
+}
+
+// -> what keeps a draw from being made, or null. Its pipeline is there.
+function drawFault(state, indexed) {
+  const desc = state.pipeline.record.desc, slots = desc.vertex.buffers.length;
+  const wrong = groupsFault(state, desc);
+  if (wrong) return wrong;
+  for (let slot = 0; slot < slots; slot++) {
+    const buffer = state.vertex[slot];
+    if (!buffer) return `vertex buffer ${slot} is not set`;
+    if (gone(buffer)) return `vertex buffer ${slot} (${buffer.label}) was destroyed`;
+  }
+  if (!indexed) return null;
+  if (!state.index) return 'no index buffer is set';
+  return gone(state.index) ? `the index buffer (${state.index.label}) was destroyed` : null;
+}
 
 class RenderPass {
   constructor(encoder) {
     this.encoder = encoder;
     this.label = '';
     // What a draw is checked against, and whether its pipeline can draw yet.
-    this.state = { pipeline: null, groups: new Array(LIMITS.bindGroups).fill(null), vertex: new Array(LIMITS.vertexBuffers).fill(null),
-      vertexSize: new Array(LIMITS.vertexBuffers).fill(0), index: null, indexSize: 0, target: newTarget() };
+    this.state = { pipeline: null, groups: new Array(LIMITS.bindGroups).fill(null), offsets: new Array(LIMITS.bindGroups).fill(0),
+      vertex: new Array(LIMITS.vertexBuffers).fill(null), vertexSize: new Array(LIMITS.vertexBuffers).fill(0), index: null, indexSize: 0, target: newTarget() };
     this.ready = false;
   }
 
@@ -47,7 +93,7 @@ class RenderPass {
       this.encoder.use(pipeline);
     }
     this.state.pipeline = pipeline;
-    this.ready = pipeline.state === 'ready';
+    this.ready = !gone(pipeline) && pipeline.state === 'ready';
     if (this.ready) this.encoder.native.setPipeline(pipeline.record);
   }
 
@@ -60,7 +106,8 @@ class RenderPass {
       this.encoder.use(group);
     }
     this.state.groups[index] = group;
-    this.encoder.native.setBindGroup(index, group.record, offsets, start, count);
+    this.state.offsets[index] = count;
+    if (groupFault(group, count) === null) this.encoder.native.setBindGroup(index, group.record, offsets, start, count);
   }
 
   setVertexBuffer(slot, buffer, offset = 0, size = buffer.size - offset) {
@@ -71,7 +118,7 @@ class RenderPass {
     }
     this.state.vertex[slot] = buffer;
     this.state.vertexSize[slot] = size;
-    this.encoder.native.setVertexBuffer(slot, buffer.record, offset, size);
+    if (!gone(buffer)) this.encoder.native.setVertexBuffer(slot, buffer.record, offset, size);
   }
 
   setIndexBuffer(buffer, format, offset = 0, size = buffer.size - offset) {
@@ -82,7 +129,7 @@ class RenderPass {
     }
     this.state.index = buffer;
     this.state.indexSize = size;
-    this.encoder.native.setIndexBuffer(buffer.record, format, offset, size);
+    if (!gone(buffer)) this.encoder.native.setIndexBuffer(buffer.record, format, offset, size);
   }
 
   setViewport(x, y, width, height, minDepth = 0, maxDepth = 1) {
@@ -119,18 +166,29 @@ class RenderPass {
     this.encoder.native.setStencilReference(reference);
   }
 
+  // Whether the draw goes to the backend. A pipeline that is not ready is never waited for; anything else that is wrong is a
+  // mistake of the caller's.
+  drawable(indexed) {
+    const { shared } = this.encoder, state = this.state, pipeline = state.pipeline;
+    if (!pipeline) { shared.drop(this.label, 'no pipeline is set'); return false; }
+    if (gone(pipeline)) { shared.drop(pipeline.label, 'the pipeline was destroyed'); return false; }
+    if (!this.ready) { shared.stats.skippedDraws++; return false; }
+    const wrong = drawFault(state, indexed);
+    if (wrong) shared.drop(pipeline.label, wrong);
+    return !wrong;
+  }
+
   draw(vertexCount, instanceCount = 1, firstVertex = 0, firstInstance = 0) {
     const shared = this.open();
     if (shared.check) try { shared.check.draw(this.state, vertexCount, instanceCount, firstVertex, 0, firstInstance, false); } catch (e) { shared.caught(e); }
-    // A pipeline that is not ready is never waited for.
-    if (!this.ready) { shared.stats.skippedDraws++; return; }
+    if (!this.drawable(false)) return;
     this.encoder.native.draw(vertexCount, instanceCount, firstVertex, firstInstance);
   }
 
   drawIndexed(indexCount, instanceCount = 1, firstIndex = 0, baseVertex = 0, firstInstance = 0) {
     const shared = this.open();
     if (shared.check) try { shared.check.draw(this.state, indexCount, instanceCount, firstIndex, baseVertex, firstInstance, true); } catch (e) { shared.caught(e); }
-    if (!this.ready) { shared.stats.skippedDraws++; return; }
+    if (!this.drawable(true)) return;
     this.encoder.native.drawIndexed(indexCount, instanceCount, firstIndex, baseVertex, firstInstance);
   }
 
@@ -144,7 +202,8 @@ class RenderPass {
       try { shared.check.drawIndirect(this.state, buffer, offset, indexed); } catch (e) { shared.caught(e); }
       this.encoder.use(buffer);
     }
-    if (!this.ready) { shared.stats.skippedDraws++; return; }
+    if (!this.drawable(indexed)) return;
+    if (gone(buffer)) { shared.drop(this.state.pipeline.label, `the indirect buffer (${buffer.label}) was destroyed`); return; }
     if (indexed) this.encoder.native.drawIndexedIndirect(buffer.record, offset);
     else this.encoder.native.drawIndirect(buffer.record, offset);
   }
@@ -161,7 +220,8 @@ class ComputePass {
   constructor(encoder) {
     this.encoder = encoder;
     this.label = '';
-    this.state = { pipeline: null, groups: new Array(LIMITS.bindGroups).fill(null), target: newTarget() };
+    this.state = { pipeline: null, groups: new Array(LIMITS.bindGroups).fill(null), offsets: new Array(LIMITS.bindGroups).fill(0),
+      target: newTarget() };
     this.ready = false;
   }
 
@@ -178,14 +238,24 @@ class ComputePass {
       this.encoder.use(pipeline);
     }
     this.state.pipeline = pipeline;
-    this.ready = pipeline.state === 'ready';
+    this.ready = !gone(pipeline) && pipeline.state === 'ready';
     if (this.ready) this.encoder.native.setPipeline(pipeline.record);
+  }
+
+  dispatchable() {
+    const { shared } = this.encoder, state = this.state, pipeline = state.pipeline;
+    if (!pipeline) { shared.drop(this.label, 'no pipeline is set', 'dispatch'); return false; }
+    if (gone(pipeline)) { shared.drop(pipeline.label, 'the pipeline was destroyed', 'dispatch'); return false; }
+    if (!this.ready) { shared.stats.skippedDispatches++; return false; }
+    const wrong = groupsFault(state, pipeline.record.desc);
+    if (wrong) shared.drop(pipeline.label, wrong, 'dispatch');
+    return !wrong;
   }
 
   dispatchWorkgroups(x, y = 1, z = 1) {
     const shared = this.open();
     if (shared.check) try { shared.check.dispatch(this.state, x, y, z); } catch (e) { shared.caught(e); }
-    if (!this.ready) { shared.stats.skippedDispatches++; return; }
+    if (!this.dispatchable()) return;
     this.encoder.native.dispatchWorkgroups(x, y, z);
   }
 
@@ -196,7 +266,8 @@ class ComputePass {
       try { shared.check.dispatchIndirect(this.state, buffer, offset); } catch (e) { shared.caught(e); }
       this.encoder.use(buffer);
     }
-    if (!this.ready) { shared.stats.skippedDispatches++; return; }
+    if (!this.dispatchable()) return;
+    if (gone(buffer)) { shared.drop(this.state.pipeline.label, `the indirect buffer (${buffer.label}) was destroyed`, 'dispatch'); return; }
     this.encoder.native.dispatchWorkgroupsIndirect(buffer.record, offset);
   }
 }
@@ -315,6 +386,7 @@ export function createEncoding({ device, isLive, surface, validate, diag, stats,
   let free = 0, generation = 0;
   const shared = {
     stats,
+    drop: createDrops(diag, stats),
     mipmaps,
     op,
     check: validate ? createPassValidator({ isLive, surface }) : null,

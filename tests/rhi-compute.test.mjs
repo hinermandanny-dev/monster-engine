@@ -182,6 +182,26 @@ test('a dispatch with a pipeline that is not ready is skipped and counted', asyn
   await rhi.pipelinesReady();
 });
 
+test('a dispatch that lacks something, or uses what was destroyed, is dropped, counted and said once', async () => {
+  const cases = [
+    ['no pipeline is set', (s, work) => work.dispatchWorkgroups(1), 'work'],
+    ['bind group 0 is not set', (s, work) => { work.setPipeline(s.compute); work.dispatchWorkgroups(1); }],
+    ['bind group 0 (work group) holds data, which was destroyed', (s, work) => { s.data.destroy(); work.setPipeline(s.compute); work.setBindGroup(0, s.group, s.offsets, 0, 1); work.dispatchWorkgroups(1); }],
+    ['the indirect buffer (args) was destroyed', (s, work) => { s.args.destroy(); work.setPipeline(s.compute); work.setBindGroup(0, s.group, s.offsets, 0, 1); work.dispatchWorkgroupsIndirect(s.args); }],
+    ['the pipeline was destroyed', (s, work) => { s.compute.destroy(); work.setPipeline(s.compute); work.dispatchWorkgroups(1); }],
+  ];
+  for (const [what, run, label = 'fill'] of cases) {
+    const s = await scene({ validate: false });
+    const encoder = s.rhi.createCommandEncoder('frame');
+    const work = encoder.beginComputePass({ label: 'work' });
+    run(s, work);
+    work.end();
+    s.submit(encoder);
+    assert.deepEqual([s.rhi.stats.droppedDispatches, s.fake.named('dispatchWorkgroups').length + s.fake.named('dispatchWorkgroupsIndirect').length], [1, 0], what);
+    assert.deepEqual(s.rhi.diag.entries().map((e) => [e.label, e.message]), [[label, `dispatch dropped: ${what}`]]);
+  }
+});
+
 // Encodes one command buffer of timed passes by name: 'c:' for a compute pass, any other for a render pass.
 function timed(s, ...names) {
   const encoder = s.rhi.createCommandEncoder('frame');

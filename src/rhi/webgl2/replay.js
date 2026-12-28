@@ -6,8 +6,8 @@ import { OP, CLEAR, DISCARD, STENCIL_CLEAR, STENCIL_DISCARD } from './stream.js'
 import { applyPipeline } from './pipeline.js';
 
 // deps: { gl, state, targets, vertex, copies, fallback (the sampler of a pair without one), check(label), frame: { fresh },
-// timer: timer.js }
-export function createReplay({ gl, state, targets, vertex, copies, fallback, check, frame, timer }) {
+// timer: timer.js, drop: drops.js }
+export function createReplay({ gl, state, targets, vertex, copies, fallback, check, frame, timer, drop }) {
   // The two sides of the copy being run, kept so that replaying one makes nothing.
   const newSide = () => ({ record: null, mipLevel: 0, x: 0, y: 0, z: 0, offset: 0, bytesPerRow: 0, rowsPerImage: 0, width: 0, height: 0, depth: 0 });
   const from = newSide(), to = newSide();
@@ -42,7 +42,7 @@ export function createReplay({ gl, state, targets, vertex, copies, fallback, che
   // A resolve target is a 2d view: it has no slice.
   const one = [null], whole = [0];
   let pipeline = null, applied = null, index = null, indexOffset = 0, indexWidth = 2, reference = 0;
-  let count = 0, depth = null, depthFlags = 0, depthPoint = 0, label = '', drewSurface = false;
+  let count = 0, depth = null, depthFlags = 0, depthPoint = 0, label = '', drewSurface = false, named = '';
 
   function fullMasks() {
     state.colorMask(-1, 15);
@@ -114,12 +114,10 @@ export function createReplay({ gl, state, targets, vertex, copies, fallback, che
       clearStencil[0] = stencilValue;
       gl.clearBufferiv(gl.STENCIL, 0, clearStencil);
     }
+    // What the pass before had bound needs no clearing: the front drops a draw whose pass has not set what it needs.
     pipeline = null;
     applied = null;
-    index = null;
     reference = 0;
-    groups.fill(null);
-    buffers.fill(null);
     return at;
   }
 
@@ -159,13 +157,27 @@ export function createReplay({ gl, state, targets, vertex, copies, fallback, che
     check(label);
   }
 
+  // The front has dropped every draw that lacks something as it was recorded. What is destroyed between then and the submit
+  // is found here: WebGPU refuses that command buffer and says so, and here the draw is dropped and said.
+  function destroyed(p, indexed) {
+    if (indexed && !index.native) return 'the index buffer';
+    for (let slot = 0; slot < p.vertex.buffers.length; slot++) if (!buffers[slot].native) return `vertex buffer ${slot}`;
+    for (let g = 0; g < p.uniforms.length; g++) {
+      const { entries } = groups[g].desc;
+      for (let i = 0; i < entries.length; i++) {
+        const resource = entries[i].resource, held = resource.buffer ?? resource.texture;
+        if (held && !held.record.native) return held.label;
+      }
+    }
+    return null;
+  }
+
   // Everything but the draw call itself. -> false where there is nothing to draw with.
-  function prepare(baseVertex, firstInstance) {
+  function prepare(indexed, baseVertex, firstInstance) {
     const p = pipeline;
-    // Without validation a draw may lack what it needs, or use what was destroyed: nothing is drawn, nothing throws.
-    if (!p) return false;
-    for (let g = 0; g < p.uniforms.length; g++) if (!groups[g]) return false;
-    for (let slot = 0; slot < p.vertex.buffers.length; slot++) if (!buffers[slot]?.native) return false;
+    if (!p) { drop(named, 'its pipeline was destroyed before the submit'); return false; }
+    const lacks = destroyed(p, indexed);
+    if (lacks) { drop(named, `${lacks} was destroyed before the submit`); return false; }
     if (applied !== p) {
       applyPipeline(gl, state, p, reference);
       applied = p;
@@ -181,7 +193,6 @@ export function createReplay({ gl, state, targets, vertex, copies, fallback, che
     for (let i = 0; i < p.textures.length; i++) {
       const pair = p.textures[i];
       const view = groups[pair.texture.group].desc.entries[pair.texture.entry].resource, native = view.texture.record.native;
-      if (!native) continue;
       state.texture(pair.unit, native.target, native.texture);
       // A GL view is its texture with the level range narrowed.
       const last = view.baseMipLevel + view.mipLevelCount - 1;
@@ -210,6 +221,7 @@ export function createReplay({ gl, state, targets, vertex, copies, fallback, che
         case OP.PIPELINE: {
           const record = s.refs[s.at++];
           pipeline = record.native;
+          named = record.label;
           break;
         }
         case OP.BIND_GROUP: {
@@ -254,14 +266,14 @@ export function createReplay({ gl, state, targets, vertex, copies, fallback, che
           // A draw without an index buffer must not be given an array that has one of another draw.
           const kept = index;
           index = null;
-          if (prepare(0, firstInstance)) gl.drawArraysInstanced(pipeline.mode, first, vertices, instances);
+          if (prepare(false, 0, firstInstance)) gl.drawArraysInstanced(pipeline.mode, first, vertices, instances);
           index = kept;
           break;
         }
         case OP.DRAW_INDEXED: {
           const indices = words[at], instances = words[at + 1], first = words[at + 2], baseVertex = s.ints[at + 3], firstInstance = words[at + 4];
           at += 5;
-          if (index?.native && prepare(baseVertex, firstInstance)) {
+          if (prepare(true, baseVertex, firstInstance)) {
             gl.drawElementsInstanced(pipeline.mode, indices, indexWidth === 2 ? gl.UNSIGNED_SHORT : gl.UNSIGNED_INT, indexOffset + first * indexWidth, instances);
           }
           break;

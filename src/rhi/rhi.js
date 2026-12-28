@@ -104,7 +104,7 @@ export async function createRhi({ canvas, gpu, backend = 'auto', validate = fals
     if (what) onStep?.(what);
   };
   const diag = createDiag(log);
-  const stats = { submits: 0, skippedDraws: 0, skippedDispatches: 0, droppedSubmits: 0, streamGrowths: 0, ringPages: 0, untimedPasses: 0 };
+  const stats = { submits: 0, skippedDraws: 0, skippedDispatches: 0, droppedDraws: 0, droppedDispatches: 0, droppedSubmits: 0, streamGrowths: 0, ringPages: 0, untimedPasses: 0 };
   const timings = createTimings(stats);
   // The backend: replaced by a stand-in when its device is lost, and by a new one after. Nothing keeps a method of it.
   let device = null, disposed = false;

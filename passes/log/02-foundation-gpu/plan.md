@@ -324,6 +324,12 @@ Every backend given up is in `boot.tried` with what it said of the hardware (`in
 canvas format), recorded as each is learned, the adapter's before `requestDevice`; `boot.trying` holds it while one is tried.
 `ME_FAULT.report()` works with nothing thrown ("Report, no fault") and the panel gets a "Save report" button.
 
+**A draw that cannot be made** (critiques three and four), validating or not: the front (`encoder.js`) looks, before either
+backend sees it, for a pipeline, its groups, vertex and index buffers, each set, alive and of the right layout and offsets. Such
+a draw or dispatch is dropped on both, counted (`stats.droppedDraws`, `droppedDispatches`) and logged once by the pipeline's
+label and what was missing (`drops.js`); no dead object is handed to a driver. What is destroyed between recording and submit
+is WebGPU's refused command buffer, and on WebGL2 a draw dropped in the replay, said the same way.
+
 **Deadlines** (`deadline.js`; second critique). An adapter and a device are each waited for 10 s, on the injected timers; a
 boot then goes on to WebGL2 and names the call, a recovery counts a failed try. In a recovery, 30 s without one pipeline or
 check answering is a failed try too. `describe().doing` and, before boot is done, the report's `notUp.doing` name what is
